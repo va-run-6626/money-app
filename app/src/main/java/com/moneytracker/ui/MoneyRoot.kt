@@ -11,6 +11,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -23,14 +24,24 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.moneytracker.ui.activity.ManualEntryScreen
+import android.net.Uri
 import com.moneytracker.ui.accounts.AccountsScreen
+import com.moneytracker.ui.capture.NeedsReviewScreen
+import com.moneytracker.ui.capture.PermissionsScreen
+import com.moneytracker.ui.capture.TestParserScreen
+import com.moneytracker.ui.settings.SettingsScreen
 import com.moneytracker.ui.activity.TransactionListScreen
 
 private const val ENTRY_ROUTE = "entry"
 
 @Composable
-fun MoneyRoot() {
+fun MoneyRoot(openTxId: Long? = null) {
     val nav = rememberNavController()
+
+    LaunchedEffect(openTxId) {
+        if (openTxId != null) nav.navigate("$ENTRY_ROUTE?id=$openTxId")
+    }
+
     val current = nav.currentBackStackEntryAsState().value?.destination
     val onTopLevel = TopLevel.entries.any { dest ->
         current?.hierarchy?.any { it.route == dest.route } == true
@@ -82,7 +93,40 @@ fun MoneyRoot() {
                 )
             }
             composable(TopLevel.ACCOUNTS.route) { AccountsScreen() }
-            TopLevel.entries.filter { it != TopLevel.ACTIVITY && it != TopLevel.ACCOUNTS }.forEach { dest ->
+            composable(TopLevel.SETTINGS.route) {
+                SettingsScreen(
+                    onPermissions = { nav.navigate("settings/permissions") },
+                    onNeedsReview = { nav.navigate("settings/review") },
+                    onTestParser = { nav.navigate("settings/parser?sender=&body=") },
+                )
+            }
+            composable("settings/permissions") {
+                PermissionsScreen(onBack = { nav.popBackStack() })
+            }
+            composable("settings/review") {
+                NeedsReviewScreen(
+                    onBack = { nav.popBackStack() },
+                    onMakeRule = { sender, body ->
+                        nav.navigate("settings/parser?sender=${Uri.encode(sender)}&body=${Uri.encode(body)}")
+                    },
+                )
+            }
+            composable(
+                route = "settings/parser?sender={sender}&body={body}",
+                arguments = listOf(
+                    navArgument("sender") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("body") { type = NavType.StringType; defaultValue = "" },
+                ),
+            ) { entry ->
+                TestParserScreen(
+                    initialSender = entry.arguments?.getString("sender").orEmpty(),
+                    initialBody = entry.arguments?.getString("body").orEmpty(),
+                    onBack = { nav.popBackStack() },
+                )
+            }
+            TopLevel.entries
+                .filter { it != TopLevel.ACTIVITY && it != TopLevel.ACCOUNTS && it != TopLevel.SETTINGS }
+                .forEach { dest ->
                 composable(dest.route) { Placeholder(dest.label, dest.note) }
             }
         }

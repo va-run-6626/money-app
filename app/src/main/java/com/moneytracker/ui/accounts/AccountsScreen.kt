@@ -34,7 +34,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -51,6 +53,7 @@ import com.moneytracker.ui.common.formatDate
 import com.moneytracker.ui.common.label
 import com.moneytracker.ui.common.utcMidnightOf
 import com.moneytracker.ui.common.withPickedDate
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -103,17 +106,29 @@ fun AccountsScreen() {
     }
 
     if (creating || editing != null) {
+        val target = editing
+        val scope = rememberCoroutineScope()
+        val existingSenders by produceState(initialValue = "", target) {
+            value = target?.let { account ->
+                vm.sendersOf(account.id).joinToString(", ") { it.senderId }
+            }.orEmpty()
+        }
         AccountDialog(
-            account = editing,
+            account = target,
             now = vm.now(),
+            initialSenders = existingSenders,
             onDismiss = { creating = false; editing = null },
             onDelete = { account ->
                 vm.delete(account)
                 creating = false
                 editing = null
             },
-            onSave = { id, name, type, hint, openingMinor, openingAt ->
-                vm.save(id, name, type, hint, openingMinor, openingAt)
+            onSave = { id, name, type, hint, openingMinor, openingAt, senders ->
+                scope.launch {
+                    val savedId = vm.saveAndGetId(id, name, type, hint, openingMinor, openingAt)
+                    val accountId = if (savedId > 0) savedId else id
+                    vm.setSenders(accountId, senders.split(',', ';', ' ').filter { it.isNotBlank() })
+                }
                 creating = false
                 editing = null
             },
@@ -126,9 +141,10 @@ fun AccountsScreen() {
 private fun AccountDialog(
     account: AccountEntity?,
     now: Long,
+    initialSenders: String,
     onDismiss: () -> Unit,
     onDelete: (AccountEntity) -> Unit,
-    onSave: (Long, String, AccountType, String?, Long, Long) -> Unit,
+    onSave: (Long, String, AccountType, String?, Long, Long, String) -> Unit,
 ) {
     var name by remember { mutableStateOf(account?.name.orEmpty()) }
     var type by remember { mutableStateOf(account?.type ?: AccountType.SPEND) }
@@ -139,6 +155,7 @@ private fun AccountDialog(
         )
     }
     var openingAt by remember { mutableStateOf(account?.openingAt ?: MoneyClock.startOfDay(MoneyClock.dateOf(now))) }
+    var senders by remember(initialSenders) { mutableStateOf(initialSenders) }
     var showDate by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -189,6 +206,14 @@ private fun AccountDialog(
                 OutlinedButton(onClick = { showDate = true }, modifier = Modifier.fillMaxWidth()) {
                     Text("Balance as of ${formatDate(openingAt)}")
                 }
+                OutlinedTextField(
+                    value = senders,
+                    onValueChange = { senders = it },
+                    label = { Text("SMS senders, comma separated") },
+                    placeholder = { Text("HDFCBK, SBIINB") },
+                    supportingText = { Text("Only messages from these senders are read.") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 error?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
@@ -203,7 +228,7 @@ private fun AccountDialog(
                 when {
                     name.isBlank() -> error = "Give the account a name"
                     openingMinor == null -> error = "Opening balance isn't a number"
-                    else -> onSave(account?.id ?: 0, name, type, hint, openingMinor, openingAt)
+                    else -> onSave(account?.id ?: 0, name, type, hint, openingMinor, openingAt, senders)
                 }
             }) { Text("Save") }
         },

@@ -4,8 +4,11 @@ import android.content.Context
 import com.moneytracker.data.local.MoneyDatabase
 import com.moneytracker.data.local.Seeder
 import com.moneytracker.data.repo.AccountRepository
+import com.moneytracker.data.repo.CaptureRepository
 import com.moneytracker.data.repo.CategoryRepository
 import com.moneytracker.data.repo.TransactionRepository
+import com.moneytracker.sms.SmsIngest
+import com.moneytracker.sms.SmsScanner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,7 +35,16 @@ class AppContainer(context: Context) {
         TransactionRepository(db.transactions(), categories)
     }
 
+    val capture: CaptureRepository by lazy { CaptureRepository(db.capture()) }
+
+    val smsIngest: SmsIngest by lazy { SmsIngest(accounts, transactions, capture) }
+
+    val smsScanner: SmsScanner by lazy { SmsScanner(appContext, capture, smsIngest) }
+
     init {
-        scope.launch { Seeder.seedIfEmpty(db) }
+        scope.launch {
+            Seeder.seedIfEmpty(db)
+            capture.seedDefaultRulesIfEmpty()
+        }
     }
 }

@@ -45,6 +45,36 @@ class TransactionRepository(
 
     suspend fun delete(tx: TransactionEntity) = dao.delete(tx)
 
+    /** Raw time window, used by capture for dedupe and transfer pairing. */
+    suspend fun monthWindow(from: Long, to: Long): List<TransactionEntity> = dao.between(from, to + 1)
+
+    suspend fun findByUpiRef(ref: String): TransactionEntity? = dao.byUpiRef(ref)
+
+    suspend fun findSimilar(
+        accountId: Long,
+        amountMinor: Long,
+        inflow: Boolean,
+        from: Long,
+        to: Long,
+    ): TransactionEntity? = dao.similar(accountId, amountMinor, inflow, from, to)
+
+    suspend fun pairingCandidates(
+        amountMinor: Long,
+        inflow: Boolean,
+        excludeAccountId: Long,
+        from: Long,
+        to: Long,
+        around: Long,
+    ): List<TransactionEntity> =
+        dao.pairingCandidates(amountMinor, inflow, excludeAccountId, from, to, around)
+
+    /** Both legs of a paired transfer get the same group id. */
+    suspend fun linkTransfer(ids: List<Long>): Long {
+        val group = (dao.maxTransferGroup() ?: 0L) + 1
+        dao.setTransferGroup(ids, group)
+        return group
+    }
+
     /** Answering "what was this?" — turns a captured debit into a classified transaction. */
     suspend fun classify(
         id: Long,

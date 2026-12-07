@@ -10,7 +10,7 @@ _Last updated: 2026-12-07, after M0._
 | --- | --- |
 | M0 scaffold, build, app shell | **done** — build green, 17 tests pass, running on the phone |
 | M1 data layer, manual entry, list | **done** — exercised end to end on the phone |
-| M2 SMS capture | not started |
+| M2 SMS capture | **done** — parser, receiver, scan, dedupe, pairing, review inbox, notification |
 | M3 accounts + reconcile | not started |
 | M4 plan + month + home | not started |
 | M5 backup | not started |
@@ -72,8 +72,46 @@ added a ₹250 Fun payment, and the list rendered `Today · spent ₹250` with t
 That walkthrough left one account ("Spend") and one ₹250 transaction in the app on the phone.
 Delete them from the app when you start entering real data — tap the row, then the bin.
 
+## Done — M2
+
+- **Parser** (`domain/sms/SmsParser.kt`, pure Kotlin): rules are regexes with named groups; only
+  `amount` is required, and `dir`, `hint`, `party`, `ref`, `bal` are filled in by generic extractors
+  when a rule omits them. Three built-in Indian bank/UPI patterns are seeded on first run and the
+  user's own rules are tried first (lower priority number wins). A rule whose regex does not compile
+  is skipped, never fatal.
+- **Sender matching** (`SenderMatch`): `VM-HDFCBK`, `AD-HDFCBK-S` and `HDFCBK` all match one linked
+  sender id; different banks never do.
+- **Dedupe and pairing** (`domain/sms/Capture.kt`): UPI reference is identity when present — two
+  different refs are two payments however close together. Without a ref, same account + amount +
+  direction within ±5 min is the same payment. A debit and a credit of equal amount in two different
+  own accounts within ±30 min pair into one transfer (closest in time wins, already-paired legs are
+  left alone).
+- **Receiver + catch-up scan**: manifest-registered `SMS_RECEIVED` receiver (multipart messages are
+  joined before parsing) plus `SmsScanner`, which reads the inbox forward from the last scan on app
+  start and from a 2-hourly `SmsScanWorker`. Onboarding offers a one-time 30-day backfill.
+- **Never lost**: a financial-looking message no rule can read goes to the **Needs review** inbox
+  with its raw text; the same message is never queued twice.
+- **Ask me**: captured debits post a notification ("₹250 to RAJU TEA STALL — what was this?") with
+  the two most-used categories as one-tap actions plus "Other…", which deep-links into the edit
+  screen for that payment. Notifications are skipped silently when the user has not allowed them.
+- **Screens**: Settings hub, Capture & permissions (status, request, restricted-settings explainer,
+  scan now, backfill), Needs review, Test parser (paste an SMS, see every extracted field, save a
+  rule for that sender, delete rules). Accounts gained a comma-separated SMS sender field.
+- 43 unit tests covering parser shapes (UPI debit, salary credit, card spend, lakh grouping, refund,
+  OTP, promo, balance-not-amount, custom and broken rules), dedupe and pairing windows, and sender
+  matching.
+
+Verified on the phone: permissions granted, built-in rules seeded, and the Test parser read a pasted
+`Rs.250.00 debited ... to RAJU TEA STALL UPI Ref 412345678901` into
+₹250 · DEBIT · hint 4521 · RAJU TEA STALL · ref 412345678901.
+
 ## Next
 
+- **M2 leftovers**: the capture notification itself has not been fired on the device — injecting an
+  SMS broadcast needs a system permission, so it only triggers on a real bank message (or by linking
+  a sender and running the backfill over the real inbox, which is the user's call). The permissions
+  screen lives under Settings rather than as a forced first-run wizard; the Home dashboard in M4 is
+  the natural place for a "finish setup" card.
 - **M1 leftovers**: DAO/repository behaviour is only covered indirectly (Room queries need an
   instrumented test or Robolectric; the pure maths is unit-tested). Worth adding if the schema moves.
 - **M2** SMS capture: parser + rules, receiver, catch-up scan, dedupe, transfer pairing,
