@@ -1,6 +1,8 @@
 package com.moneytracker.domain
 
 import com.moneytracker.domain.model.AccountType
+import com.moneytracker.domain.model.IncomeKind
+import com.moneytracker.domain.model.MoveKind
 import com.moneytracker.domain.model.TxKind
 
 /** The parts of an account the balance maths needs. */
@@ -23,6 +25,8 @@ data class TxLine(
     val occurredAt: Long,
     /** Only set for spending; the plan maths groups by it, balances ignore it. */
     val categoryGroup: com.moneytracker.domain.model.CategoryGroup? = null,
+    val incomeKind: IncomeKind? = null,
+    val moveKind: MoveKind? = null,
 )
 
 /**

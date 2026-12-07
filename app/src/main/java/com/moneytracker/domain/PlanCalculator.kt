@@ -2,7 +2,12 @@ package com.moneytracker.domain
 
 import com.moneytracker.domain.model.BillSchedule
 import com.moneytracker.domain.model.CategoryGroup
+import com.moneytracker.domain.model.IncomeKind
+import com.moneytracker.domain.model.MoveAnchor
+import com.moneytracker.domain.model.MoveKind
+import com.moneytracker.domain.model.SalaryMode
 import com.moneytracker.domain.model.TxKind
+import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 
@@ -12,6 +17,7 @@ data class BillDef(
     val id: Long,
     val name: String,
     val amountMinor: Long,
+    val accountId: Long? = null,
     val schedule: BillSchedule = BillSchedule.DAY_OF_MONTH,
     val dayOfMonth: Int? = null,
     val everyNDays: Int? = null,
@@ -22,14 +28,73 @@ data class BillDef(
     val enabled: Boolean = true,
 )
 
+data class PlannedMoveDef(
+    val id: Long,
+    val label: String,
+    val moveKind: MoveKind,
+    val amountMinor: Long,
+    val dayOfMonth: Int = 1,
+    val anchor: MoveAnchor = MoveAnchor.FIXED_DAY,
+    val offsetDays: Int = 0,
+    val useFullCardOwed: Boolean = false,
+    val shiftSundayToMonday: Boolean = false,
+    val fromAccountId: Long? = null,
+    val toAccountId: Long? = null,
+    val enabled: Boolean = true,
+)
+
 data class PlanInput(
     val netSalaryMinor: Long = 0,
     val salaryDay: Int = 1,
+    val salaryMode: SalaryMode = SalaryMode.FIXED,
+    val salaryWindowStart: Int = 1,
+    val salaryWindowEnd: Int = 1,
     val funPerMonthMinor: Long = 0,
     val dayTypes: List<DayTypeDef> = emptyList(),
     /** ISO weekday (1 = Monday) to day type id. A weekday with no mapping plans nothing. */
     val weekdays: Map<Int, Long?> = emptyMap(),
     val bills: List<BillDef> = emptyList(),
+    val moves: List<PlannedMoveDef> = emptyList(),
+)
+
+sealed interface PaydayStatus {
+    /** Salary already landed this month on [onDate]. */
+    data class Arrived(
+        val onDate: LocalDate,
+        val daysToNextStart: Int,
+        val daysToNextEnd: Int,
+    ) : PaydayStatus
+
+    /** Inside the flexible window (e.g. 13–20), waiting for salary to hit. */
+    data class InWindow(
+        val windowStart: LocalDate,
+        val windowEnd: LocalDate,
+        val daysLeftInWindow: Int,
+    ) : PaydayStatus
+
+    /** Fixed salary day still ahead. */
+    data class FixedCountdown(
+        val nextDate: LocalDate,
+        val daysRemaining: Int,
+    ) : PaydayStatus
+
+    /** Flexible salary window still ahead. */
+    data class WindowCountdown(
+        val windowStart: LocalDate,
+        val windowEnd: LocalDate,
+        val minDays: Int,
+        val maxDays: Int,
+    ) : PaydayStatus
+}
+
+data class SalaryChecklistItem(
+    val moveId: Long,
+    val label: String,
+    val moveKind: MoveKind,
+    val amountMinor: Long,
+    val fromAccountId: Long?,
+    val toAccountId: Long?,
+    val completed: Boolean,
 )
 
 data class GroupFigures(val plan: Long, val actual: Long) {
@@ -60,10 +125,8 @@ data class MonthReport(
 )
 
 /**
- * Plan versus actual, for a whole month or "to date" within the current one.
- *
- * Pass-through never enters any plan, actual or drift figure. Moves and money in are not spending
- * and never appear here either.
+ * Plan versus actual, for a whole month or "to date" within the current one, plus flexible
+ * payday tracking, pre-salary Spend runway projection, and the Salary Day Checklist.
  */
 object PlanCalculator {
 
@@ -75,6 +138,19 @@ object PlanCalculator {
             val weekday = month.atDay(day).dayOfWeek.value
             val amount = plan.weekdays[weekday]?.let { byId[it]?.amountMinor } ?: 0L
             total += amount
+        }
+        return total
+    }
+
+    /** Daily plan for an arbitrary inclusive date range [fromDate]..[toDate]. */
+    fun dailyPlanRange(fromDate: LocalDate, toDate: LocalDate, plan: PlanInput): Long {
+        if (toDate.isBefore(fromDate)) return 0L
+        val byId = plan.dayTypes.associateBy { it.id }
+        var total = 0L
+        var d = fromDate
+        while (!d.isAfter(toDate)) {
+            total += plan.weekdays[d.dayOfWeek.value]?.let { byId[it]?.amountMinor } ?: 0L
+            d = d.plusDays(1)
         }
         return total
     }
@@ -198,5 +274,145 @@ object PlanCalculator {
             passThroughOut = passThrough.filter { !it.inflow }.sumOf { it.amountMinor },
             passThroughIn = passThrough.filter { it.inflow }.sumOf { it.amountMinor },
         )
+    }
+
+    /**
+     * Determines payday status for the current month. If a SALARY transaction already landed
+     * this month, returns [PaydayStatus.Arrived]; otherwise handles both FIXED and WINDOW modes.
+     */
+    fun paydayStatus(
+        now: Long,
+        plan: PlanInput,
+        monthTransactions: List<TxLine>,
+    ): PaydayStatus {
+        val today = MoneyClock.dateOf(now)
+        val thisMonth = YearMonth.from(today)
+        val nextMonth = thisMonth.plusMonths(1)
+
+        val arrivedTx = monthTransactions
+            .filter { it.kind == TxKind.MONEY_IN && it.incomeKind == IncomeKind.SALARY }
+            .maxByOrNull { it.occurredAt }
+
+        val startDay = if (plan.salaryMode == SalaryMode.WINDOW) {
+            minOf(plan.salaryWindowStart, plan.salaryWindowEnd).coerceIn(1, 31)
+        } else {
+            plan.salaryDay.coerceIn(1, 31)
+        }
+        val endDay = if (plan.salaryMode == SalaryMode.WINDOW) {
+            maxOf(plan.salaryWindowStart, plan.salaryWindowEnd).coerceIn(1, 31)
+        } else {
+            plan.salaryDay.coerceIn(1, 31)
+        }
+
+        if (arrivedTx != null) {
+            val nextStart = MoneyClock.clampDay(nextMonth, startDay)
+            val nextEnd = MoneyClock.clampDay(nextMonth, endDay)
+            return PaydayStatus.Arrived(
+                onDate = MoneyClock.dateOf(arrivedTx.occurredAt),
+                daysToNextStart = ChronoUnit.DAYS.between(today, nextStart).toInt().coerceAtLeast(0),
+                daysToNextEnd = ChronoUnit.DAYS.between(today, nextEnd).toInt().coerceAtLeast(0),
+            )
+        }
+
+        if (plan.salaryMode == SalaryMode.FIXED) {
+            val next = MoneyClock.nextSalaryDate(now, plan.salaryDay)
+            return PaydayStatus.FixedCountdown(
+                nextDate = next,
+                daysRemaining = ChronoUnit.DAYS.between(today, next).toInt().coerceAtLeast(0),
+            )
+        }
+
+        val winStart = MoneyClock.clampDay(thisMonth, startDay)
+        val winEnd = MoneyClock.clampDay(thisMonth, endDay)
+        return when {
+            today.isBefore(winStart) -> PaydayStatus.WindowCountdown(
+                windowStart = winStart,
+                windowEnd = winEnd,
+                minDays = ChronoUnit.DAYS.between(today, winStart).toInt(),
+                maxDays = ChronoUnit.DAYS.between(today, winEnd).toInt(),
+            )
+            !today.isAfter(winEnd) -> PaydayStatus.InWindow(
+                windowStart = winStart,
+                windowEnd = winEnd,
+                daysLeftInWindow = ChronoUnit.DAYS.between(today, winEnd).toInt(),
+            )
+            else -> {
+                val nextStart = MoneyClock.clampDay(nextMonth, startDay)
+                val nextEnd = MoneyClock.clampDay(nextMonth, endDay)
+                PaydayStatus.WindowCountdown(
+                    windowStart = nextStart,
+                    windowEnd = nextEnd,
+                    minDays = ChronoUnit.DAYS.between(today, nextStart).toInt(),
+                    maxDays = ChronoUnit.DAYS.between(today, nextEnd).toInt(),
+                )
+            }
+        }
+    }
+
+    /**
+     * Projects the Spend balance on the day before the next conservative salary date.
+     * For WINDOW mode, uses the latest day of the window so you are never caught short by a late
+     * salary. Subtracts planned daily spending for tomorrow..day-before-salary.
+     */
+    fun projectedSpendBeforeSalary(
+        now: Long,
+        currentSpendMinor: Long,
+        plan: PlanInput,
+        payday: PaydayStatus,
+    ): Long {
+        val today = MoneyClock.dateOf(now)
+        val conservativePayday = when (payday) {
+            is PaydayStatus.Arrived -> today.plusDays(payday.daysToNextEnd.toLong())
+            is PaydayStatus.InWindow -> payday.windowEnd
+            is PaydayStatus.FixedCountdown -> payday.nextDate
+            is PaydayStatus.WindowCountdown -> payday.windowEnd
+        }
+        val dayBefore = conservativePayday.minusDays(1)
+        val tomorrow = today.plusDays(1)
+        if (dayBefore.isBefore(tomorrow)) return currentSpendMinor
+        val upcomingDaily = dailyPlanRange(tomorrow, dayBefore, plan)
+        return currentSpendMinor - upcomingDaily
+    }
+
+    /**
+     * Builds the Salary Day Checklist for all enabled [MoveAnchor.ON_SALARY_DAY] moves.
+     * Resolves [PlannedMoveDef.useFullCardOwed] dynamically against current card balances and
+     * auto-checks any item whose matching MOVE transaction already occurred on/after [salaryDate].
+     */
+    fun salaryChecklist(
+        salaryDate: LocalDate,
+        moves: List<PlannedMoveDef>,
+        monthTransactions: List<TxLine>,
+        balancesByAccount: Map<Long, Long>,
+    ): List<SalaryChecklistItem> {
+        val salaryStartMillis = MoneyClock.startOfDay(salaryDate)
+        val movesAfterSalary = monthTransactions.filter {
+            it.kind == TxKind.MOVE && it.occurredAt >= salaryStartMillis
+        }
+        return moves
+            .filter { it.enabled && it.anchor == MoveAnchor.ON_SALARY_DAY }
+            .map { move ->
+                val done = movesAfterSalary.any { tx ->
+                    val sameAccounts = move.fromAccountId != null && move.toAccountId != null &&
+                        tx.accountId == move.fromAccountId && tx.counterAccountId == move.toAccountId
+                    val sameKind = tx.moveKind == move.moveKind &&
+                        (move.toAccountId == null || tx.counterAccountId == move.toAccountId)
+                    sameAccounts || sameKind
+                }
+                val resolvedAmount = if (move.useFullCardOwed && move.toAccountId != null) {
+                    (balancesByAccount[move.toAccountId] ?: move.amountMinor).coerceAtLeast(0L)
+                } else {
+                    move.amountMinor
+                }
+                SalaryChecklistItem(
+                    moveId = move.id,
+                    label = move.label,
+                    moveKind = move.moveKind,
+                    amountMinor = resolvedAmount,
+                    fromAccountId = move.fromAccountId,
+                    toAccountId = move.toAccountId,
+                    completed = done,
+                )
+            }
     }
 }

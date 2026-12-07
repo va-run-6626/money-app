@@ -11,7 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,7 +44,9 @@ import com.moneytracker.data.local.PlannedMoveEntity
 import com.moneytracker.domain.Money
 import com.moneytracker.domain.MoneyClock
 import com.moneytracker.domain.model.BillSchedule
+import com.moneytracker.domain.model.MoveAnchor
 import com.moneytracker.domain.model.MoveKind
+import com.moneytracker.domain.model.SalaryMode
 import com.moneytracker.ui.common.SectionTitle
 import com.moneytracker.ui.common.container
 import com.moneytracker.ui.common.factoryOf
@@ -67,14 +69,20 @@ fun PlanSettingsScreen(onBack: () -> Unit) {
     val accounts by vm.accounts.collectAsState()
 
     var salary by remember { mutableStateOf("") }
+    var salaryMode by remember { mutableStateOf(SalaryMode.FIXED) }
     var salaryDay by remember { mutableStateOf("") }
+    var windowStart by remember { mutableStateOf("") }
+    var windowEnd by remember { mutableStateOf("") }
     var funPerMonth by remember { mutableStateOf("") }
     var saved by remember { mutableStateOf(false) }
 
     LaunchedEffect(settings) {
         settings?.let {
             if (salary.isBlank()) salary = plainAmount(it.netSalaryMinor)
+            salaryMode = it.salaryMode
             if (salaryDay.isBlank()) salaryDay = it.salaryDay.toString()
+            if (windowStart.isBlank()) windowStart = it.salaryWindowStart.toString()
+            if (windowEnd.isBlank()) windowEnd = it.salaryWindowEnd.toString()
             if (funPerMonth.isBlank()) funPerMonth = plainAmount(it.funPerMonthMinor)
         }
     }
@@ -92,7 +100,7 @@ fun PlanSettingsScreen(onBack: () -> Unit) {
                 title = { Text("Plan") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
             )
@@ -114,14 +122,61 @@ fun PlanSettingsScreen(onBack: () -> Unit) {
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
-                value = salaryDay,
-                onValueChange = { salaryDay = it.filter(Char::isDigit); saved = false },
-                label = { Text("Salary day of month") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            )
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilterChip(
+                    selected = salaryMode == SalaryMode.FIXED,
+                    onClick = { salaryMode = SalaryMode.FIXED; saved = false },
+                    label = { Text("Fixed day") },
+                )
+                FilterChip(
+                    selected = salaryMode == SalaryMode.WINDOW,
+                    onClick = { salaryMode = SalaryMode.WINDOW; saved = false },
+                    label = { Text("Flexible window") },
+                )
+            }
+            if (salaryMode == SalaryMode.FIXED) {
+                OutlinedTextField(
+                    value = salaryDay,
+                    onValueChange = { salaryDay = it.filter(Char::isDigit); saved = false },
+                    label = { Text("Salary day of month (e.g. 1 or 30)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedTextField(
+                        value = windowStart,
+                        onValueChange = { windowStart = it.filter(Char::isDigit); saved = false },
+                        label = { Text("Earliest day") },
+                        placeholder = { Text("13") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = windowEnd,
+                        onValueChange = { windowEnd = it.filter(Char::isDigit); saved = false },
+                        label = { Text("Latest day") },
+                        placeholder = { Text("20") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Text(
+                    "Spend runway projects conservatively to the latest day until salary lands.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
             OutlinedTextField(
                 value = funPerMonth,
                 onValueChange = { funPerMonth = it; saved = false },
@@ -133,9 +188,15 @@ fun PlanSettingsScreen(onBack: () -> Unit) {
             )
             Button(
                 onClick = {
+                    val fixedDay = salaryDay.toIntOrNull() ?: 1
+                    val wStart = windowStart.toIntOrNull() ?: fixedDay
+                    val wEnd = windowEnd.toIntOrNull() ?: fixedDay
                     vm.saveSettings(
                         netSalaryMinor = Money.parse(salary) ?: 0,
-                        salaryDay = salaryDay.toIntOrNull() ?: 1,
+                        salaryDay = if (salaryMode == SalaryMode.FIXED) fixedDay else (wStart + wEnd) / 2,
+                        salaryMode = salaryMode,
+                        salaryWindowStart = wStart,
+                        salaryWindowEnd = wEnd,
                         funPerMonthMinor = Money.parse(funPerMonth) ?: 0,
                     )
                     saved = true
@@ -215,7 +276,7 @@ fun PlanSettingsScreen(onBack: () -> Unit) {
 
             SectionTitle("Planned moves")
             Text(
-                "Hub to spend on salary day, SIP, emergency fund, wants fund, loan payment.",
+                "Hub to spend on salary day, full card bill on salary day, SIP, emergency fund, loan.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -225,9 +286,10 @@ fun PlanSettingsScreen(onBack: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("${move.label} · ${Money.format(move.amountMinor)}")
+                        val amtLabel = if (move.useFullCardOwed) "Full card owed" else Money.format(move.amountMinor)
+                        Text("${move.label} · $amtLabel")
                         Text(
-                            "${move.moveKind.label()} · day ${move.dayOfMonth}",
+                            moveSummary(move),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -293,6 +355,19 @@ private fun billSummary(bill: BillEntity): String = buildString {
         append(" · ${Money.format(bill.peakAmountMinor)} in months ${bill.peakMonths}")
     }
     if (!bill.enabled) append(" · off")
+}
+
+private fun moveSummary(move: PlannedMoveEntity): String = buildString {
+    append(move.moveKind.label())
+    append(" · ")
+    when (move.anchor) {
+        MoveAnchor.FIXED_DAY -> {
+            append("day ${move.dayOfMonth}")
+            if (move.shiftSundayToMonday) append(" (Mon if Sun)")
+        }
+        MoveAnchor.ON_SALARY_DAY -> append("on salary day")
+        MoveAnchor.SALARY_PLUS_DAYS -> append("salary + ${move.offsetDays}d")
+    }
 }
 
 @Composable
@@ -453,7 +528,11 @@ private fun MoveDialog(
     var label by remember { mutableStateOf(move?.label.orEmpty()) }
     var amount by remember { mutableStateOf(move?.let { plainAmount(it.amountMinor) }.orEmpty()) }
     var kind by remember { mutableStateOf(move?.moveKind ?: MoveKind.HUB_TO_SPEND) }
+    var anchor by remember { mutableStateOf(move?.anchor ?: MoveAnchor.ON_SALARY_DAY) }
     var day by remember { mutableStateOf(move?.dayOfMonth?.toString() ?: "1") }
+    var offset by remember { mutableStateOf(move?.offsetDays?.toString() ?: "0") }
+    var useFullCardOwed by remember { mutableStateOf(move?.useFullCardOwed ?: false) }
+    var shiftSunday by remember { mutableStateOf(move?.shiftSundayToMonday ?: false) }
     var from by remember { mutableStateOf(move?.fromAccountId) }
     var to by remember { mutableStateOf(move?.toAccountId) }
 
@@ -468,15 +547,8 @@ private fun MoveDialog(
                 OutlinedTextField(
                     value = label,
                     onValueChange = { label = it },
-                    label = { Text("Name, e.g. SIP") },
+                    label = { Text("Name, e.g. Pay card bill or SIP") },
                     singleLine = true,
-                )
-                OutlinedTextField(
-                    value = amount,
-                    onValueChange = { amount = it },
-                    label = { Text("Amount (₹)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 )
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -490,13 +562,67 @@ private fun MoveDialog(
                         )
                     }
                 }
-                OutlinedTextField(
-                    value = day,
-                    onValueChange = { day = it.filter(Char::isDigit) },
-                    label = { Text("Day of month") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                )
+                if (kind == MoveKind.CARD_PAYMENT) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Pay full current card owed", modifier = Modifier.weight(1f))
+                        Switch(checked = useFullCardOwed, onCheckedChange = { useFullCardOwed = it })
+                    }
+                }
+                if (!useFullCardOwed || kind != MoveKind.CARD_PAYMENT) {
+                    OutlinedTextField(
+                        value = amount,
+                        onValueChange = { amount = it },
+                        label = { Text("Amount (₹)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    )
+                }
+                Text("When", style = MaterialTheme.typography.labelMedium)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilterChip(
+                        selected = anchor == MoveAnchor.ON_SALARY_DAY,
+                        onClick = { anchor = MoveAnchor.ON_SALARY_DAY },
+                        label = { Text("On salary day") },
+                    )
+                    FilterChip(
+                        selected = anchor == MoveAnchor.FIXED_DAY,
+                        onClick = { anchor = MoveAnchor.FIXED_DAY },
+                        label = { Text("Fixed day") },
+                    )
+                    FilterChip(
+                        selected = anchor == MoveAnchor.SALARY_PLUS_DAYS,
+                        onClick = { anchor = MoveAnchor.SALARY_PLUS_DAYS },
+                        label = { Text("Salary + N days") },
+                    )
+                }
+                when (anchor) {
+                    MoveAnchor.FIXED_DAY -> {
+                        OutlinedTextField(
+                            value = day,
+                            onValueChange = { day = it.filter(Char::isDigit) },
+                            label = { Text("Day of month") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Shift Sunday to Monday", modifier = Modifier.weight(1f))
+                            Switch(checked = shiftSunday, onCheckedChange = { shiftSunday = it })
+                        }
+                    }
+                    MoveAnchor.SALARY_PLUS_DAYS -> {
+                        OutlinedTextField(
+                            value = offset,
+                            onValueChange = { offset = it.filter(Char::isDigit) },
+                            label = { Text("Days after salary") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        )
+                    }
+                    MoveAnchor.ON_SALARY_DAY -> Unit
+                }
                 Text("From", style = MaterialTheme.typography.labelMedium)
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -535,6 +661,10 @@ private fun MoveDialog(
                         moveKind = kind,
                         amountMinor = Money.parse(amount) ?: 0,
                         dayOfMonth = day.toIntOrNull()?.coerceIn(1, 31) ?: 1,
+                        anchor = anchor,
+                        offsetDays = offset.toIntOrNull()?.coerceIn(0, 28) ?: 0,
+                        useFullCardOwed = kind == MoveKind.CARD_PAYMENT && useFullCardOwed,
+                        shiftSundayToMonday = anchor == MoveAnchor.FIXED_DAY && shiftSunday,
                         fromAccountId = from,
                         toAccountId = to,
                         enabled = true,

@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
@@ -26,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -53,7 +55,20 @@ import com.moneytracker.ui.common.formatDate
 import com.moneytracker.ui.common.label
 import com.moneytracker.ui.common.utcMidnightOf
 import com.moneytracker.ui.common.withPickedDate
+import com.moneytracker.ui.theme.tabular
 import kotlinx.coroutines.launch
+
+private data class BankPreset(val label: String, val type: AccountType, val senders: String)
+
+private val BANK_PRESETS = listOf(
+    BankPreset("SBI", AccountType.HUB, "SBIINB, SBIPSG, SBIUPI"),
+    BankPreset("HDFC", AccountType.HUB, "HDFCBK"),
+    BankPreset("ICICI", AccountType.HUB, "ICICIB"),
+    BankPreset("Axis", AccountType.HUB, "AXISBK"),
+    BankPreset("Slice", AccountType.SPEND, "SLICE, SLICES"),
+    BankPreset("Slice Card", AccountType.CARD, "SLICE, SLICES"),
+    BankPreset("Cash", AccountType.CASH, ""),
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,7 +97,7 @@ fun AccountsScreen(onReconcile: () -> Unit) {
     ) { padding ->
         if (accounts.isEmpty()) {
             EmptyNote(
-                "No accounts yet.\nAdd your hub (where salary lands), your spending account, any cards and cash.",
+                "No accounts yet.\nTap + to add your hub (salary), daily spend, cards, or cash with quick Indian bank presets.",
                 Modifier.padding(padding),
             )
         } else {
@@ -107,7 +122,7 @@ fun AccountsScreen(onReconcile: () -> Unit) {
                                 } else {
                                     Money.format(expected)
                                 },
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleMedium.tabular(),
                             )
                         }
                         Text(
@@ -117,8 +132,9 @@ fun AccountsScreen(onReconcile: () -> Unit) {
                                 append(" on ")
                                 append(formatDate(account.openingAt))
                                 account.identifierHint?.let { append(" · ends $it") }
+                                account.creditLimitMinor?.let { append(" · cap ${Money.format(it)}") }
                             },
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodySmall.tabular(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -146,9 +162,9 @@ fun AccountsScreen(onReconcile: () -> Unit) {
                 creating = false
                 editing = null
             },
-            onSave = { id, name, type, hint, openingMinor, openingAt, senders ->
+            onSave = { id, name, type, hint, openingMinor, openingAt, limitMinor, senders ->
                 scope.launch {
-                    val savedId = vm.saveAndGetId(id, name, type, hint, openingMinor, openingAt)
+                    val savedId = vm.saveAndGetId(id, name, type, hint, openingMinor, openingAt, limitMinor)
                     val accountId = if (savedId > 0) savedId else id
                     vm.setSenders(accountId, senders.split(',', ';', ' ').filter { it.isNotBlank() })
                 }
@@ -167,7 +183,7 @@ private fun AccountDialog(
     initialSenders: String,
     onDismiss: () -> Unit,
     onDelete: (AccountEntity) -> Unit,
-    onSave: (Long, String, AccountType, String?, Long, Long, String) -> Unit,
+    onSave: (Long, String, AccountType, String?, Long, Long, Long?, String) -> Unit,
 ) {
     var name by remember { mutableStateOf(account?.name.orEmpty()) }
     var type by remember { mutableStateOf(account?.type ?: AccountType.SPEND) }
@@ -175,6 +191,11 @@ private fun AccountDialog(
     var opening by remember {
         mutableStateOf(
             account?.let { Money.format(it.openingMinor, withSymbol = false).replace(",", "") }.orEmpty(),
+        )
+    }
+    var creditLimit by remember {
+        mutableStateOf(
+            account?.creditLimitMinor?.let { Money.format(it, withSymbol = false).replace(",", "") }.orEmpty(),
         )
     }
     var openingAt by remember { mutableStateOf(account?.openingAt ?: MoneyClock.startOfDay(MoneyClock.dateOf(now))) }
@@ -186,7 +207,28 @@ private fun AccountDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (account == null) "New account" else "Edit account") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            ) {
+                if (account == null) {
+                    Text("Quick presets", style = MaterialTheme.typography.labelMedium)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        BANK_PRESETS.forEach { preset ->
+                            SuggestionChip(
+                                onClick = {
+                                    name = preset.label
+                                    type = preset.type
+                                    senders = preset.senders
+                                },
+                                label = { Text(preset.label) },
+                            )
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -226,17 +268,30 @@ private fun AccountDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (type == AccountType.CARD) {
+                    OutlinedTextField(
+                        value = creditLimit,
+                        onValueChange = { creditLimit = it },
+                        label = { Text("Alert limit (₹, optional)") },
+                        placeholder = { Text("3500") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 OutlinedButton(onClick = { showDate = true }, modifier = Modifier.fillMaxWidth()) {
                     Text("Balance as of ${formatDate(openingAt)}")
                 }
-                OutlinedTextField(
-                    value = senders,
-                    onValueChange = { senders = it },
-                    label = { Text("SMS senders, comma separated") },
-                    placeholder = { Text("HDFCBK, SBIINB") },
-                    supportingText = { Text("Only messages from these senders are read.") },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                if (type != AccountType.CASH) {
+                    OutlinedTextField(
+                        value = senders,
+                        onValueChange = { senders = it },
+                        label = { Text("SMS senders, comma separated") },
+                        placeholder = { Text("HDFCBK, SBIINB") },
+                        supportingText = { Text("Only messages from these senders are read.") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 error?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
@@ -248,10 +303,11 @@ private fun AccountDialog(
         confirmButton = {
             TextButton(onClick = {
                 val openingMinor = if (opening.isBlank()) 0L else Money.parse(opening)
+                val limitMinor = if (creditLimit.isBlank()) null else Money.parse(creditLimit)
                 when {
                     name.isBlank() -> error = "Give the account a name"
                     openingMinor == null -> error = "Opening balance isn't a number"
-                    else -> onSave(account?.id ?: 0, name, type, hint, openingMinor, openingAt, senders)
+                    else -> onSave(account?.id ?: 0, name, type, hint, openingMinor, openingAt, limitMinor, senders)
                 }
             }) { Text("Save") }
         },

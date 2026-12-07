@@ -84,6 +84,7 @@ fun MoneyRoot(openTxId: Long? = null) {
                 HomeScreen(
                     onUncategorised = { nav.navigate(TopLevel.ACTIVITY.route) },
                     onSetUp = { nav.navigate(TopLevel.SETTINGS.route) },
+                    onAdd = { nav.navigate(ENTRY_ROUTE) },
                 )
             }
             composable(TopLevel.MONTH.route) { MonthScreen() }

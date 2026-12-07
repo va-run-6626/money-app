@@ -26,7 +26,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         MerchantRuleEntity::class,
         KvEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -63,9 +63,22 @@ abstract class MoneyDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `accounts` ADD COLUMN `creditLimitMinor` INTEGER")
+                db.execSQL("ALTER TABLE `plan_settings` ADD COLUMN `salaryMode` TEXT NOT NULL DEFAULT 'FIXED'")
+                db.execSQL("ALTER TABLE `plan_settings` ADD COLUMN `salaryWindowStart` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `plan_settings` ADD COLUMN `salaryWindowEnd` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `plan_moves` ADD COLUMN `anchor` TEXT NOT NULL DEFAULT 'FIXED_DAY'")
+                db.execSQL("ALTER TABLE `plan_moves` ADD COLUMN `offsetDays` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `plan_moves` ADD COLUMN `useFullCardOwed` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `plan_moves` ADD COLUMN `shiftSundayToMonday` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun build(context: Context): MoneyDatabase =
             Room.databaseBuilder(context, MoneyDatabase::class.java, NAME)
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }

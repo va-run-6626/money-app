@@ -35,6 +35,7 @@ class AccountsViewModel(private val container: AppContainer) : ViewModel() {
         identifierHint: String?,
         openingMinor: Long,
         openingAt: Long,
+        creditLimitMinor: Long? = null,
     ): Long = container.accounts.save(
         AccountEntity(
             id = id,
@@ -43,6 +44,7 @@ class AccountsViewModel(private val container: AppContainer) : ViewModel() {
             identifierHint = identifierHint?.trim()?.ifEmpty { null },
             openingMinor = openingMinor,
             openingAt = openingAt,
+            creditLimitMinor = if (type == com.moneytracker.domain.model.AccountType.CARD) creditLimitMinor else null,
             sortOrder = 0,
         ),
     )

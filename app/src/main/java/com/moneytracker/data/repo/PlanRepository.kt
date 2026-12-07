@@ -9,6 +9,8 @@ import com.moneytracker.data.local.WeekdayMapEntity
 import com.moneytracker.domain.BillDef
 import com.moneytracker.domain.DayTypeDef
 import com.moneytracker.domain.PlanInput
+import com.moneytracker.domain.PlannedMoveDef
+import com.moneytracker.domain.model.SalaryMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 
@@ -22,14 +24,18 @@ class PlanRepository(private val dao: PlanDao) {
 
     /** Everything the plan maths needs, in one stream. */
     val planInput: Flow<PlanInput> =
-        combine(settings, dayTypes, weekdays, bills) { settings, dayTypes, weekdays, bills ->
+        combine(settings, dayTypes, weekdays, bills, moves) { settings, dayTypes, weekdays, bills, moves ->
             PlanInput(
                 netSalaryMinor = settings?.netSalaryMinor ?: 0,
                 salaryDay = settings?.salaryDay ?: 1,
+                salaryMode = settings?.salaryMode ?: SalaryMode.FIXED,
+                salaryWindowStart = settings?.salaryWindowStart ?: (settings?.salaryDay ?: 1),
+                salaryWindowEnd = settings?.salaryWindowEnd ?: (settings?.salaryDay ?: 1),
                 funPerMonthMinor = settings?.funPerMonthMinor ?: 0,
                 dayTypes = dayTypes.map { DayTypeDef(it.id, it.name, it.amountMinor) },
                 weekdays = weekdays.associate { it.weekday to it.dayTypeId },
                 bills = bills.map { it.toDef() },
+                moves = moves.map { it.toDef() },
             )
         }
 
@@ -56,6 +62,7 @@ class PlanRepository(private val dao: PlanDao) {
         id = id,
         name = name,
         amountMinor = amountMinor,
+        accountId = accountId,
         schedule = schedule,
         dayOfMonth = dayOfMonth,
         everyNDays = everyNDays,
@@ -66,6 +73,21 @@ class PlanRepository(private val dao: PlanDao) {
             ?.mapNotNull { it.trim().toIntOrNull() }
             ?.toSet()
             .orEmpty(),
+        enabled = enabled,
+    )
+
+    private fun PlannedMoveEntity.toDef() = PlannedMoveDef(
+        id = id,
+        label = label,
+        moveKind = moveKind,
+        amountMinor = amountMinor,
+        dayOfMonth = dayOfMonth,
+        anchor = anchor,
+        offsetDays = offsetDays,
+        useFullCardOwed = useFullCardOwed,
+        shiftSundayToMonday = shiftSundayToMonday,
+        fromAccountId = fromAccountId,
+        toAccountId = toAccountId,
         enabled = enabled,
     )
 }

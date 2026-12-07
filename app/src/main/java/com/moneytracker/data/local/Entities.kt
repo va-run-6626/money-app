@@ -10,7 +10,9 @@ import com.moneytracker.domain.model.AccountType
 import com.moneytracker.domain.model.BillSchedule
 import com.moneytracker.domain.model.CategoryGroup
 import com.moneytracker.domain.model.IncomeKind
+import com.moneytracker.domain.model.MoveAnchor
 import com.moneytracker.domain.model.MoveKind
+import com.moneytracker.domain.model.SalaryMode
 import com.moneytracker.domain.model.TxKind
 import com.moneytracker.domain.model.TxSource
 
@@ -25,6 +27,8 @@ data class AccountEntity(
     /** For CARD this is the opening amount owed. */
     val openingMinor: Long = 0,
     val openingAt: Long,
+    /** Optional alert cap for CARD accounts (e.g. ₹3,500). */
+    val creditLimitMinor: Long? = null,
     val archived: Boolean = false,
     val sortOrder: Int = 0,
 )
@@ -106,6 +110,9 @@ data class PlanSettingsEntity(
     @PrimaryKey val id: Int = 1,
     val netSalaryMinor: Long = 0,
     val salaryDay: Int = 1,
+    val salaryMode: SalaryMode = SalaryMode.FIXED,
+    val salaryWindowStart: Int = 1,
+    val salaryWindowEnd: Int = 1,
     val funPerMonthMinor: Long = 0,
 )
 
@@ -151,6 +158,12 @@ data class PlannedMoveEntity(
     val moveKind: MoveKind,
     val amountMinor: Long,
     val dayOfMonth: Int,
+    val anchor: MoveAnchor = MoveAnchor.FIXED_DAY,
+    val offsetDays: Int = 0,
+    /** For CARD_PAYMENT moves: pay the card's current full owed balance on salary day. */
+    val useFullCardOwed: Boolean = false,
+    /** For FIXED_DAY moves like SIPs: shift to Monday if the day falls on a Sunday. */
+    val shiftSundayToMonday: Boolean = false,
     val fromAccountId: Long? = null,
     val toAccountId: Long? = null,
     val enabled: Boolean = true,

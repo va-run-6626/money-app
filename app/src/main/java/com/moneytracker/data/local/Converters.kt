@@ -5,7 +5,9 @@ import com.moneytracker.domain.model.AccountType
 import com.moneytracker.domain.model.BillSchedule
 import com.moneytracker.domain.model.CategoryGroup
 import com.moneytracker.domain.model.IncomeKind
+import com.moneytracker.domain.model.MoveAnchor
 import com.moneytracker.domain.model.MoveKind
+import com.moneytracker.domain.model.SalaryMode
 import com.moneytracker.domain.model.TxKind
 import com.moneytracker.domain.model.TxSource
 
@@ -31,4 +33,10 @@ class Converters {
 
     @TypeConverter fun billSchedule(v: BillSchedule?): String? = v?.name
     @TypeConverter fun toBillSchedule(v: String?): BillSchedule? = v?.let(BillSchedule::valueOf)
+
+    @TypeConverter fun salaryMode(v: SalaryMode?): String? = v?.name
+    @TypeConverter fun toSalaryMode(v: String?): SalaryMode? = v?.let(SalaryMode::valueOf)
+
+    @TypeConverter fun moveAnchor(v: MoveAnchor?): String? = v?.name
+    @TypeConverter fun toMoveAnchor(v: String?): MoveAnchor? = v?.let(MoveAnchor::valueOf)
 }

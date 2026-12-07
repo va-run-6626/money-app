@@ -104,4 +104,6 @@ internal fun TransactionEntity.toLine() = TxLine(
     inflow = inflow,
     occurredAt = occurredAt,
     categoryGroup = categoryGroup,
+    incomeKind = incomeKind,
+    moveKind = moveKind,
 )

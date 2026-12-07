@@ -21,3 +21,9 @@ enum class Direction { DEBIT, CREDIT }
 
 /** How a recurring bill repeats. */
 enum class BillSchedule { DAY_OF_MONTH, EVERY_N_DAYS }
+
+/** Whether salary lands on a fixed day or inside a flexible date window (e.g. 13th–20th). */
+enum class SalaryMode { FIXED, WINDOW }
+
+/** When a planned move triggers. */
+enum class MoveAnchor { FIXED_DAY, ON_SALARY_DAY, SALARY_PLUS_DAYS }

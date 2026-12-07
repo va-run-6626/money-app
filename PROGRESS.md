@@ -15,8 +15,8 @@ _Last updated: 2026-12-07, after M0._
 | M4 plan + month + home | **done** — plan settings, month view with Fun carry-over, dashboard |
 | M5 backup | **done** — `BackupScreen`, Settings/Nav wiring, full-table DAO queries, transactional restore, `BackupWorker` cleanup, and `BackupCodecTest` passing |
 | M6 smarter capture | **done** — auto-move pairing in `SmsIngest`, `merchant_rules` table + Room migration 1→2, `MerchantMatcher`, "Remember for payee" switch, `MerchantRulesScreen`, and unit tests |
-| M7 flexible salary & schedules | **planned** — Fixed vs. Window salary, `ON_SALARY_DAY` moves, dynamic full-card bill, Spend runway projection |
-| M8 visual polish & setup | **planned** — semantic finance colors, `tnum` typography, Monthly Pulse hero card, swipeable account strip, bank presets |
+| M7 flexible salary & schedules | **done** — Fixed vs. Window salary (e.g. 13–20), `ON_SALARY_DAY` / `SALARY_PLUS_DAYS` moves, dynamic full-card bill, Spend runway projection, Salary Day Checklist, Room migration 2→3, and unit tests |
+| M8 visual polish & setup | **done** — semantic `FinanceColors` (light + dark), `tnum` typography, Monthly Pulse hero card with progress bars, smart alerts, swipeable account strip with card limit meter, `+` FAB, and Indian bank preset chips |
 
 ## Environment as actually set up
 

@@ -34,17 +34,28 @@ class PlanSettingsViewModel(private val container: AppContainer) : ViewModel() {
     val accounts: StateFlow<List<AccountEntity>> = container.accounts.active
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    fun saveSettings(netSalaryMinor: Long, salaryDay: Int, funPerMonthMinor: Long) =
-        viewModelScope.launch {
-            container.plan.saveSettings(
-                PlanSettingsEntity(
-                    id = 1,
-                    netSalaryMinor = netSalaryMinor,
-                    salaryDay = salaryDay.coerceIn(1, 31),
-                    funPerMonthMinor = funPerMonthMinor,
-                ),
-            )
-        }
+    fun saveSettings(
+        netSalaryMinor: Long,
+        salaryDay: Int,
+        salaryMode: com.moneytracker.domain.model.SalaryMode,
+        salaryWindowStart: Int,
+        salaryWindowEnd: Int,
+        funPerMonthMinor: Long,
+    ) = viewModelScope.launch {
+        val start = salaryWindowStart.coerceIn(1, 31)
+        val end = salaryWindowEnd.coerceIn(1, 31)
+        container.plan.saveSettings(
+            PlanSettingsEntity(
+                id = 1,
+                netSalaryMinor = netSalaryMinor,
+                salaryDay = salaryDay.coerceIn(1, 31),
+                salaryMode = salaryMode,
+                salaryWindowStart = minOf(start, end),
+                salaryWindowEnd = maxOf(start, end),
+                funPerMonthMinor = funPerMonthMinor,
+            ),
+        )
+    }
 
     fun saveDayType(dayType: DayTypeEntity) = viewModelScope.launch {
         container.plan.saveDayType(dayType)
