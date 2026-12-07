@@ -11,7 +11,7 @@ _Last updated: 2026-12-07, after M0._
 | M0 scaffold, build, app shell | **done** — build green, 17 tests pass, running on the phone |
 | M1 data layer, manual entry, list | **done** — exercised end to end on the phone |
 | M2 SMS capture | **done** — parser, receiver, scan, dedupe, pairing, review inbox, notification |
-| M3 accounts + reconcile | not started |
+| M3 accounts + reconcile | **done** — expected balances and nightly reconcile, checked on device |
 | M4 plan + month + home | not started |
 | M5 backup | not started |
 
@@ -104,6 +104,24 @@ Delete them from the app when you start entering real data — tap the row, then
 Verified on the phone: permissions granted, built-in rules seeded, and the Test parser read a pasted
 `Rs.250.00 debited ... to RAJU TEA STALL UPI Ref 412345678901` into
 ₹250 · DEBIT · hint 4521 · RAJU TEA STALL · ref 412345678901.
+
+## Done — M3
+
+- `BalanceCalculator` (pure Kotlin): one code path for every account type. A transaction is a debit
+  of the account it names and a credit of the account it moves to; for a `CARD` the balance means
+  **owed**, so a debit raises it and a credit lowers it. Adjustments carry their own sign.
+  Transactions before an account's opening date are ignored.
+- Accounts screen shows each account's expected balance (cards say "owed").
+- Nightly reconcile: expected vs typed actual vs difference per account, one tap to accept the
+  difference as a signed `ADJUSTMENT`, and every check appended to `reconcile_log` whether or not an
+  adjustment was written. Nothing is written until the user accepts.
+- 15 more unit tests: spending, moves, salary, card charge vs card bill (and the double-count trap),
+  saving and loan payments leaving the hub, settled and unsettled pass-through, signed adjustments,
+  the opening-date cut-off, cash, and a whole-portfolio pass.
+
+Verified on the phone: ₹5,000 opening − ₹250 Fun = **₹4,750** expected; typing an actual of ₹4,700
+showed a difference of **−₹50**, accepting it wrote the adjustment, the balance became ₹4,700, the
+check was logged, and the day's total still read "spent ₹250" — an adjustment is not spending.
 
 ## Next
 

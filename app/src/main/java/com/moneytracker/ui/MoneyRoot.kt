@@ -26,6 +26,7 @@ import androidx.navigation.navArgument
 import com.moneytracker.ui.activity.ManualEntryScreen
 import android.net.Uri
 import com.moneytracker.ui.accounts.AccountsScreen
+import com.moneytracker.ui.accounts.ReconcileScreen
 import com.moneytracker.ui.capture.NeedsReviewScreen
 import com.moneytracker.ui.capture.PermissionsScreen
 import com.moneytracker.ui.capture.TestParserScreen
@@ -92,7 +93,12 @@ fun MoneyRoot(openTxId: Long? = null) {
                     onDone = { nav.popBackStack() },
                 )
             }
-            composable(TopLevel.ACCOUNTS.route) { AccountsScreen() }
+            composable(TopLevel.ACCOUNTS.route) {
+                AccountsScreen(onReconcile = { nav.navigate("accounts/reconcile") })
+            }
+            composable("accounts/reconcile") {
+                ReconcileScreen(onBack = { nav.popBackStack() })
+            }
             composable(TopLevel.SETTINGS.route) {
                 SettingsScreen(
                     onPermissions = { nav.navigate("settings/permissions") },

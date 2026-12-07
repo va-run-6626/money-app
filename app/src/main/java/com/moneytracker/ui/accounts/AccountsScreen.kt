@@ -57,15 +57,23 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AccountsScreen() {
+fun AccountsScreen(onReconcile: () -> Unit) {
     val appContainer = container()
     val vm: AccountsViewModel = viewModel(factory = factoryOf { AccountsViewModel(appContainer) })
     val accounts by vm.accounts.collectAsState()
+    val balances by vm.balances.collectAsState()
     var editing by remember { mutableStateOf<AccountEntity?>(null) }
     var creating by remember { mutableStateOf(false) }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Accounts") }) },
+        topBar = {
+            TopAppBar(
+                title = { Text("Accounts") },
+                actions = {
+                    TextButton(onClick = onReconcile) { Text("Reconcile") }
+                },
+            )
+        },
         floatingActionButton = {
             FloatingActionButton(onClick = { creating = true }) {
                 Icon(Icons.Filled.Add, contentDescription = "Add account")
@@ -86,7 +94,22 @@ fun AccountsScreen() {
                             .clickable { editing = account }
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                     ) {
-                        Text("${account.name} · ${account.type.label()}", style = MaterialTheme.typography.bodyLarge)
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                "${account.name} · ${account.type.label()}",
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.weight(1f),
+                            )
+                            val expected = balances[account.id] ?: account.openingMinor
+                            Text(
+                                if (account.type == AccountType.CARD) {
+                                    "${Money.format(expected)} owed"
+                                } else {
+                                    Money.format(expected)
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                        }
                         Text(
                             buildString {
                                 append(if (account.type == AccountType.CARD) "Opening owed " else "Opening ")

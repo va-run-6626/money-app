@@ -3,9 +3,20 @@ package com.moneytracker.ui.accounts
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.moneytracker.data.local.AccountEntity
+import com.moneytracker.data.local.ReconcileEntity
 import com.moneytracker.data.local.SmsSenderEntity
+import com.moneytracker.data.local.TransactionEntity
 import com.moneytracker.di.AppContainer
+import com.moneytracker.domain.AccountSnapshot
+import com.moneytracker.domain.BalanceCalculator
+import com.moneytracker.domain.Money
 import com.moneytracker.domain.MoneyClock
+import com.moneytracker.domain.TxLine
+import com.moneytracker.domain.model.TxKind
+import com.moneytracker.domain.model.TxSource
+import com.moneytracker.ui.common.formatDate
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -35,6 +46,72 @@ class AccountsViewModel(private val container: AppContainer) : ViewModel() {
             sortOrder = 0,
         ),
     )
+
+    /** Expected balance per account id, recomputed whenever accounts or transactions change. */
+    val balances: StateFlow<Map<Long, Long>> =
+        combine(container.accounts.all, container.transactions.all) { accounts, transactions ->
+            BalanceCalculator.balances(
+                accounts.map {
+                    AccountSnapshot(it.id, it.type, it.openingMinor, it.openingAt)
+                },
+                transactions.map {
+                    TxLine(
+                        kind = it.kind,
+                        amountMinor = it.amountMinor,
+                        accountId = it.accountId,
+                        counterAccountId = it.counterAccountId,
+                        inflow = it.inflow,
+                        occurredAt = it.occurredAt,
+                    )
+                },
+            )
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    val reconcileNotes: StateFlow<List<String>> = container.state.recentReconciles()
+        .map { entries ->
+            entries.map { entry ->
+                val sign = if (entry.diffMinor == 0L) "matched" else Money.formatSigned(entry.diffMinor)
+                "${formatDate(entry.checkedAt)} · expected ${Money.format(entry.expectedMinor)} · " +
+                    "actual ${Money.format(entry.actualMinor)} · $sign"
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /**
+     * Writes the difference between what the app expects and what the bank says as a signed
+     * adjustment, and logs the check either way.
+     */
+    fun reconcile(accountId: Long, expectedMinor: Long, actualMinor: Long?) = viewModelScope.launch {
+        if (actualMinor == null) return@launch
+        val now = MoneyClock.now()
+        val diff = actualMinor - expectedMinor
+        val adjustmentId = if (diff == 0L) {
+            null
+        } else {
+            container.transactions.save(
+                TransactionEntity(
+                    kind = TxKind.ADJUSTMENT,
+                    amountMinor = diff,
+                    accountId = accountId,
+                    inflow = diff > 0,
+                    occurredAt = now,
+                    note = "Reconcile adjustment",
+                    source = TxSource.ADJUSTMENT,
+                    createdAt = now,
+                ),
+            )
+        }
+        container.state.logReconcile(
+            ReconcileEntity(
+                accountId = accountId,
+                expectedMinor = expectedMinor,
+                actualMinor = actualMinor,
+                diffMinor = diff,
+                checkedAt = now,
+                adjustmentTxId = adjustmentId,
+            ),
+        )
+    }
 
     fun save(
         id: Long,
