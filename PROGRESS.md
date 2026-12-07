@@ -13,7 +13,7 @@ _Last updated: 2026-12-07, after M0._
 | M2 SMS capture | **done** — parser, receiver, scan, dedupe, pairing, review inbox, notification |
 | M3 accounts + reconcile | **done** — expected balances and nightly reconcile, checked on device |
 | M4 plan + month + home | **done** — plan settings, month view with Fun carry-over, dashboard |
-| M5 backup | not started |
+| M5 backup | **partial** — codec, service and daily worker written and compiling; no UI, no tests yet |
 
 ## Environment as actually set up
 
@@ -147,6 +147,37 @@ check was logged, and the day's total still read "spent ₹250" — an adjustmen
 Verified on the phone: saved a plan (₹85,000 salary on day 1, ₹5,000 fun), and the Month view showed
 Fun plan ₹5,000 against actual ₹250 with drift −₹4,750, while Home showed the same drift, the
 ₹4,700 balance and "25 days to salary".
+
+## In progress — M5 (stopped mid-milestone: session usage limit)
+
+Written and compiling, **not yet exercised or tested**:
+
+- `BackupFile` — every table in one snapshot, with `schemaVersion`. All Room entities are now
+  `@Serializable`, so there are no duplicate DTOs to keep in step.
+- `BackupCodec` (pure) — pretty JSON encode, decode that **refuses a file from a newer schema**
+  rather than half-reading it, and a transactions CSV with proper quoting/escaping.
+- `BackupService` — picks up the SAF tree the user chose (persisted permission), writes
+  `money-backup-<stamp>.json` and `money-transactions-<stamp>.csv`, and restores by clearing all
+  tables and re-inserting. Nothing touches the network; the app still has no INTERNET permission.
+- `BackupWorker` — daily export, no-op until a folder is chosen. Scheduled from `MoneyApp`.
+- `androidx.documentfile` added to the version catalog for SAF writes.
+
+**To finish M5, in this order:**
+
+1. **Backup screen** (`ui/backup/BackupScreen.kt`) + a "Backup" row in Settings and a
+   `settings/backup` route in `MoneyRoot`. It needs: choose folder
+   (`ActivityResultContracts.OpenDocumentTree` → `BackupService.rememberFolder`), show the chosen
+   folder and `lastBackupAt`, "Export now" (`export`), and "Restore from file"
+   (`OpenDocument(["application/json"])`) behind a confirm dialog, since restore replaces
+   everything.
+2. **Tests** (`app/src/test/.../data/backup/BackupCodecTest.kt`): encode → decode round-trip
+   equality; a file with `schemaVersion = 99` is refused; CSV escaping for a payee containing a
+   comma, a quote and a newline; empty-database export.
+3. **Two rough edges in `BackupService.snapshot()`**: it uses `db.accounts().activeNow()`, which
+   **drops archived accounts** from the backup, and `db.categories().mostUsed(Int.MAX_VALUE)` as a
+   "select all" — both want proper `allAccounts()` / `allCategories()` DAO queries before anyone
+   relies on a restore.
+4. `BackupWorker.doWork()` has a pointless `require(...)` in its success branch — delete it.
 
 ## Next
 

@@ -2,6 +2,7 @@ package com.moneytracker.di
 
 import android.content.Context
 import com.moneytracker.data.local.MoneyDatabase
+import com.moneytracker.data.backup.BackupService
 import com.moneytracker.data.local.Seeder
 import com.moneytracker.data.repo.AccountRepository
 import com.moneytracker.data.repo.CaptureRepository
@@ -42,6 +43,8 @@ class AppContainer(context: Context) {
     val state: StateRepository by lazy { StateRepository(db.state()) }
 
     val plan: PlanRepository by lazy { PlanRepository(db.plan()) }
+
+    val backup: BackupService by lazy { BackupService(appContext, db, state) }
 
     val smsIngest: SmsIngest by lazy { SmsIngest(accounts, transactions, capture) }
 

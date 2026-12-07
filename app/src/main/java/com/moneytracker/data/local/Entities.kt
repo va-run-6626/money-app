@@ -5,6 +5,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import kotlinx.serialization.Serializable
 import com.moneytracker.domain.model.AccountType
 import com.moneytracker.domain.model.BillSchedule
 import com.moneytracker.domain.model.CategoryGroup
@@ -14,6 +15,7 @@ import com.moneytracker.domain.model.TxKind
 import com.moneytracker.domain.model.TxSource
 
 @Entity(tableName = "accounts")
+@Serializable
 data class AccountEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
@@ -39,6 +41,7 @@ data class AccountEntity(
         ),
     ],
 )
+@Serializable
 data class SmsSenderEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val accountId: Long,
@@ -47,6 +50,7 @@ data class SmsSenderEntity(
 )
 
 @Entity(tableName = "categories", indices = [Index("grp")])
+@Serializable
 data class CategoryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     @ColumnInfo(name = "grp") val group: CategoryGroup,
@@ -66,6 +70,7 @@ data class CategoryEntity(
         Index("needsCategory"),
     ],
 )
+@Serializable
 data class TransactionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val kind: TxKind,
@@ -96,6 +101,7 @@ data class TransactionEntity(
 )
 
 @Entity(tableName = "plan_settings")
+@Serializable
 data class PlanSettingsEntity(
     @PrimaryKey val id: Int = 1,
     val netSalaryMinor: Long = 0,
@@ -104,6 +110,7 @@ data class PlanSettingsEntity(
 )
 
 @Entity(tableName = "plan_day_types")
+@Serializable
 data class DayTypeEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
@@ -112,12 +119,14 @@ data class DayTypeEntity(
 
 /** weekday is [java.time.DayOfWeek.getValue]: 1 = Monday .. 7 = Sunday. */
 @Entity(tableName = "plan_weekdays")
+@Serializable
 data class WeekdayMapEntity(
     @PrimaryKey val weekday: Int,
     val dayTypeId: Long?,
 )
 
 @Entity(tableName = "plan_bills", indices = [Index("accountId")])
+@Serializable
 data class BillEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
@@ -135,6 +144,7 @@ data class BillEntity(
 )
 
 @Entity(tableName = "plan_moves")
+@Serializable
 data class PlannedMoveEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val label: String,
@@ -151,6 +161,7 @@ data class PlannedMoveEntity(
  * [sender] null means "try for any linked sender".
  */
 @Entity(tableName = "parser_rules", indices = [Index("sender")])
+@Serializable
 data class ParserRuleEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val label: String,
@@ -163,6 +174,7 @@ data class ParserRuleEntity(
 )
 
 @Entity(tableName = "needs_review", indices = [Index("receivedAt"), Index("resolvedAt")])
+@Serializable
 data class NeedsReviewEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val sender: String,
@@ -174,6 +186,7 @@ data class NeedsReviewEntity(
 )
 
 @Entity(tableName = "reconcile_log", indices = [Index("accountId"), Index("checkedAt")])
+@Serializable
 data class ReconcileEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val accountId: Long,
@@ -185,6 +198,7 @@ data class ReconcileEntity(
 )
 
 @Entity(tableName = "scan_state")
+@Serializable
 data class ScanStateEntity(
     @PrimaryKey val id: Int = 1,
     val lastScannedAt: Long = 0,
@@ -193,6 +207,7 @@ data class ScanStateEntity(
 
 /** Small key/value bag: SAF backup tree uri, onboarding flags, last backup time. */
 @Entity(tableName = "kv")
+@Serializable
 data class KvEntity(
     @PrimaryKey val key: String,
     val value: String,
