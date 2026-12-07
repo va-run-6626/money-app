@@ -1,6 +1,7 @@
 package com.moneytracker.share
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -32,7 +33,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.IntentCompat
 import com.moneytracker.data.local.AccountEntity
 import com.moneytracker.domain.Money
 import com.moneytracker.domain.MoneyClock
@@ -63,10 +66,12 @@ class ShareCaptureActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         val shared = extractText(intent)
+        val sharedImage = extractImage(intent)
         setContent {
             MoneyTheme {
                 ShareCaptureScreen(
                     sharedText = shared,
+                    sharedImage = sharedImage,
                     onClose = { finish() },
                     onOpenTransaction = { id ->
                         startActivity(
@@ -79,6 +84,19 @@ class ShareCaptureActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    /**
+     * Apps attach a shared image in more than one way: the stream extra, the clip data, or plain
+     * intent data. Read permission rides on the clip data and the data uri, so all three are
+     * checked rather than trusting one.
+     */
+    private fun extractImage(intent: Intent?): Uri? {
+        if (intent == null) return null
+        IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+            ?.let { return it }
+        intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri?.let { return it }
+        return intent.data?.takeIf { it.scheme == "content" || it.scheme == "file" }
     }
 
     private fun extractText(intent: Intent?): String {
@@ -103,17 +121,31 @@ private sealed interface ShareState {
 @Composable
 private fun ShareCaptureScreen(
     sharedText: String,
+    sharedImage: Uri?,
     onClose: () -> Unit,
     onOpenTransaction: (Long) -> Unit,
 ) {
     val appContainer = container()
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    // A shared screenshot is read on the device first; shared text is used as it is.
+    var body by remember(sharedText, sharedImage) { mutableStateOf(sharedText) }
+    var reading by remember(sharedText, sharedImage) {
+        mutableStateOf(sharedText.isBlank() && sharedImage != null)
+    }
+    LaunchedEffect(sharedImage) {
+        if (sharedText.isBlank() && sharedImage != null) {
+            body = ReceiptOcr.read(context, sharedImage)
+            reading = false
+        }
+    }
 
     val accounts by produceState(initialValue = emptyList<AccountEntity>()) {
         value = appContainer.accounts.activeNow()
     }
-    val preview by produceState<ParsedSms?>(initialValue = null, sharedText) {
-        value = SmsParser.parse("share", sharedText, appContainer.capture.activeRules())
+    val preview by produceState<ParsedSms?>(initialValue = null, body) {
+        value = if (body.isBlank()) null else SmsParser.parse("share", body, appContainer.capture.activeRules())
     }
     var accountId by remember { mutableStateOf<Long?>(null) }
     var state by remember { mutableStateOf<ShareState>(ShareState.Editing) }
@@ -185,9 +217,14 @@ private fun ShareCaptureScreen(
                     val parsed = preview
                     Card(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            if (parsed == null) {
+                            if (reading) {
                                 Text(
-                                    "No amount found in the shared text yet.",
+                                    "Reading the receipt…",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            } else if (parsed == null) {
+                                Text(
+                                    "No amount found in what was shared.",
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
                             } else {
@@ -220,20 +257,20 @@ private fun ShareCaptureScreen(
                         }
                     }
 
-                    SectionTitle("Shared text")
+                    SectionTitle(if (sharedImage != null) "Read from the screenshot" else "Shared text")
                     Text(
-                        sharedText.ifBlank { "(nothing was shared)" },
+                        body.ifBlank { if (reading) "(reading…)" else "(nothing readable was shared)" },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
 
                     Button(
-                        enabled = !working && accountId != null && sharedText.isNotBlank(),
+                        enabled = !working && !reading && accountId != null && body.isNotBlank(),
                         onClick = {
                             working = true
                             scope.launch {
                                 val result = appContainer.smsIngest.handleShared(
-                                    text = sharedText,
+                                    text = body,
                                     sharedAt = MoneyClock.now(),
                                     accountId = accountId!!,
                                 )

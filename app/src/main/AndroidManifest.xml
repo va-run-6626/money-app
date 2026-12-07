@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+      Belt and braces: text recognition is bundled and offline, but if any library ever tries to
+      merge INTERNET into this manifest, it is removed here. The app must never be able to talk to
+      a network.
+    -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
 
     <!-- Capture: read the bank's SMS, and ask what each payment was for. -->
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
@@ -53,6 +61,7 @@
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
+                <data android:mimeType="image/*" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.PROCESS_TEXT" />

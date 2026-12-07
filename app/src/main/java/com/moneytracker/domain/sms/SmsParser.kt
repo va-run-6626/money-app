@@ -72,7 +72,7 @@ object SmsParser {
 
     /** Fallbacks used when a rule does not capture the field itself. */
     private val refPattern = Regex(
-        "(?:upi|ref|rrn|utr|txn|transaction)\\s*(?:no\\.?|id|ref(?:erence)?)?[\\s:.#-]*(?<ref>[0-9]{6,22})",
+        "(?:upi|ref|rrn|utr|txn|transaction)[\\s\u00B7]*(?:no\\.?|id|ref(?:erence)?)?[\\s:.#\u00B7-]*(?<ref>[0-9]{6,22})",
         RegexOption.IGNORE_CASE,
     )
     private val hintPattern = Regex(
@@ -88,10 +88,13 @@ object SmsParser {
     )
 
     private val partyPattern = Regex(
-        "(?:\\bto\\b|\\bat\\b|\\bfrom\\b|\\bvpa\\b)\\s+(?<party>[A-Za-z0-9][A-Za-z0-9 .&_@/-]{1,40}?)" +
-            "(?=\\s+(?:on|ref|upi|avl|avail|bal|a/c|not|if|call|dated)\\b|[.,;:\\n]|$)",
+        "(?:\\bto\\b|\\bat\\b|\\bfrom\\b|\\bvpa\\b)[\\s\u00B7:]+" +
+            "(?<party>[A-Za-z0-9][A-Za-z0-9 .&_@/-]{1,40}?)" +
+            "(?=\\s*\u00B7|\\s+(?:on|ref|upi|avl|avail|bal|a/c|not|if|call|dated|completed|" +
+            "successful|success|txn|transaction|paid|debited|credited)\\b|[.,;:\\n]|$)",
         RegexOption.IGNORE_CASE,
     )
+
     private val balPattern = Regex(
         "(?:avl|avail(?:able)?|clear|a/c)\\s*(?:bal|balance)[^0-9]{0,12}(?:rs\\.?|inr|\u20B9)?\\s*(?<bal>$AMOUNT)",
         RegexOption.IGNORE_CASE,
@@ -226,10 +229,17 @@ object SmsParser {
         .mapNotNull { it.groupOrNull("party")?.trim()?.trimEnd('.', ',', ';', '-') }
         .firstOrNull { plausibleParty(it) }
 
+    /** Words that follow "to"/"from" in receipt furniture rather than naming a payee. */
+    private val notAPayee = setOf(
+        "receipt", "payment", "payments", "account", "bank", "card", "wallet", "balance",
+        "your account", "the app", "money", "upi", "transaction", "date", "time", "share",
+    )
+
     private fun plausibleParty(value: String): Boolean {
-        val lower = value.lowercase()
+        val lower = value.lowercase().trim()
         val accountish = listOf("a/c", "ac ", "acct", "account", "card", "bank ")
         if (accountish.any { lower.startsWith(it) }) return false
+        if (lower in notAPayee) return false
         // A masked account number such as XX4521 is not a payee.
         return value.count { it.isLetter() && !it.equals('x', ignoreCase = true) } >= 3
     }

@@ -148,3 +148,12 @@ months from the sheet · release signing with one fixed keystore.
 - [x] Parser: masked account hint fallback (`XXXX1234`, `**** 5678`).
 - [x] `SmsReceiver` logs every arrival and outcome.
 - [x] Verified on device, including dedupe of a re-shared receipt.
+
+## M11 — Receipt screenshots (done)
+- [x] Accept `image/*` shares; read the uri from stream extra, clip data or intent data.
+- [x] `ReceiptOcr` on bundled ML Kit (offline model, no network).
+- [x] `ReceiptText.flatten()` for OCR lines, with the parser respecting the separator.
+- [x] Payee stop-list, reference matcher tolerant of the separator.
+- [x] `tools:node="remove"` on INTERNET, verified with `aapt2 dump permissions`.
+- [x] `abiFilters` arm64-v8a: 55 MB -> 27 MB.
+- [x] Verified on device with a real screenshot share.

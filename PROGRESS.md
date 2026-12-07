@@ -284,6 +284,35 @@ Verified end to end on the phone: created an SBI Hub account from the corrected 
 reported "Already captured … Nothing was added twice"**; and the Accounts screen showed SBI at
 −₹100. Cross-channel dedupe therefore works against a real database, not just in tests.
 
+## Done — M11: shared receipt screenshots, read on the device
+
+Sharing a receipt as *text* only works where an app offers it; GPay shares receipts as an **image**,
+which is why Money was missing from the share sheet (`cmd package query-activities` confirmed: we
+resolved for `text/plain`, zero handlers for `image/png`). So the share target now accepts
+`image/*` and reads the picture.
+
+- `ReceiptOcr` wraps ML Kit's **bundled** Latin text recogniser — the model ships inside the APK and
+  runs entirely on the device.
+- `ReceiptText.flatten()` (pure) joins the recognised lines with ` · `, dropping blanks, repeats and
+  button labels. The parser treats that separator as a boundary, so a payee cannot swallow the
+  words after it.
+- Parser adjustments for receipt text: the payee matcher stops at the separator and at receipt
+  wording (`completed`, `successful`, …), the reference matcher tolerates the separator, and a
+  stop-list keeps furniture like "from receipt" or "from your account" from becoming the payee.
+- `ShareCaptureActivity` reads the image from the stream extra, the clip data **or** the intent data
+  — read permission rides on the latter two, so taking only the extra fails on some senders.
+
+**The INTERNET guarantee was verified, not assumed.** A `tools:node="remove"` directive strips the
+permission if any library merges it, and `aapt2 dump permissions` on the built APK confirms the app
+ships with `ACCESS_NETWORK_STATE`, `FOREGROUND_SERVICE`, `POST_NOTIFICATIONS`, `READ_SMS`,
+`RECEIVE_BOOT_COMPLETED`, `RECEIVE_SMS`, `WAKE_LOCK` — and **no INTERNET**.
+
+APK went 14 MB → 55 MB with the bundled model, then back to **27 MB** by limiting native code to
+`arm64-v8a`; every phone this is sideloaded onto is arm64.
+
+Verified on the device: a receipt screenshot shared into the app was read on-device and parsed to
+₹237 · DEBIT · reference 998877665544.
+
 ### Test data left on the phone
 
 An `SBI · Hub` account with a ₹0 opening balance (worth keeping — set its real opening balance) and
