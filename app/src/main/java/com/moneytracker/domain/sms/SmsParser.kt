@@ -38,6 +38,7 @@ object SmsParser {
 
     private val DEBIT_WORDS = listOf(
         "debited", "debit", "spent", "paid", "withdrawn", "sent", "deducted", "purchase",
+        "transfer", "transferred",
     )
     private val CREDIT_WORDS = listOf(
         "credited", "credit", "received", "deposited", "refund", "reversed", "added",
@@ -124,6 +125,16 @@ object SmsParser {
             priority = 20,
             regex = "\\b(?<dir>debited|credited|spent|paid|withdrawn|sent|received|deposited)\\b" +
                 "[\\s\\S]{0,40}?(?:rs\\.?|inr|\u20B9)\\s*(?<amount>$AMOUNT)\\b",
+        ),
+        SmsRule(
+            id = 0,
+            label = "Amount after of/for (receipt with no currency symbol)",
+            sender = null,
+            priority = 95,
+            // Receipts often read "Self transfer of 100" with the symbol missing or unrecognised.
+            // An anchor word is required so reference numbers and dates are never mistaken for it.
+            regex = "\\b(?:of|for|amount)\\b[\\s:\u00B7]*(?:rs\\.?|inr|\u20B9)?\\s*" +
+                "(?<amount>[0-9][0-9,]*(?:\\.[0-9]{1,2})?)\\b",
         ),
         SmsRule(
             id = 0,
@@ -240,6 +251,8 @@ object SmsParser {
         val accountish = listOf("a/c", "ac ", "acct", "account", "card", "bank ")
         if (accountish.any { lower.startsWith(it) }) return false
         if (lower in notAPayee) return false
+        // A payee is a name, not a phrase: "the screenshot", "the app", "the bank".
+        if (lower.startsWith("the ")) return false
         // A masked account number such as XX4521 is not a payee.
         return value.count { it.isLetter() && !it.equals('x', ignoreCase = true) } >= 3
     }

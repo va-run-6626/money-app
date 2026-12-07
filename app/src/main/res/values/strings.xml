@@ -7,5 +7,5 @@
     <string name="nav_month">Month</string>
     <string name="nav_settings">Settings</string>
     <string name="notification_listener_label">Money payment capture</string>
-    <string name="share_target_label">Add to Money</string>
+    <string name="share_target_label">Money</string>
 </resources>

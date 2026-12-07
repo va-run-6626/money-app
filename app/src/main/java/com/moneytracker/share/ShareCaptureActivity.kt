@@ -95,6 +95,9 @@ class ShareCaptureActivity : ComponentActivity() {
         if (intent == null) return null
         IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
             ?.let { return it }
+        IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+            ?.firstOrNull()
+            ?.let { return it }
         intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri?.let { return it }
         return intent.data?.takeIf { it.scheme == "content" || it.scheme == "file" }
     }

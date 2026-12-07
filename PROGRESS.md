@@ -313,6 +313,24 @@ APK went 14 MB → 55 MB with the bundled model, then back to **27 MB** by limit
 Verified on the device: a receipt screenshot shared into the app was read on-device and parsed to
 ₹237 · DEBIT · reference 998877665544.
 
+### What the first real receipts taught us (2026-12-08)
+
+Sharing worked from both Slice and GPay — the app opened and read both screenshots — but neither
+captured, for two different reasons, both now addressed:
+
+- **Slice** printed `Self transfer of 100 · To SBI · …` with **no rupee symbol**, and every rule
+  required a currency marker. Added a last-resort rule that reads an amount after `of`, `for` or
+  `amount`, with an anchor word required so a reference number or date can never be mistaken for
+  one, and `transfer`/`transferred` joined the debit words. Verified on the device: that receipt
+  now reads ₹100 · DEBIT.
+- **GPay** gave `UPI transaction ID · … · To: Example Payee · Completed · …` with **no amount
+  anywhere in the text** — that screenshot was the details pane, and GPay's large ₹ figure sits
+  above it. Nothing to fix in code; the screenshot has to include the amount.
+
+Also from the same test: `SEND_MULTIPLE` was not declared (apps that share "one or more" items use
+it), `application/pdf` is now accepted and rasterised with `PdfRenderer` before recognition, and
+the share row is labelled **Money** rather than "Add to Money" so it is findable by name.
+
 ### Test data left on the phone
 
 An `SBI · Hub` account with a ₹0 opening balance (worth keeping — set its real opening balance) and
