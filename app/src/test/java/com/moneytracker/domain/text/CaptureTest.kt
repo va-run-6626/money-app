@@ -1,4 +1,4 @@
-package com.moneytracker.domain.sms
+package com.moneytracker.domain.text
 
 import com.moneytracker.domain.model.Direction
 import org.junit.Assert.assertEquals
@@ -96,6 +96,55 @@ class CaptureTest {
             existing(id = 2, accountId = 3, inflow = true, at = t0 + 2 * 60_000),
         )
         assertEquals(2L, Capture.transferMatch(candidate(), rows)?.id)
+    }
+
+    @Test
+    fun `a late bank sms merges into the entry the user typed at the till`() {
+        val typed = existing(id = 42, at = t0, ref = null).copy(manual = true)
+        val smsTenMinutesLater = candidate(at = t0 + 10 * 60_000, ref = "412345678901")
+        assertEquals(42L, Capture.manualMatch(smsTenMinutesLater, listOf(typed))?.id)
+    }
+
+    @Test
+    fun `the merge window is generous but not unlimited`() {
+        val typed = existing(id = 42, at = t0).copy(manual = true)
+        assertNotNull(
+            Capture.manualMatch(candidate(at = t0 + Capture.MANUAL_MERGE_WINDOW_MS), listOf(typed)),
+        )
+        assertNull(
+            Capture.manualMatch(
+                candidate(at = t0 + Capture.MANUAL_MERGE_WINDOW_MS + 1),
+                listOf(typed),
+            ),
+        )
+    }
+
+    @Test
+    fun `only hand-typed rows are merged into`() {
+        val captured = existing(id = 43, at = t0) // came from an SMS, manual = false
+        assertNull(Capture.manualMatch(candidate(at = t0 + 60_000), listOf(captured)))
+    }
+
+    @Test
+    fun `a manual row that already has a reference is left alone`() {
+        val typed = existing(id = 44, at = t0, ref = "111111111111").copy(manual = true)
+        assertNull(Capture.manualMatch(candidate(at = t0 + 60_000, ref = "222222222222"), listOf(typed)))
+    }
+
+    @Test
+    fun `a different amount or account is a different payment, not a merge`() {
+        val typed = existing(id = 45, at = t0).copy(manual = true)
+        assertNull(Capture.manualMatch(candidate(amount = 25_001, at = t0), listOf(typed)))
+        assertNull(Capture.manualMatch(candidate(accountId = 9, at = t0), listOf(typed)))
+    }
+
+    @Test
+    fun `the closest hand-typed row wins when two could match`() {
+        val rows = listOf(
+            existing(id = 1, at = t0 - 40 * 60_000).copy(manual = true),
+            existing(id = 2, at = t0 - 3 * 60_000).copy(manual = true),
+        )
+        assertEquals(2L, Capture.manualMatch(candidate(at = t0), rows)?.id)
     }
 
     @Test

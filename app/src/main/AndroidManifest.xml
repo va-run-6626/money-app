@@ -9,9 +9,7 @@
     -->
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
 
-    <!-- Capture: read the bank's SMS, and ask what each payment was for. -->
-    <uses-permission android:name="android.permission.RECEIVE_SMS" />
-    <uses-permission android:name="android.permission.READ_SMS" />
+    <!-- Capture asks what each payment was for; it needs no other permission in the manifest. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!--
@@ -41,54 +39,24 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <receiver
-            android:name=".sms.SmsReceiver"
-            android:exported="true"
-            android:permission="android.permission.BROADCAST_SMS">
-            <intent-filter android:priority="999">
-                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
-            </intent-filter>
-        </receiver>
 
-        <!-- Share a payment receipt from any app into Money; needs no permission at all. -->
-        <activity
-            android:name=".share.ShareCaptureActivity"
-            android:exported="true"
-            android:label="@string/share_target_label"
-            android:theme="@style/Theme.MoneyTracker"
-            android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <!-- Some apps share "one or more" items and always use SEND_MULTIPLE. -->
-                <action android:name="android.intent.action.SEND_MULTIPLE" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
-                <data android:mimeType="image/*" />
-                <data android:mimeType="application/pdf" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.PROCESS_TEXT" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
-            </intent-filter>
-        </activity>
 
         <receiver
-            android:name=".sms.CategorizeReceiver"
+            android:name=".capture.CategorizeReceiver"
             android:exported="false" />
 
-        <!--
-          Reads payment confirmations that apps post as notifications instead of the bank texting.
-          Only the system can bind this, and only packages the user links to an account are read.
-        -->
+        <!-- Reads the confirmation screen of linked payment apps; bound only by the system. -->
         <service
-            android:name=".notify.PaymentNotificationListener"
+            android:name=".capture.PaymentScreenReader"
             android:exported="true"
-            android:label="@string/notification_listener_label"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            android:label="@string/accessibility_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
+                <action android:name="android.accessibilityservice.AccessibilityService" />
             </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/payment_screen_reader" />
         </service>
     </application>
 

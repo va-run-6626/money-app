@@ -61,13 +61,13 @@ import kotlinx.coroutines.launch
 private data class BankPreset(val label: String, val type: AccountType, val senders: String)
 
 private val BANK_PRESETS = listOf(
-    BankPreset("SBI", AccountType.HUB, "SBIINB, SBIPSG, SBIUPI"),
+    // UPI apps pay out of the bank account behind them, so they are linked to that account.
+    BankPreset("SBI", AccountType.HUB, "app:com.google.android.apps.nbu.paisa.user, app:com.phonepe.app, SBIUPI"),
     BankPreset("HDFC", AccountType.HUB, "HDFCBK, HDFCBN"),
     BankPreset("ICICI", AccountType.HUB, "ICICIB"),
     BankPreset("Axis", AccountType.HUB, "AXISBK"),
-    // Slice confirms spends on its own notification channel as well as by SMS, so both are linked.
-    BankPreset("Slice", AccountType.SPEND, "SLCBNK, SLICE, app:indwin.c3.shareapp"),
-    BankPreset("Slice Card", AccountType.CARD, "SLCBNK, SLICE, app:indwin.c3.shareapp"),
+    BankPreset("Slice", AccountType.SPEND, "app:indwin.c3.shareapp, SLCBNK"),
+    BankPreset("Slice Card", AccountType.CARD, "app:indwin.c3.shareapp, SLCBNK"),
     BankPreset("Cash", AccountType.CASH, ""),
 )
 

@@ -1,4 +1,4 @@
-package com.moneytracker.domain.sms
+package com.moneytracker.domain.text
 
 import com.moneytracker.domain.model.CategoryGroup
 import com.moneytracker.domain.model.IncomeKind

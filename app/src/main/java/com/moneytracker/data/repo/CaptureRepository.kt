@@ -9,10 +9,10 @@ import com.moneytracker.domain.MoneyClock
 import com.moneytracker.domain.model.CategoryGroup
 import com.moneytracker.domain.model.IncomeKind
 import com.moneytracker.domain.model.TxKind
-import com.moneytracker.domain.sms.MerchantMatcher
-import com.moneytracker.domain.sms.MerchantRule
-import com.moneytracker.domain.sms.SmsParser
-import com.moneytracker.domain.sms.SmsRule
+import com.moneytracker.domain.text.MerchantMatcher
+import com.moneytracker.domain.text.MerchantRule
+import com.moneytracker.domain.text.PaymentTextParser
+import com.moneytracker.domain.text.ParseRule
 import kotlinx.coroutines.flow.Flow
 
 class CaptureRepository(private val dao: CaptureDao) {
@@ -28,7 +28,7 @@ class CaptureRepository(private val dao: CaptureDao) {
      */
     suspend fun seedDefaultRulesIfEmpty() {
         val existingLabels = dao.allRules().map { it.label }.toSet()
-        SmsParser.defaultRules().filter { it.label !in existingLabels }.forEach { rule ->
+        PaymentTextParser.defaultRules().filter { it.label !in existingLabels }.forEach { rule ->
             dao.upsertRule(
                 ParserRuleEntity(
                     label = rule.label,
@@ -41,9 +41,9 @@ class CaptureRepository(private val dao: CaptureDao) {
         }
     }
 
-    suspend fun activeRules(): List<SmsRule> {
+    suspend fun activeRules(): List<ParseRule> {
         val stored = dao.activeRules().map { it.toDomain() }
-        return stored.ifEmpty { SmsParser.defaultRules() }
+        return stored.ifEmpty { PaymentTextParser.defaultRules() }
     }
 
     suspend fun saveRule(rule: ParserRuleEntity): Long = dao.upsertRule(rule)
@@ -109,7 +109,7 @@ class CaptureRepository(private val dao: CaptureDao) {
         dao.upsertScanState(current.copy(backfilledAt = at))
     }
 
-    private fun ParserRuleEntity.toDomain() = SmsRule(
+    private fun ParserRuleEntity.toDomain() = ParseRule(
         id = id,
         label = label,
         sender = sender,

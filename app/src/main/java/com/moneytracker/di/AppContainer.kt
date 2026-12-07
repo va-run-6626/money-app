@@ -10,8 +10,7 @@ import com.moneytracker.data.repo.CategoryRepository
 import com.moneytracker.data.repo.PlanRepository
 import com.moneytracker.data.repo.StateRepository
 import com.moneytracker.data.repo.TransactionRepository
-import com.moneytracker.sms.SmsIngest
-import com.moneytracker.sms.SmsScanner
+import com.moneytracker.capture.PaymentIngest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,9 +45,8 @@ class AppContainer(context: Context) {
 
     val backup: BackupService by lazy { BackupService(appContext, db, state) }
 
-    val smsIngest: SmsIngest by lazy { SmsIngest(accounts, transactions, capture) }
+    val paymentIngest: PaymentIngest by lazy { PaymentIngest(accounts, transactions, capture) }
 
-    val smsScanner: SmsScanner by lazy { SmsScanner(appContext, capture, smsIngest) }
 
     init {
         scope.launch {

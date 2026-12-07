@@ -157,3 +157,13 @@ months from the sheet · release signing with one fixed keystore.
 - [x] `tools:node="remove"` on INTERNET, verified with `aapt2 dump permissions`.
 - [x] `abiFilters` arm64-v8a: 55 MB -> 27 MB.
 - [x] Verified on device with a real screenshot share.
+
+## M12 — Screen capture (in progress)
+- [x] Strip SMS, notification and share capture; tag `sms-capture-v1` for restoring them.
+- [x] `PaymentScreenReader` accessibility service, package-restricted to linked payment apps.
+- [x] `ScreenGate`: only completed payments, never a typed/pending/failed amount.
+- [x] `PaymentIngest.fromApp()` with dedupe, pairing, merchant rules, `TxSource.SCREEN`.
+- [x] `Capture.manualMatch`: a captured payment merges into the user's own entry.
+- [x] Account presets link apps as `app:<package>`; permissions screen rewritten.
+- [ ] Turn the service on and capture a real payment end to end.
+- [ ] Usage nudge + quick add, once screen capture is proven or ruled out.

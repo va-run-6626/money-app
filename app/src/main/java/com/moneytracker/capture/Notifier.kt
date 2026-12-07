@@ -1,4 +1,4 @@
-package com.moneytracker.sms
+package com.moneytracker.capture
 
 import android.app.NotificationChannel
 import android.app.NotificationManager

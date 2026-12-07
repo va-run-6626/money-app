@@ -24,17 +24,14 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.moneytracker.ui.activity.ManualEntryScreen
-import android.net.Uri
 import com.moneytracker.ui.accounts.AccountsScreen
 import com.moneytracker.ui.accounts.ReconcileScreen
 import com.moneytracker.ui.backup.BackupScreen
 import com.moneytracker.ui.capture.MerchantRulesScreen
-import com.moneytracker.ui.capture.NeedsReviewScreen
 import com.moneytracker.ui.home.HomeScreen
 import com.moneytracker.ui.month.MonthScreen
 import com.moneytracker.ui.plan.PlanSettingsScreen
 import com.moneytracker.ui.capture.PermissionsScreen
-import com.moneytracker.ui.capture.TestParserScreen
 import com.moneytracker.ui.settings.SettingsScreen
 import com.moneytracker.ui.activity.TransactionListScreen
 
@@ -115,8 +112,6 @@ fun MoneyRoot(openTxId: Long? = null) {
             composable(TopLevel.SETTINGS.route) {
                 SettingsScreen(
                     onPermissions = { nav.navigate("settings/permissions") },
-                    onNeedsReview = { nav.navigate("settings/review") },
-                    onTestParser = { nav.navigate("settings/parser?sender=&body=") },
                     onMerchantRules = { nav.navigate("settings/merchants") },
                     onPlan = { nav.navigate("settings/plan") },
                     onBackup = { nav.navigate("settings/backup") },
@@ -133,27 +128,6 @@ fun MoneyRoot(openTxId: Long? = null) {
             }
             composable("settings/permissions") {
                 PermissionsScreen(onBack = { nav.popBackStack() })
-            }
-            composable("settings/review") {
-                NeedsReviewScreen(
-                    onBack = { nav.popBackStack() },
-                    onMakeRule = { sender, body ->
-                        nav.navigate("settings/parser?sender=${Uri.encode(sender)}&body=${Uri.encode(body)}")
-                    },
-                )
-            }
-            composable(
-                route = "settings/parser?sender={sender}&body={body}",
-                arguments = listOf(
-                    navArgument("sender") { type = NavType.StringType; defaultValue = "" },
-                    navArgument("body") { type = NavType.StringType; defaultValue = "" },
-                ),
-            ) { entry ->
-                TestParserScreen(
-                    initialSender = entry.arguments?.getString("sender").orEmpty(),
-                    initialBody = entry.arguments?.getString("body").orEmpty(),
-                    onBack = { nav.popBackStack() },
-                )
             }
 
         }

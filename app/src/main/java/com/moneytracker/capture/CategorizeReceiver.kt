@@ -1,4 +1,4 @@
-package com.moneytracker.sms
+package com.moneytracker.capture
 
 import android.content.BroadcastReceiver
 import android.content.Context

@@ -1,4 +1,4 @@
-package com.moneytracker.domain.sms
+package com.moneytracker.domain.text
 
 import com.moneytracker.domain.model.Direction
 import org.junit.Assert.assertEquals
@@ -10,10 +10,10 @@ import org.junit.Test
 
 class SmsParserTest {
 
-    private val rules = SmsParser.defaultRules()
+    private val rules = PaymentTextParser.defaultRules()
 
     private fun parse(body: String, sender: String = "HDFCBK") =
-        SmsParser.parse(sender, body, rules)
+        PaymentTextParser.parse(sender, body, rules)
 
     @Test
     fun `reads a UPI debit with payee and reference`() {
@@ -69,21 +69,21 @@ class SmsParserTest {
     fun `an OTP is not a payment`() {
         val sms = "123456 is your OTP for login. Do not share it with anyone."
         assertNull(parse(sms))
-        assertFalse(SmsParser.looksFinancial(sms))
+        assertFalse(PaymentTextParser.looksFinancial(sms))
     }
 
     @Test
     fun `a promo with a price is not treated as a payment`() {
         val sms = "Flat Rs.500 off on your next order! Shop now."
         assertNull(parse(sms))
-        assertFalse(SmsParser.looksFinancial(sms))
+        assertFalse(PaymentTextParser.looksFinancial(sms))
     }
 
     @Test
     fun `a financial message no rule can read is still recognised as financial`() {
         // Deliberately odd shape: amount and verb present, but not in any rule's order.
         val sms = "Payment towards your bill: amount 2,500.00 was debited successfully."
-        assertTrue(SmsParser.looksFinancial(sms))
+        assertTrue(PaymentTextParser.looksFinancial(sms))
     }
 
     @Test
@@ -106,14 +106,14 @@ class SmsParserTest {
 
     @Test
     fun `a sender specific rule beats the generic ones`() {
-        val custom = SmsRule(
+        val custom = ParseRule(
             id = 7,
             label = "My bank's odd format",
             sender = "MYBANK",
             priority = 1,
             regex = "AMT:(?<amount>[\\d,.]+);DR;REF:(?<ref>[0-9]+)",
         )
-        val parsed = SmsParser.parse("MYBANK", "AMT:340.00;DR;REF:998877665544", listOf(custom) + rules)
+        val parsed = PaymentTextParser.parse("MYBANK", "AMT:340.00;DR;REF:998877665544", listOf(custom) + rules)
         assertEquals(34_000L, parsed!!.amountMinor)
         assertEquals("998877665544", parsed.upiRef)
         assertEquals(7L, parsed.ruleId)
@@ -122,15 +122,15 @@ class SmsParserTest {
 
     @Test
     fun `a rule for another sender is not applied`() {
-        val other = SmsRule(id = 8, label = "other", sender = "OTHERBANK", priority = 1, regex = "X(?<amount>\\d+)")
-        val parsed = SmsParser.parse("MYBANK", "X500", listOf(other))
+        val other = ParseRule(id = 8, label = "other", sender = "OTHERBANK", priority = 1, regex = "X(?<amount>\\d+)")
+        val parsed = PaymentTextParser.parse("MYBANK", "X500", listOf(other))
         assertNull(parsed)
     }
 
     @Test
     fun `a broken user regex is skipped rather than crashing capture`() {
-        val broken = SmsRule(id = 9, label = "broken", sender = null, priority = 1, regex = "(?<amount>[0-9")
-        val parsed = SmsParser.parse("HDFCBK", "Rs.250 debited from a/c XX1", listOf(broken) + rules)
+        val broken = ParseRule(id = 9, label = "broken", sender = null, priority = 1, regex = "(?<amount>[0-9")
+        val parsed = PaymentTextParser.parse("HDFCBK", "Rs.250 debited from a/c XX1", listOf(broken) + rules)
         assertEquals(25_000L, parsed!!.amountMinor)
     }
 }

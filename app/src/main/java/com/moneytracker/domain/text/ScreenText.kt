@@ -1,4 +1,4 @@
-package com.moneytracker.domain.sms
+package com.moneytracker.domain.text
 
 /**
  * Text recognition hands back a receipt as a pile of separate lines — the amount on one, "Paid to"
@@ -6,7 +6,7 @@ package com.moneytracker.domain.sms
  * visible separator that the parser also treats as a boundary, which stops a payee from swallowing
  * the words that follow it.
  */
-object ReceiptText {
+object ScreenText {
 
     const val SEPARATOR: String = " · "
 

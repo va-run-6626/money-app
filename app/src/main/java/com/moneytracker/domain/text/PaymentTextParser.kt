@@ -1,10 +1,10 @@
-package com.moneytracker.domain.sms
+package com.moneytracker.domain.text
 
 import com.moneytracker.domain.Money
 import com.moneytracker.domain.model.Direction
 
 /** A parser rule as the DB stores it, reduced to what parsing needs. */
-data class SmsRule(
+data class ParseRule(
     val id: Long,
     val label: String,
     /** null means "try this for any linked sender". */
@@ -32,7 +32,7 @@ data class ParsedSms(
  *
  * Pure Kotlin on purpose: no Android imports, so every pattern is unit-tested on the JVM.
  */
-object SmsParser {
+object PaymentTextParser {
 
     private const val AMOUNT = "[\\d,]+(?:\\.\\d{1,2})?"
 
@@ -109,8 +109,8 @@ object SmsParser {
      * Generic Indian bank / UPI patterns, used until the user saves something better from the
      * Test parser screen. Lower priority number wins.
      */
-    fun defaultRules(): List<SmsRule> = listOf(
-        SmsRule(
+    fun defaultRules(): List<ParseRule> = listOf(
+        ParseRule(
             id = 0,
             label = "Amount then action (HDFC/SBI/ICICI style)",
             sender = null,
@@ -118,7 +118,7 @@ object SmsParser {
             regex = "(?:rs\\.?|inr|\u20B9)\\s*(?<amount>$AMOUNT)\\b[\\s\\S]{0,60}?" +
                 "\\b(?<dir>debited|credited|spent|paid|withdrawn|sent|received|deposited)\\b",
         ),
-        SmsRule(
+        ParseRule(
             id = 0,
             label = "Action then amount",
             sender = null,
@@ -126,7 +126,7 @@ object SmsParser {
             regex = "\\b(?<dir>debited|credited|spent|paid|withdrawn|sent|received|deposited)\\b" +
                 "[\\s\\S]{0,40}?(?:rs\\.?|inr|\u20B9)\\s*(?<amount>$AMOUNT)\\b",
         ),
-        SmsRule(
+        ParseRule(
             id = 0,
             label = "Amount after of/for (receipt with no currency symbol)",
             sender = null,
@@ -136,14 +136,14 @@ object SmsParser {
             regex = "\\b(?:of|for|amount)\\b[\\s:\u00B7]*(?:rs\\.?|inr|\u20B9)?\\s*" +
                 "(?<amount>[0-9][0-9,]*(?:\\.[0-9]{1,2})?)\\b",
         ),
-        SmsRule(
+        ParseRule(
             id = 0,
             label = "Amount only (payment app notification)",
             sender = null,
             priority = 90,
             regex = "(?:rs\\.?|inr|\u20B9)\\s*(?<amount>$AMOUNT)",
         ),
-        SmsRule(
+        ParseRule(
             id = 0,
             label = "UPI mandate / collect style",
             sender = null,
@@ -167,7 +167,7 @@ object SmsParser {
     }
 
     /** Tries each rule in priority order; the first one that yields an amount wins. */
-    fun parse(sender: String, body: String, rules: List<SmsRule>): ParsedSms? {
+    fun parse(sender: String, body: String, rules: List<ParseRule>): ParsedSms? {
         val applicable = rules
             .filter { it.sender == null || it.sender.equals(sender, ignoreCase = true) }
             .sortedBy { it.priority }
@@ -178,7 +178,7 @@ object SmsParser {
         return null
     }
 
-    private fun applyRule(rule: SmsRule, body: String): ParsedSms? {
+    private fun applyRule(rule: ParseRule, body: String): ParsedSms? {
         val regex = runCatching { Regex(rule.regex, RegexOption.IGNORE_CASE) }.getOrNull() ?: return null
         val match = regex.find(body) ?: return null
         val amount = Money.parse(match.groupOrNull("amount")) ?: return null

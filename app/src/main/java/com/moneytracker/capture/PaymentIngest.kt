@@ -1,4 +1,4 @@
-package com.moneytracker.sms
+package com.moneytracker.capture
 
 import com.moneytracker.data.local.TransactionEntity
 import com.moneytracker.data.repo.AccountRepository
@@ -8,22 +8,24 @@ import com.moneytracker.domain.MoneyClock
 import com.moneytracker.domain.model.Direction
 import com.moneytracker.domain.model.TxKind
 import com.moneytracker.domain.model.TxSource
-import com.moneytracker.domain.sms.Capture
-import com.moneytracker.domain.sms.CaptureCandidate
-import com.moneytracker.domain.sms.ExistingTx
-import com.moneytracker.domain.sms.MerchantMatcher
-import com.moneytracker.domain.sms.NotificationSource
-import com.moneytracker.domain.sms.SenderMatch
-import com.moneytracker.domain.sms.SmsParser
+import com.moneytracker.domain.text.Capture
+import com.moneytracker.domain.text.CaptureCandidate
+import com.moneytracker.domain.text.ExistingTx
+import com.moneytracker.domain.text.MerchantMatcher
+import com.moneytracker.domain.text.AppSource
+import com.moneytracker.domain.text.PaymentTextParser
 
 sealed interface IngestResult {
-    /** Sender isn't linked to an account, or the text isn't about money. */
+    /** The app isn't linked to an account, or the screen wasn't about money. */
     data object Ignored : IngestResult
 
-    /** Already have this payment — the same SMS arrived twice, or receiver and scan overlapped. */
+    /** Already recorded — the same screen was read twice, or the user typed it in first. */
     data class Duplicate(val existingId: Long) : IngestResult
 
-    /** Looked financial but no rule could read it. Kept verbatim for the review inbox. */
+    /** The payment the user had already typed in, now filled out with what the screen said. */
+    data class MergedIntoManual(val txId: Long) : IngestResult
+
+    /** Looked like money but no rule could read it. */
     data class Unreadable(val reviewId: Long?) : IngestResult
 
     data class Captured(
@@ -37,108 +39,46 @@ sealed interface IngestResult {
 }
 
 /**
- * Turns one captured message into at most one transaction, whichever channel it arrived on: a bank
- * SMS, or a push notification from a payment app such as Slice, GPay or PhonePe. Both channels run
- * the same parser, dedupe, pairing and merchant rules, so a payment that arrives twice — once as a
- * bank SMS and once as the app's own push — is recognised as one payment.
+ * Turns the text read off a payment app's screen into at most one transaction.
  *
- * Everything here is decided by the pure rules in [SmsParser], [Capture], and [MerchantMatcher];
- * this class only talks to the database around them.
+ * Every decision is made by the pure rules in [PaymentTextParser], [Capture] and [MerchantMatcher];
+ * this class only talks to the database around them. In particular it will **merge into** a row the
+ * user typed by hand moments earlier rather than adding a second one, because a payment recorded
+ * twice is worse than one recorded late.
  */
-class SmsIngest(
+class PaymentIngest(
     private val accounts: AccountRepository,
     private val transactions: TransactionRepository,
     private val capture: CaptureRepository,
 ) {
 
-    /** A bank SMS. [sender] is the message's originating address, e.g. `VM-HDFCBK`. */
-    suspend fun handle(sender: String, body: String, receivedAt: Long): IngestResult {
+    suspend fun fromApp(packageName: String, text: String, at: Long): IngestResult {
+        if (text.isBlank()) return IngestResult.Ignored
+
         val linked = accounts.allSenders()
-            .filter { SenderMatch.matches(it.senderId, sender) }
+            .filter { AppSource.matches(it.senderId, packageName) }
             .map { it.accountId }
-        return ingest(
-            parserSender = sender,
-            sourceLabel = SenderMatch.normalize(sender),
-            body = body,
-            at = receivedAt,
-            source = TxSource.SMS,
-            linkedAccountIds = linked,
-        )
-    }
+            .distinct()
+        if (linked.isEmpty()) return IngestResult.Ignored
 
-    /**
-     * A notification posted by a payment app. [packageName] is the posting app, linked to an
-     * account as `app:<package>`; [body] is its title and text already joined by
-     * [NotificationSource.bodyFrom].
-     */
-    suspend fun handleNotification(
-        packageName: String,
-        body: String,
-        postedAt: Long,
-    ): IngestResult {
-        val linked = accounts.allSenders()
-            .filter { NotificationSource.matches(it.senderId, packageName) }
-            .map { it.accountId }
-        return ingest(
-            parserSender = packageName,
-            sourceLabel = NotificationSource.link(packageName),
-            body = body,
-            at = postedAt,
-            source = TxSource.NOTIFICATION,
-            linkedAccountIds = linked,
-        )
-    }
-
-    /**
-     * Text the user shared into the app from a payment app's receipt. There is no sender to match,
-     * so the account is chosen by the user; everything else — parsing, dedupe against a payment the
-     * bank already texted about, pairing and merchant rules — is identical.
-     */
-    suspend fun handleShared(text: String, sharedAt: Long, accountId: Long): IngestResult = ingest(
-        parserSender = SHARE_SENDER,
-        sourceLabel = SHARE_SENDER,
-        body = text,
-        at = sharedAt,
-        source = TxSource.SHARED,
-        linkedAccountIds = listOf(accountId),
-        // The review inbox is for messages that arrived on their own; the user is standing right
-        // here, so an unreadable share is reported to them instead of filed away.
-        keepForReview = false,
-    )
-
-    private suspend fun ingest(
-        parserSender: String,
-        sourceLabel: String,
-        body: String,
-        at: Long,
-        source: TxSource,
-        linkedAccountIds: List<Long>,
-        keepForReview: Boolean = true,
-    ): IngestResult {
-        if (body.isBlank()) return IngestResult.Ignored
-        if (linkedAccountIds.isEmpty()) return IngestResult.Ignored
-
-        val parsed = SmsParser.parse(parserSender, body, capture.activeRules())
-        if (parsed == null) {
-            return when {
-                !keepForReview -> IngestResult.Unreadable(null)
-                SmsParser.looksFinancial(body) -> IngestResult.Unreadable(
-                    capture.addReview(sourceLabel, body, at, "No parser rule matched"),
+        val parsed = PaymentTextParser.parse(packageName, text, capture.activeRules())
+            ?: return if (PaymentTextParser.looksFinancial(text)) {
+                IngestResult.Unreadable(
+                    capture.addReview(AppSource.link(packageName), text, at, "No rule matched this screen"),
                 )
-                else -> IngestResult.Ignored
+            } else {
+                IngestResult.Ignored
             }
-        }
 
-        // Several accounts can share a source (card + savings at one bank): the last-4 decides.
-        val candidates = linkedAccountIds.distinct()
+        // One app can feed two accounts (a card and a savings balance): the last four digits decide.
         val accountId = parsed.accountHint
             ?.let { hint ->
-                candidates.firstOrNull { id ->
+                linked.firstOrNull { id ->
                     accounts.byId(id)?.identifierHint?.takeIf { it.isNotBlank() }
                         ?.let { hint.endsWith(it) || it.endsWith(hint) } == true
                 }
             }
-            ?: candidates.first()
+            ?: linked.first()
 
         val inflow = parsed.direction == Direction.CREDIT
         val candidate = CaptureCandidate(
@@ -148,9 +88,24 @@ class SmsIngest(
             occurredAt = at,
             upiRef = parsed.upiRef,
         )
-
         val nearby = nearbyRows(candidate)
+
         Capture.duplicateOf(candidate, nearby)?.let { return IngestResult.Duplicate(it.id) }
+
+        // The user may have recorded this at the till; fill that row in instead of adding another.
+        Capture.manualMatch(candidate, nearby)?.let { typed ->
+            val row = transactions.byId(typed.id)
+            if (row != null) {
+                transactions.save(
+                    row.copy(
+                        upiRef = parsed.upiRef ?: row.upiRef,
+                        counterparty = row.counterparty ?: parsed.counterparty,
+                        smsSender = AppSource.link(packageName),
+                    ),
+                )
+                return IngestResult.MergedIntoManual(row.id)
+            }
+        }
 
         val pair = Capture.transferMatch(candidate, nearby)
         if (pair != null) {
@@ -158,10 +113,10 @@ class SmsIngest(
             if (existingRow != null) {
                 val fromAccountId = if (inflow) existingRow.accountId else accountId
                 val toAccountId = if (inflow) accountId else existingRow.accountId
-                val fromAccount = accounts.byId(fromAccountId)
-                val toAccount = accounts.byId(toAccountId)
-                val moveKind = Capture.inferMoveKind(fromAccount?.type, toAccount?.type)
-
+                val moveKind = Capture.inferMoveKind(
+                    accounts.byId(fromAccountId)?.type,
+                    accounts.byId(toAccountId)?.type,
+                )
                 transactions.save(
                     existingRow.copy(
                         kind = TxKind.MOVE,
@@ -194,7 +149,6 @@ class SmsIngest(
             inflow = inflow,
             rules = capture.activeMerchantRules(),
         )
-
         val kind = learnedRule?.kind ?: if (inflow) TxKind.MONEY_IN else TxKind.SPENDING
         val autoClassified = learnedRule != null
 
@@ -209,11 +163,10 @@ class SmsIngest(
                 categoryId = if (kind == TxKind.SPENDING) learnedRule?.categoryId else null,
                 incomeKind = if (kind == TxKind.MONEY_IN) learnedRule?.incomeKind else null,
                 counterparty = parsed.counterparty,
-                note = null,
-                source = source,
+                source = TxSource.SCREEN,
                 upiRef = parsed.upiRef,
                 needsCategory = !autoClassified,
-                smsSender = sourceLabel,
+                smsSender = AppSource.link(packageName),
                 createdAt = MoneyClock.now(),
             ),
         )
@@ -227,17 +180,11 @@ class SmsIngest(
         )
     }
 
-    private companion object {
-        /** Stored in `smsSender` so a shared receipt is distinguishable from a bank message. */
-        const val SHARE_SENDER = "share"
-    }
-
-    /** Rows close enough in time to matter for dedupe (±5 min) or pairing (±30 min). */
+    /** Rows close enough in time to matter for dedupe, pairing, or merging a hand-typed entry. */
     private suspend fun nearbyRows(candidate: CaptureCandidate): List<ExistingTx> {
-        val from = candidate.occurredAt - Capture.PAIR_WINDOW_MS
-        val to = candidate.occurredAt + Capture.PAIR_WINDOW_MS
+        val reach = maxOf(Capture.PAIR_WINDOW_MS, Capture.MANUAL_MERGE_WINDOW_MS)
         val byRef = candidate.upiRef?.let { transactions.findByUpiRef(it) }
-        val window = transactions.monthWindow(from, to)
+        val window = transactions.monthWindow(candidate.occurredAt - reach, candidate.occurredAt + reach)
         return (listOfNotNull(byRef) + window)
             .distinctBy { it.id }
             .map {
@@ -249,6 +196,7 @@ class SmsIngest(
                     occurredAt = it.occurredAt,
                     upiRef = it.upiRef,
                     transferGroupId = it.transferGroupId,
+                    manual = it.source == TxSource.MANUAL,
                 )
             }
     }

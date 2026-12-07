@@ -15,7 +15,7 @@ enum class MoveKind { HUB_TO_SPEND, CARD_PAYMENT, SAVED, LOAN_PAYMENT, OTHER_TRA
 enum class IncomeKind { SALARY, REFUND, OTHER_INCOME }
 
 /** Where a transaction came from. NOTIFICATION is a payment app's push, not a bank SMS. */
-enum class TxSource { SMS, NOTIFICATION, SHARED, MANUAL, ADJUSTMENT }
+enum class TxSource { SCREEN, SMS, NOTIFICATION, SHARED, MANUAL, ADJUSTMENT }
 
 /** Direction of money as read from an SMS. */
 enum class Direction { DEBIT, CREDIT }

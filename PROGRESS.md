@@ -6,6 +6,44 @@ _Last updated: 2026-12-07, after M0._
 
 ## Status at a glance
 
+**Capture is now a single channel: reading the payment app's own confirmation screen.** SMS,
+notification and share capture were removed on 2026-12-08 at the user's direction, after two live
+tests showed no bank SMS arriving at all (SBI silent since 23 Nov) and no notifications from GPay.
+
+Everything removed is one command away:
+
+    git checkout sms-capture-v1 -- <path>
+
+The tag `sms-capture-v1` holds the full SMS receiver and inbox scanner, the notification listener,
+the share target and the ML Kit receipt OCR, with all their tests.
+
+### M12 — AccessibilityService on the payment screen
+
+- `PaymentScreenReader` receives events from the watched payment apps **only** — the package list
+  lives in `res/xml/payment_screen_reader.xml`, so Android never delivers anything else to it.
+- `ScreenGate` (pure, tested) is the safety catch: it requires wording that says the payment
+  *happened* and vetoes anything that looks unfinished or failed. Without it the service would
+  record the amount sitting on screen while it is being typed, confirmed, pending or declined —
+  inventing money movements that never occurred.
+- `ScreenText.flatten()` turns the node tree into one line the parser can read; the same screen is
+  acted on once per three minutes however often its content changes.
+- `PaymentIngest.fromApp()` replaces the SMS ingest: parse, dedupe, transfer pairing, merchant
+  rules, then save with `TxSource.SCREEN`.
+- **Duplicate protection for hand-typed entries** (the user's own concern): `Capture.manualMatch`
+  merges a captured payment into a row the user typed within the last 90 minutes instead of adding
+  a second one, filling in the reference and payee rather than duplicating the amount.
+- Accounts link apps as `app:<package>`; presets now carry them (GPay and PhonePe on the SBI hub,
+  since UPI pays out of the bank behind it; the Slice app on the Slice accounts).
+- Permissions screen rewritten for the accessibility switch, including the sideload
+  "Allow restricted settings" path, which blocks accessibility exactly as it blocked SMS.
+
+The app now declares **no SMS permissions at all** — only POST_NOTIFICATIONS plus WorkManager's own.
+93 unit tests, 0 failures. APK back to 13 MB from 27 MB once ML Kit went.
+
+**Not yet proven:** the service has not captured a real payment. It is registered and Android lists
+it, but the switch is off.
+
+
 | Milestone | State |
 | --- | --- |
 | M0 scaffold, build, app shell | **done** — build green, 17 tests pass, running on the phone |

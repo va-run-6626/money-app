@@ -26,8 +26,6 @@ import kotlinx.coroutines.flow.first
 @Composable
 fun SettingsScreen(
     onPermissions: () -> Unit,
-    onNeedsReview: () -> Unit,
-    onTestParser: () -> Unit,
     onMerchantRules: () -> Unit,
     onPlan: () -> Unit,
     onBackup: () -> Unit,
@@ -54,20 +52,6 @@ fun SettingsScreen(
                 title = "Capture & permissions",
                 subtitle = "SMS senders, notification access, catch-up scan",
                 onClick = onPermissions,
-            )
-            SettingsRow(
-                title = "Needs review",
-                subtitle = if (reviewCount == 0) {
-                    "Nothing waiting"
-                } else {
-                    "$reviewCount message(s) looked financial but could not be read"
-                },
-                onClick = onNeedsReview,
-            )
-            SettingsRow(
-                title = "Test parser",
-                subtitle = "Paste a bank SMS, see what the app reads, save a rule",
-                onClick = onTestParser,
             )
             SettingsRow(
                 title = "Auto-categorize rules",

@@ -1,4 +1,4 @@
-package com.moneytracker.domain.sms
+package com.moneytracker.domain.text
 
 /**
  * Payment apps (Slice, GPay, PhonePe) post a notification instead of sending an SMS, so a second
@@ -7,7 +7,7 @@ package com.moneytracker.domain.sms
  * traffic: `app:in.slice.android` matches only that package, and the SMS sender `SLICE` matches
  * only SMS.
  */
-object NotificationSource {
+object AppSource {
 
     const val PREFIX = "app:"
 
@@ -41,6 +41,9 @@ object NotificationSource {
      */
     fun matches(linked: String, packageName: String): Boolean =
         packageOf(linked)?.equals(packageName.trim().lowercase()) == true
+
+    /** The only apps the screen reader is allowed to watch. */
+    val WATCHED_PACKAGES: Set<String> = PRESETS.map { it.packageName }.toSet()
 
     fun presetFor(packageName: String): AppPreset? =
         PRESETS.firstOrNull { it.packageName.equals(packageName.trim(), ignoreCase = true) }
