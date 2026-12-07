@@ -6,6 +6,7 @@ import com.moneytracker.data.local.Seeder
 import com.moneytracker.data.repo.AccountRepository
 import com.moneytracker.data.repo.CaptureRepository
 import com.moneytracker.data.repo.CategoryRepository
+import com.moneytracker.data.repo.PlanRepository
 import com.moneytracker.data.repo.StateRepository
 import com.moneytracker.data.repo.TransactionRepository
 import com.moneytracker.sms.SmsIngest
@@ -39,6 +40,8 @@ class AppContainer(context: Context) {
     val capture: CaptureRepository by lazy { CaptureRepository(db.capture()) }
 
     val state: StateRepository by lazy { StateRepository(db.state()) }
+
+    val plan: PlanRepository by lazy { PlanRepository(db.plan()) }
 
     val smsIngest: SmsIngest by lazy { SmsIngest(accounts, transactions, capture) }
 

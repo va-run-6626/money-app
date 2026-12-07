@@ -28,6 +28,9 @@ import android.net.Uri
 import com.moneytracker.ui.accounts.AccountsScreen
 import com.moneytracker.ui.accounts.ReconcileScreen
 import com.moneytracker.ui.capture.NeedsReviewScreen
+import com.moneytracker.ui.home.HomeScreen
+import com.moneytracker.ui.month.MonthScreen
+import com.moneytracker.ui.plan.PlanSettingsScreen
 import com.moneytracker.ui.capture.PermissionsScreen
 import com.moneytracker.ui.capture.TestParserScreen
 import com.moneytracker.ui.settings.SettingsScreen
@@ -75,6 +78,13 @@ fun MoneyRoot(openTxId: Long? = null) {
             startDestination = TopLevel.HOME.route,
             modifier = Modifier.padding(padding),
         ) {
+            composable(TopLevel.HOME.route) {
+                HomeScreen(
+                    onUncategorised = { nav.navigate(TopLevel.ACTIVITY.route) },
+                    onSetUp = { nav.navigate(TopLevel.SETTINGS.route) },
+                )
+            }
+            composable(TopLevel.MONTH.route) { MonthScreen() }
             composable(TopLevel.ACTIVITY.route) {
                 TransactionListScreen(
                     onAdd = { nav.navigate(ENTRY_ROUTE) },
@@ -104,7 +114,11 @@ fun MoneyRoot(openTxId: Long? = null) {
                     onPermissions = { nav.navigate("settings/permissions") },
                     onNeedsReview = { nav.navigate("settings/review") },
                     onTestParser = { nav.navigate("settings/parser?sender=&body=") },
+                    onPlan = { nav.navigate("settings/plan") },
                 )
+            }
+            composable("settings/plan") {
+                PlanSettingsScreen(onBack = { nav.popBackStack() })
             }
             composable("settings/permissions") {
                 PermissionsScreen(onBack = { nav.popBackStack() })
@@ -130,11 +144,7 @@ fun MoneyRoot(openTxId: Long? = null) {
                     onBack = { nav.popBackStack() },
                 )
             }
-            TopLevel.entries
-                .filter { it != TopLevel.ACTIVITY && it != TopLevel.ACCOUNTS && it != TopLevel.SETTINGS }
-                .forEach { dest ->
-                composable(dest.route) { Placeholder(dest.label, dest.note) }
-            }
+
         }
     }
 }

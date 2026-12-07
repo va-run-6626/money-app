@@ -21,6 +21,8 @@ data class TxLine(
     /** Money arrives in [accountId] when true. */
     val inflow: Boolean,
     val occurredAt: Long,
+    /** Only set for spending; the plan maths groups by it, balances ignore it. */
+    val categoryGroup: com.moneytracker.domain.model.CategoryGroup? = null,
 )
 
 /**

@@ -12,7 +12,7 @@ _Last updated: 2026-12-07, after M0._
 | M1 data layer, manual entry, list | **done** — exercised end to end on the phone |
 | M2 SMS capture | **done** — parser, receiver, scan, dedupe, pairing, review inbox, notification |
 | M3 accounts + reconcile | **done** — expected balances and nightly reconcile, checked on device |
-| M4 plan + month + home | not started |
+| M4 plan + month + home | **done** — plan settings, month view with Fun carry-over, dashboard |
 | M5 backup | not started |
 
 ## Environment as actually set up
@@ -122,6 +122,31 @@ Verified on the phone: permissions granted, built-in rules seeded, and the Test 
 Verified on the phone: ₹5,000 opening − ₹250 Fun = **₹4,750** expected; typing an actual of ₹4,700
 showed a difference of **−₹50**, accepting it wrote the adjustment, the balance became ₹4,700, the
 check was logged, and the day's total still read "spent ₹250" — an adjustment is not spending.
+
+## Done — M4
+
+- `PlanCalculator` (pure Kotlin): daily plan summed per weekday's day type through a given day;
+  bills by day-of-month (clamped into short months) or every-N-days (the run keeps its phase across
+  month boundaries) with peak-month overrides; the Fun chain, where what is left rolls forward and
+  an overspend carries as a negative; drift as actual − plan, positive meaning over.
+  One-off is planned at zero by definition, so every one-off rupee is drift. Uncategorised spending
+  is left out of the groups rather than guessed at.
+- **Plan settings**: net salary and salary day, fun per month, day types with their daily budgets,
+  a weekday → day type map, recurring bills (schedule, peak amount and peak months, on/off) and
+  planned moves (kind, amount, day of month, from/to accounts).
+- **Month view**: plan / actual / drift per group with a total, "to date" versus whole month for the
+  current month, month stepper, the Fun pot (carried in, this month, available, spent, left) and
+  pass-through on its own line with what is still owed to you.
+- **Home**: finish-setting-up card while accounts or plan are missing, uncategorised count, drift by
+  group for the month to date, expected balance per account, and days to next salary.
+- 16 more unit tests: daily plans across weekday maps and partial months, unmapped weekdays, bills
+  on the 31st in February, every-N-days runs across months, peak months, disabled bills, the Fun
+  chain with an overspend, drift signs, and a full month report that keeps moves, money in and
+  pass-through out of the spending figures.
+
+Verified on the phone: saved a plan (₹85,000 salary on day 1, ₹5,000 fun), and the Month view showed
+Fun plan ₹5,000 against actual ₹250 with drift −₹4,750, while Home showed the same drift, the
+₹4,700 balance and "25 days to salary".
 
 ## Next
 

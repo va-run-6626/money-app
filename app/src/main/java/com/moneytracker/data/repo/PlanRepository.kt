@@ -1,0 +1,71 @@
+package com.moneytracker.data.repo
+
+import com.moneytracker.data.local.BillEntity
+import com.moneytracker.data.local.DayTypeEntity
+import com.moneytracker.data.local.PlanDao
+import com.moneytracker.data.local.PlanSettingsEntity
+import com.moneytracker.data.local.PlannedMoveEntity
+import com.moneytracker.data.local.WeekdayMapEntity
+import com.moneytracker.domain.BillDef
+import com.moneytracker.domain.DayTypeDef
+import com.moneytracker.domain.PlanInput
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+
+class PlanRepository(private val dao: PlanDao) {
+
+    val settings: Flow<PlanSettingsEntity?> = dao.observeSettings()
+    val dayTypes: Flow<List<DayTypeEntity>> = dao.observeDayTypes()
+    val weekdays: Flow<List<WeekdayMapEntity>> = dao.observeWeekdays()
+    val bills: Flow<List<BillEntity>> = dao.observeBills()
+    val moves: Flow<List<PlannedMoveEntity>> = dao.observeMoves()
+
+    /** Everything the plan maths needs, in one stream. */
+    val planInput: Flow<PlanInput> =
+        combine(settings, dayTypes, weekdays, bills) { settings, dayTypes, weekdays, bills ->
+            PlanInput(
+                netSalaryMinor = settings?.netSalaryMinor ?: 0,
+                salaryDay = settings?.salaryDay ?: 1,
+                funPerMonthMinor = settings?.funPerMonthMinor ?: 0,
+                dayTypes = dayTypes.map { DayTypeDef(it.id, it.name, it.amountMinor) },
+                weekdays = weekdays.associate { it.weekday to it.dayTypeId },
+                bills = bills.map { it.toDef() },
+            )
+        }
+
+    suspend fun currentSettings(): PlanSettingsEntity = dao.settings() ?: PlanSettingsEntity()
+
+    suspend fun saveSettings(settings: PlanSettingsEntity) = dao.upsertSettings(settings)
+
+    suspend fun saveDayType(dayType: DayTypeEntity): Long = dao.upsertDayType(dayType)
+
+    suspend fun deleteDayType(dayType: DayTypeEntity) = dao.deleteDayType(dayType)
+
+    suspend fun mapWeekday(weekday: Int, dayTypeId: Long?) =
+        dao.upsertWeekday(WeekdayMapEntity(weekday, dayTypeId))
+
+    suspend fun saveBill(bill: BillEntity): Long = dao.upsertBill(bill)
+
+    suspend fun deleteBill(bill: BillEntity) = dao.deleteBill(bill)
+
+    suspend fun saveMove(move: PlannedMoveEntity): Long = dao.upsertMove(move)
+
+    suspend fun deleteMove(move: PlannedMoveEntity) = dao.deleteMove(move)
+
+    private fun BillEntity.toDef() = BillDef(
+        id = id,
+        name = name,
+        amountMinor = amountMinor,
+        schedule = schedule,
+        dayOfMonth = dayOfMonth,
+        everyNDays = everyNDays,
+        anchorAt = anchorAt,
+        peakAmountMinor = peakAmountMinor,
+        peakMonths = peakMonths
+            ?.split(',')
+            ?.mapNotNull { it.trim().toIntOrNull() }
+            ?.toSet()
+            .orEmpty(),
+        enabled = enabled,
+    )
+}

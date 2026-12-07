@@ -28,6 +28,7 @@ fun SettingsScreen(
     onPermissions: () -> Unit,
     onNeedsReview: () -> Unit,
     onTestParser: () -> Unit,
+    onPlan: () -> Unit,
 ) {
     val appContainer = container()
     val reviewCount by produceState(initialValue = 0) {
@@ -42,6 +43,11 @@ fun SettingsScreen(
                 .padding(padding)
                 .verticalScroll(rememberScrollState()),
         ) {
+            SettingsRow(
+                title = "Plan",
+                subtitle = "Salary, daily budgets by day type, fun per month, bills, planned moves",
+                onClick = onPlan,
+            )
             SettingsRow(
                 title = "Capture & permissions",
                 subtitle = "SMS senders, notification access, catch-up scan",
@@ -70,7 +76,7 @@ fun SettingsScreen(
                 )
             }
             Text(
-                "Plan settings arrive in M4, backup in M5.",
+                "Backup arrives in M5.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(16.dp),
