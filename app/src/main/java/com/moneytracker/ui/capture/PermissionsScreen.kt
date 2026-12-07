@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.moneytracker.notify.PaymentNotificationListener
 import com.moneytracker.ui.common.LabelValue
 import com.moneytracker.ui.common.SectionTitle
 import com.moneytracker.ui.common.container
@@ -62,6 +63,8 @@ fun PermissionsScreen(onBack: () -> Unit) {
         )
     }
     var blocked by remember { mutableStateOf(false) }
+    // Re-read on every composition: the user grants this in Settings and comes back.
+    val listenerEnabled = PaymentNotificationListener.isEnabled(context)
     var scanNote by remember { mutableStateOf<String?>(null) }
 
     val launcher = rememberLauncherForActivityResult(
@@ -152,6 +155,36 @@ fun PermissionsScreen(onBack: () -> Unit) {
                     }
                 }
             }
+
+            SectionTitle("Payment app notifications")
+            Text(
+                "Some payments never arrive as an SMS — Slice confirms card spends on its own " +
+                    "\"transactional\" notification, and wallet payments have no bank message at all. " +
+                    "With notification access the app reads those too, but only from apps you have " +
+                    "linked to an account on the Accounts screen.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            LabelValue(
+                "Notification access",
+                if (listenerEnabled) "granted" else "not granted",
+            )
+            OutlinedButton(
+                onClick = {
+                    context.startActivity(
+                        Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"),
+                    )
+                },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            ) { Text(if (listenerEnabled) "Notification access settings" else "Grant notification access") }
+            Text(
+                "Android will warn that this app can read all notifications. It only ever reads " +
+                    "text from linked payment apps, and with no internet permission nothing can " +
+                    "leave this phone.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
 
             SectionTitle("Catch-up scan")
             Text(

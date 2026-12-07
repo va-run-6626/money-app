@@ -53,6 +53,23 @@ object SmsParser {
         RegexOption.IGNORE_CASE,
     )
 
+    /**
+     * Payment-app notifications often say only "Payment of Rs.250 was successful". That is money
+     * going out, but only when no proper credit word appears anywhere — "payment received" is a
+     * credit, so this is consulted last.
+     */
+    private val weakDebitPattern = Regex("\\b(?:payment|purchase|txn)\\b", RegexOption.IGNORE_CASE)
+
+    /**
+     * "Payment of Rs.5,000 is due on the 5th" is a reminder, not a payment. The weak marker is
+     * ignored when the text talks about money that has not moved yet; a proper verb such as
+     * "debited" still wins, because that is a statement of fact.
+     */
+    private val futurePattern = Regex(
+        "\\b(?:due|reminder|remind|overdue|scheduled|upcoming|pending|will\\s+be|pay\\s+now|autopay)\\b",
+        RegexOption.IGNORE_CASE,
+    )
+
     /** Fallbacks used when a rule does not capture the field itself. */
     private val refPattern = Regex(
         "(?:upi|ref|rrn|utr|txn|transaction)\\s*(?:no\\.?|id|ref(?:erence)?)?[\\s:.#-]*(?<ref>[0-9]{6,22})",
@@ -99,6 +116,13 @@ object SmsParser {
         ),
         SmsRule(
             id = 0,
+            label = "Amount only (payment app notification)",
+            sender = null,
+            priority = 90,
+            regex = "(?:rs\\.?|inr|\u20B9)\\s*(?<amount>$AMOUNT)",
+        ),
+        SmsRule(
+            id = 0,
             label = "UPI mandate / collect style",
             sender = null,
             priority = 30,
@@ -116,7 +140,8 @@ object SmsParser {
             Regex("\\b$AMOUNT\\b").containsMatchIn(body)
         if (!hasAmount) return false
         val lower = body.lowercase()
-        return (DEBIT_WORDS + CREDIT_WORDS).any { lower.contains(it) }
+        if ((DEBIT_WORDS + CREDIT_WORDS).any { lower.contains(it) }) return true
+        return weakDebitPattern.containsMatchIn(body) && !futurePattern.containsMatchIn(body)
     }
 
     /** Tries each rule in priority order; the first one that yields an amount wins. */
@@ -170,7 +195,12 @@ object SmsParser {
         val debitAt = debitPattern.find(body)?.range?.first
         val creditAt = creditPattern.find(body)?.range?.first
         return when {
-            debitAt == null && creditAt == null -> null
+            debitAt == null && creditAt == null ->
+                if (weakDebitPattern.containsMatchIn(body) && !futurePattern.containsMatchIn(body)) {
+                    Direction.DEBIT
+                } else {
+                    null
+                }
             creditAt == null -> Direction.DEBIT
             debitAt == null -> Direction.CREDIT
             debitAt <= creditAt -> Direction.DEBIT

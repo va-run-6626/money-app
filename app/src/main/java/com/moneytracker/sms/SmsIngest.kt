@@ -12,6 +12,7 @@ import com.moneytracker.domain.sms.Capture
 import com.moneytracker.domain.sms.CaptureCandidate
 import com.moneytracker.domain.sms.ExistingTx
 import com.moneytracker.domain.sms.MerchantMatcher
+import com.moneytracker.domain.sms.NotificationSource
 import com.moneytracker.domain.sms.SenderMatch
 import com.moneytracker.domain.sms.SmsParser
 
@@ -36,8 +37,13 @@ sealed interface IngestResult {
 }
 
 /**
- * Turns one SMS into at most one transaction. Everything here is decided by the pure rules in
- * [SmsParser], [Capture], and [MerchantMatcher]; this class only talks to the database around them.
+ * Turns one captured message into at most one transaction, whichever channel it arrived on: a bank
+ * SMS, or a push notification from a payment app such as Slice, GPay or PhonePe. Both channels run
+ * the same parser, dedupe, pairing and merchant rules, so a payment that arrives twice — once as a
+ * bank SMS and once as the app's own push — is recognised as one payment.
+ *
+ * Everything here is decided by the pure rules in [SmsParser], [Capture], and [MerchantMatcher];
+ * this class only talks to the database around them.
  */
 class SmsIngest(
     private val accounts: AccountRepository,
@@ -45,25 +51,68 @@ class SmsIngest(
     private val capture: CaptureRepository,
 ) {
 
+    /** A bank SMS. [sender] is the message's originating address, e.g. `VM-HDFCBK`. */
     suspend fun handle(sender: String, body: String, receivedAt: Long): IngestResult {
+        val linked = accounts.allSenders()
+            .filter { SenderMatch.matches(it.senderId, sender) }
+            .map { it.accountId }
+        return ingest(
+            parserSender = sender,
+            sourceLabel = SenderMatch.normalize(sender),
+            body = body,
+            at = receivedAt,
+            source = TxSource.SMS,
+            linkedAccountIds = linked,
+        )
+    }
+
+    /**
+     * A notification posted by a payment app. [packageName] is the posting app, linked to an
+     * account as `app:<package>`; [body] is its title and text already joined by
+     * [NotificationSource.bodyFrom].
+     */
+    suspend fun handleNotification(
+        packageName: String,
+        body: String,
+        postedAt: Long,
+    ): IngestResult {
+        val linked = accounts.allSenders()
+            .filter { NotificationSource.matches(it.senderId, packageName) }
+            .map { it.accountId }
+        return ingest(
+            parserSender = packageName,
+            sourceLabel = NotificationSource.link(packageName),
+            body = body,
+            at = postedAt,
+            source = TxSource.NOTIFICATION,
+            linkedAccountIds = linked,
+        )
+    }
+
+    private suspend fun ingest(
+        parserSender: String,
+        sourceLabel: String,
+        body: String,
+        at: Long,
+        source: TxSource,
+        linkedAccountIds: List<Long>,
+    ): IngestResult {
         if (body.isBlank()) return IngestResult.Ignored
+        if (linkedAccountIds.isEmpty()) return IngestResult.Ignored
 
-        val linked = accounts.allSenders().filter { SenderMatch.matches(it.senderId, sender) }
-        if (linked.isEmpty()) return IngestResult.Ignored
-
-        val parsed = SmsParser.parse(sender, body, capture.activeRules())
+        val parsed = SmsParser.parse(parserSender, body, capture.activeRules())
         if (parsed == null) {
             return if (SmsParser.looksFinancial(body)) {
                 IngestResult.Unreadable(
-                    capture.addReview(sender, body, receivedAt, "No parser rule matched"),
+                    capture.addReview(sourceLabel, body, at, "No parser rule matched"),
                 )
             } else {
                 IngestResult.Ignored
             }
         }
 
-        // Several accounts can share a sender (card + savings at one bank): the last-4 decides.
-        val candidates = linked.map { it.accountId }.distinct()
+        // Several accounts can share a source (card + savings at one bank): the last-4 decides.
+        val candidates = linkedAccountIds.distinct()
         val accountId = parsed.accountHint
             ?.let { hint ->
                 candidates.firstOrNull { id ->
@@ -78,7 +127,7 @@ class SmsIngest(
             accountId = accountId,
             amountMinor = parsed.amountMinor,
             direction = parsed.direction,
-            occurredAt = receivedAt,
+            occurredAt = at,
             upiRef = parsed.upiRef,
         )
 
@@ -137,16 +186,16 @@ class SmsIngest(
                 amountMinor = parsed.amountMinor,
                 accountId = accountId,
                 inflow = inflow,
-                occurredAt = receivedAt,
+                occurredAt = at,
                 categoryGroup = if (kind == TxKind.SPENDING) learnedRule?.categoryGroup else null,
                 categoryId = if (kind == TxKind.SPENDING) learnedRule?.categoryId else null,
                 incomeKind = if (kind == TxKind.MONEY_IN) learnedRule?.incomeKind else null,
                 counterparty = parsed.counterparty,
                 note = null,
-                source = TxSource.SMS,
+                source = source,
                 upiRef = parsed.upiRef,
                 needsCategory = !autoClassified,
-                smsSender = SenderMatch.normalize(sender),
+                smsSender = sourceLabel,
                 createdAt = MoneyClock.now(),
             ),
         )

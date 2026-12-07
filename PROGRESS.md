@@ -182,20 +182,71 @@ Written and compiling, **not yet exercised or tested**:
    relies on a restore.
 4. `BackupWorker.doWork()` has a pointless `require(...)` in its success branch — delete it.
 
+## Done — M9: payment-app notification capture
+
+A second capture channel for payments that never produce a bank SMS. Both channels run the same
+`SmsParser`, `Capture` dedupe, transfer pairing and `MerchantMatcher`, so one payment seen twice
+stays one transaction.
+
+- `NotificationSource` (pure): an app is linked to an account as `app:<package>`. Matching is
+  **exact** (no fuzzy package matching), and `SenderMatch` now refuses `app:` entries outright, so
+  the SMS sender `SLICE` and the Slice app can never read each other's traffic. Presets for Slice,
+  GPay, PhonePe, Paytm, CRED, BHIM and Uni, plus `bodyFrom()` which flattens a notification's
+  title / text / bigText / subText into one deduplicated line.
+- `SmsIngest` refactored: `handle()` (SMS) and `handleNotification()` (push) both feed one private
+  `ingest()`; rows record `TxSource.NOTIFICATION` and carry `app:<package>` in `smsSender`.
+- `PaymentNotificationListener` (`NotificationListenerService`): skips ongoing bars and group
+  summaries, pre-filters with `looksFinancial` before touching the database, suppresses an
+  identical repost from the same app inside two minutes, and reuses the "what was this?"
+  notification unless a merchant rule already classified it.
+- Capture & permissions screen gained notification-access status and a button into the system
+  settings, with plain wording about what the permission does and that nothing leaves the phone.
+
+**Two parser fixes that help SMS as much as notifications:**
+- `Payment of Rs.250 was successful` now reads as a debit. It carries no verb the parser knew, so
+  a lowest-priority amount-only rule was added and direction falls back to a weak `payment` marker.
+- That marker is ignored when the text is about money that has not moved: `payment of Rs.5,000 is
+  due on 5th` and `autopay ... is scheduled` are no longer captured. A real `debited` still wins
+  over the guard.
+- Built-in parser rules are now **synced by label** on every start instead of seeded only into an
+  empty table, so existing installs pick up new built-ins.
+
+103 unit tests, 0 failures.
+
+### The Slice package was wrong, and the phone settled it
+
+The first guess, `in.slice.android`, is not what Slice ships as — the installed package on the
+device is **`indwin.c3.shareapp`** (v19.14.0), from its SlicePay/Indwin origins. Its notification
+channel `gipl` is named **"transactional"** at `IMPORTANCE_HIGH`, which is good evidence Slice does
+post spend alerts. The `Slice` and `Slice Card` account presets now link
+`SLICE, SLICES, app:indwin.c3.shareapp`.
+
+### Not yet proven on the device
+
+The listener has **not** run on the phone yet. `adb install` is blocked by
+`INSTALL_FAILED_UPDATE_INCOMPATIBLE` — the installed copy was signed with a different debug key, so
+updating needs an uninstall, which wipes the database. Correct order: **export a backup from
+Settings → Backup first**, then uninstall, install, restore from the JSON. This is exactly what the
+fixed release keystore on the backlog is meant to prevent.
+
+Open question the next session should answer with evidence, not guesswork: make one ₹1 UPI payment
+from GPay and one Slice spend with notification access granted, then read `adb logcat -s MoneyNotify`
+and the Activity list to see which channel actually fires for each.
+
 ## Next
 
-- **M2 leftovers**: the capture notification itself has not been fired on the device — injecting an
-  SMS broadcast needs a system permission, so it only triggers on a real bank message (or by linking
-  a sender and running the backfill over the real inbox, which is the user's call). The permissions
-  screen lives under Settings rather than as a forced first-run wizard; the Home dashboard in M4 is
-  the natural place for a "finish setup" card.
-- **M1 leftovers**: DAO/repository behaviour is only covered indirectly (Room queries need an
-  instrumented test or Robolectric; the pure maths is unit-tested). Worth adding if the schema moves.
-- **M2** SMS capture: parser + rules, receiver, catch-up scan, dedupe, transfer pairing,
-  Needs review inbox, categorize notification, Test parser screen, onboarding.
-- **M3** accounts + expected balances + nightly reconcile.
-- **M4** plan settings + month view (plan vs actual, drift, Fun carry-over) + home dashboard.
-- **M5** backup: JSON + CSV export to a SAF folder, daily worker, import/restore.
+1. **Prove the channels on the device** (see above): backup → uninstall → install → restore, grant
+   notification access, one ₹1 GPay payment and one Slice spend, read the logs.
+2. **Real SMS parser tuning** from masked SBI and Slice samples. `samples/sms_samples.txt` still
+   does not exist; until it does the parser runs on four generic patterns.
+3. **Guided 3-step onboarding wizard**, bottom-sheet quick categorizer, pass-through split helper.
+4. **Loans, goals, month-end net worth, monthly summary** (brother loan schedule, EF Rule 6/8,
+   wants fund, Groww/EPF/MOD month-end values). Needs a Room v4 migration.
+5. **Fixed release signing keystore** so updates install over the old app on all three phones —
+   newly urgent, since the signature mismatch above is the second time this has cost a reinstall.
+6. If neither SMS nor notifications cover a payment app, the only remaining options are an
+   accessibility service reading the payment success screen (invasive, brittle) or a usage-stats
+   nudge that prompts for manual entry. Decide only with the evidence from step 1.
 
 ## Known issues / watch-outs
 

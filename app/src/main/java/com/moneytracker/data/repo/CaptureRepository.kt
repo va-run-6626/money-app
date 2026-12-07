@@ -22,10 +22,13 @@ class CaptureRepository(private val dao: CaptureDao) {
     val openReviews: Flow<List<NeedsReviewEntity>> = dao.observeOpenReviews()
     val openReviewCount: Flow<Int> = dao.observeOpenReviewCount()
 
-    /** Seeds the built-in patterns the first time, so parsing is never rule-less. */
+    /**
+     * Seeds the built-in patterns, and adds any that a later version introduced. Rules the user
+     * wrote are never touched: only built-ins missing by label are inserted.
+     */
     suspend fun seedDefaultRulesIfEmpty() {
-        if (dao.ruleCount() > 0) return
-        SmsParser.defaultRules().forEach { rule ->
+        val existingLabels = dao.allRules().map { it.label }.toSet()
+        SmsParser.defaultRules().filter { it.label !in existingLabels }.forEach { rule ->
             dao.upsertRule(
                 ParserRuleEntity(
                     label = rule.label,

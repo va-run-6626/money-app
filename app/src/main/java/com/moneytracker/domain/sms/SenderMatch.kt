@@ -18,6 +18,8 @@ object SenderMatch {
 
     /** True when a linked sender id refers to the same bank as this message's sender. */
     fun matches(linked: String, incoming: String): Boolean {
+        // `app:<package>` entries belong to the notification channel, never to SMS.
+        if (NotificationSource.isAppSource(linked)) return false
         val a = normalize(linked)
         val b = normalize(incoming)
         if (a == b) return true

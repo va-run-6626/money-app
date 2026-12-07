@@ -128,3 +128,15 @@ Status lives in `PROGRESS.md`; this file is the task breakdown. Every milestone 
 Notification listener for GPay/PhonePe/Slice payee names · loans · goals (EF trigger, EF target,
 wants fund, net-worth target) · month-end values and net worth · monthly summary · CSV import of past
 months from the sheet · release signing with one fixed keystore.
+
+## M9 — Payment-app notification capture (done)
+- [x] `NotificationSource`: `app:<package>` linking, exact package matching, app presets,
+      notification title/text/bigText/subText flattening.
+- [x] `SenderMatch` refuses `app:` entries so the two channels stay separate.
+- [x] `SmsIngest.handleNotification()` sharing one `ingest()` with the SMS path; `TxSource.NOTIFICATION`.
+- [x] `PaymentNotificationListener` with ongoing/group-summary filtering, `looksFinancial`
+      pre-filter, two-minute repost suppression.
+- [x] Notification-access status and grant button on the Capture & permissions screen.
+- [x] Amount-only parser rule + weak `payment` direction marker, guarded against reminders.
+- [x] Built-in parser rules synced by label on start.
+- [ ] Prove on the device: grant access, make a ₹1 payment, confirm which channel fires.

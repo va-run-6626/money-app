@@ -45,6 +45,20 @@
         <receiver
             android:name=".sms.CategorizeReceiver"
             android:exported="false" />
+
+        <!--
+          Reads payment confirmations that apps post as notifications instead of the bank texting.
+          Only the system can bind this, and only packages the user links to an account are read.
+        -->
+        <service
+            android:name=".notify.PaymentNotificationListener"
+            android:exported="true"
+            android:label="@string/notification_listener_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
     </application>
 
 </manifest>
