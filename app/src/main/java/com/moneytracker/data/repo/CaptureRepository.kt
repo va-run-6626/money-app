@@ -1,10 +1,16 @@
 package com.moneytracker.data.repo
 
 import com.moneytracker.data.local.CaptureDao
+import com.moneytracker.data.local.MerchantRuleEntity
 import com.moneytracker.data.local.NeedsReviewEntity
 import com.moneytracker.data.local.ParserRuleEntity
 import com.moneytracker.data.local.ScanStateEntity
 import com.moneytracker.domain.MoneyClock
+import com.moneytracker.domain.model.CategoryGroup
+import com.moneytracker.domain.model.IncomeKind
+import com.moneytracker.domain.model.TxKind
+import com.moneytracker.domain.sms.MerchantMatcher
+import com.moneytracker.domain.sms.MerchantRule
 import com.moneytracker.domain.sms.SmsParser
 import com.moneytracker.domain.sms.SmsRule
 import kotlinx.coroutines.flow.Flow
@@ -12,6 +18,7 @@ import kotlinx.coroutines.flow.Flow
 class CaptureRepository(private val dao: CaptureDao) {
 
     val rules: Flow<List<ParserRuleEntity>> = dao.observeRules()
+    val merchantRules: Flow<List<MerchantRuleEntity>> = dao.observeMerchantRules()
     val openReviews: Flow<List<NeedsReviewEntity>> = dao.observeOpenReviews()
     val openReviewCount: Flow<Int> = dao.observeOpenReviewCount()
 
@@ -39,6 +46,35 @@ class CaptureRepository(private val dao: CaptureDao) {
     suspend fun saveRule(rule: ParserRuleEntity): Long = dao.upsertRule(rule)
 
     suspend fun deleteRule(rule: ParserRuleEntity) = dao.deleteRule(rule)
+
+    suspend fun activeMerchantRules(): List<MerchantRule> =
+        dao.activeMerchantRules().map { it.toDomain() }
+
+    suspend fun rememberMerchant(
+        rawPattern: String,
+        kind: TxKind,
+        categoryGroup: CategoryGroup? = null,
+        categoryId: Long? = null,
+        incomeKind: IncomeKind? = null,
+    ): Long? {
+        val pattern = MerchantMatcher.normalize(rawPattern)
+        if (pattern.isEmpty()) return null
+        val existing = dao.merchantRuleByPattern(pattern)
+        return dao.upsertMerchantRule(
+            MerchantRuleEntity(
+                id = existing?.id ?: 0,
+                pattern = pattern,
+                kind = kind,
+                categoryGroup = categoryGroup,
+                categoryId = categoryId,
+                incomeKind = incomeKind,
+                enabled = true,
+                createdAt = existing?.createdAt ?: MoneyClock.now(),
+            ),
+        )
+    }
+
+    suspend fun deleteMerchantRule(rule: MerchantRuleEntity) = dao.deleteMerchantRule(rule)
 
     /** A financial-looking message that no rule could read. Never dropped. */
     suspend fun addReview(sender: String, body: String, receivedAt: Long, reason: String): Long? {
@@ -76,5 +112,15 @@ class CaptureRepository(private val dao: CaptureDao) {
         sender = sender,
         regex = regex,
         priority = priority,
+    )
+
+    private fun MerchantRuleEntity.toDomain() = MerchantRule(
+        id = id,
+        pattern = pattern,
+        kind = kind,
+        categoryGroup = categoryGroup,
+        categoryId = categoryId,
+        incomeKind = incomeKind,
+        enabled = enabled,
     )
 }

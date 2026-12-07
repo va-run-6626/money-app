@@ -59,6 +59,7 @@ class BackupService(
             bills = db.plan().allBills(),
             plannedMoves = db.plan().allMoves(),
             parserRules = db.capture().allRules(),
+            merchantRules = db.capture().allMerchantRules(),
             needsReview = db.capture().allReviews(),
             reconciles = db.state().allReconciles(),
         )
@@ -126,6 +127,7 @@ class BackupService(
                 backup.bills.forEach { db.plan().upsertBill(it) }
                 backup.plannedMoves.forEach { db.plan().upsertMove(it) }
                 backup.parserRules.forEach { db.capture().upsertRule(it) }
+                backup.merchantRules.forEach { db.capture().upsertMerchantRule(it) }
                 backup.needsReview.forEach { db.capture().addReview(it) }
                 backup.reconciles.forEach { db.state().addReconcile(it) }
                 backup.kv.forEach { db.state().put(it) }

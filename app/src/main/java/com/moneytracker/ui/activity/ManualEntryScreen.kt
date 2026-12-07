@@ -214,6 +214,31 @@ fun ManualEntryScreen(editId: Long?, onDone: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             )
 
+            if (form.counterparty.isNotBlank() &&
+                (form.kind == TxKind.SPENDING || form.kind == TxKind.MONEY_IN || form.kind == TxKind.PASS_THROUGH)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Remember for \"${form.counterparty.trim()}\"",
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        Text(
+                            "Auto-categorize future SMS from this payee without asking.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = form.rememberMerchant,
+                        onCheckedChange = { checked -> vm.update { it.copy(rememberMerchant = checked) } },
+                    )
+                }
+            }
+
             OutlinedTextField(
                 value = form.note,
                 onValueChange = { text -> vm.update { it.copy(note = text) } },

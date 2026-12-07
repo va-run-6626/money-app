@@ -265,6 +265,24 @@ interface CaptureDao {
 
     @Upsert
     suspend fun upsertScanState(state: ScanStateEntity)
+
+    @Query("SELECT * FROM merchant_rules ORDER BY pattern")
+    fun observeMerchantRules(): Flow<List<MerchantRuleEntity>>
+
+    @Query("SELECT * FROM merchant_rules WHERE enabled = 1 ORDER BY LENGTH(pattern) DESC, id")
+    suspend fun activeMerchantRules(): List<MerchantRuleEntity>
+
+    @Query("SELECT * FROM merchant_rules ORDER BY pattern")
+    suspend fun allMerchantRules(): List<MerchantRuleEntity>
+
+    @Query("SELECT * FROM merchant_rules WHERE pattern = :pattern LIMIT 1")
+    suspend fun merchantRuleByPattern(pattern: String): MerchantRuleEntity?
+
+    @Upsert
+    suspend fun upsertMerchantRule(rule: MerchantRuleEntity): Long
+
+    @Delete
+    suspend fun deleteMerchantRule(rule: MerchantRuleEntity)
 }
 
 @Dao

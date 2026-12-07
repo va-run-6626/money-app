@@ -28,6 +28,7 @@ import android.net.Uri
 import com.moneytracker.ui.accounts.AccountsScreen
 import com.moneytracker.ui.accounts.ReconcileScreen
 import com.moneytracker.ui.backup.BackupScreen
+import com.moneytracker.ui.capture.MerchantRulesScreen
 import com.moneytracker.ui.capture.NeedsReviewScreen
 import com.moneytracker.ui.home.HomeScreen
 import com.moneytracker.ui.month.MonthScreen
@@ -115,9 +116,13 @@ fun MoneyRoot(openTxId: Long? = null) {
                     onPermissions = { nav.navigate("settings/permissions") },
                     onNeedsReview = { nav.navigate("settings/review") },
                     onTestParser = { nav.navigate("settings/parser?sender=&body=") },
+                    onMerchantRules = { nav.navigate("settings/merchants") },
                     onPlan = { nav.navigate("settings/plan") },
                     onBackup = { nav.navigate("settings/backup") },
                 )
+            }
+            composable("settings/merchants") {
+                MerchantRulesScreen(onBack = { nav.popBackStack() })
             }
             composable("settings/backup") {
                 BackupScreen(onBack = { nav.popBackStack() })

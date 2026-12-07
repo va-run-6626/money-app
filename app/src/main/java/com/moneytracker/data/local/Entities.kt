@@ -205,6 +205,23 @@ data class ScanStateEntity(
     val backfilledAt: Long? = null,
 )
 
+/** Learned counterparty-to-category rules so repeated merchants auto-classify silently. */
+@Entity(
+    tableName = "merchant_rules",
+    indices = [Index(value = ["pattern"], unique = true)],
+)
+@Serializable
+data class MerchantRuleEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val pattern: String,
+    val kind: TxKind,
+    @ColumnInfo(name = "categoryGrp") val categoryGroup: CategoryGroup? = null,
+    val categoryId: Long? = null,
+    val incomeKind: IncomeKind? = null,
+    val enabled: Boolean = true,
+    val createdAt: Long = 0,
+)
+
 /** Small key/value bag: SAF backup tree uri, onboarding flags, last backup time. */
 @Entity(tableName = "kv")
 @Serializable

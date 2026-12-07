@@ -14,7 +14,7 @@ _Last updated: 2026-12-07, after M0._
 | M3 accounts + reconcile | **done** — expected balances and nightly reconcile, checked on device |
 | M4 plan + month + home | **done** — plan settings, month view with Fun carry-over, dashboard |
 | M5 backup | **done** — `BackupScreen`, Settings/Nav wiring, full-table DAO queries, transactional restore, `BackupWorker` cleanup, and `BackupCodecTest` passing |
-| M6 smarter capture | **planned** — auto-move pairing in `SmsIngest` + merchant auto-categorization rules |
+| M6 smarter capture | **done** — auto-move pairing in `SmsIngest`, `merchant_rules` table + Room migration 1→2, `MerchantMatcher`, "Remember for payee" switch, `MerchantRulesScreen`, and unit tests |
 | M7 flexible salary & schedules | **planned** — Fixed vs. Window salary, `ON_SALARY_DAY` moves, dynamic full-card bill, Spend runway projection |
 | M8 visual polish & setup | **planned** — semantic finance colors, `tnum` typography, Monthly Pulse hero card, swipeable account strip, bank presets |
 

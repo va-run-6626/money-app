@@ -36,6 +36,7 @@ data class EntryForm(
     val occurredAt: Long = MoneyClock.now(),
     val counterparty: String = "",
     val note: String = "",
+    val rememberMerchant: Boolean = false,
 )
 
 class ManualEntryViewModel(
@@ -129,6 +130,17 @@ class ManualEntryViewModel(
                 createdAt = base?.createdAt ?: now,
             )
             container.transactions.save(tx)
+            if (form.rememberMerchant && tx.counterparty != null &&
+                (tx.kind == TxKind.SPENDING || tx.kind == TxKind.MONEY_IN || tx.kind == TxKind.PASS_THROUGH)
+            ) {
+                container.capture.rememberMerchant(
+                    rawPattern = tx.counterparty,
+                    kind = tx.kind,
+                    categoryGroup = tx.categoryGroup,
+                    categoryId = tx.categoryId,
+                    incomeKind = tx.incomeKind,
+                )
+            }
             finished = true
         }
     }

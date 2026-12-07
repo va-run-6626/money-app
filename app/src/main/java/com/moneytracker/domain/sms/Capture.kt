@@ -1,6 +1,8 @@
 package com.moneytracker.domain.sms
 
+import com.moneytracker.domain.model.AccountType
 import com.moneytracker.domain.model.Direction
+import com.moneytracker.domain.model.MoveKind
 
 /** A payment read from SMS, before it becomes a row. */
 data class CaptureCandidate(
@@ -67,4 +69,11 @@ object Capture {
                     kotlin.math.abs(row.occurredAt - candidate.occurredAt) <= PAIR_WINDOW_MS
             }
             .minByOrNull { kotlin.math.abs(it.occurredAt - candidate.occurredAt) }
+
+    /** Infers the move kind from the source and destination account types. */
+    fun inferMoveKind(fromType: AccountType?, toType: AccountType?): MoveKind = when {
+        toType == AccountType.CARD -> MoveKind.CARD_PAYMENT
+        fromType == AccountType.HUB && toType == AccountType.SPEND -> MoveKind.HUB_TO_SPEND
+        else -> MoveKind.OTHER_TRANSFER
+    }
 }

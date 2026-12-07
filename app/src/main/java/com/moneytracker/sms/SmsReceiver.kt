@@ -33,7 +33,9 @@ class SmsReceiver : BroadcastReceiver() {
                     val at = parts.firstOrNull()?.timestampMillis ?: MoneyClock.now()
                     when (val result = app.container.smsIngest.handle(sender, body, at)) {
                         is IngestResult.Captured ->
-                            Notifier.askWhatThisWas(context, app.container, result)
+                            if (!result.autoClassified) {
+                                Notifier.askWhatThisWas(context, app.container, result)
+                            }
                         is IngestResult.Unreadable ->
                             Log.i(TAG, "Kept an unreadable financial SMS for review")
                         else -> Unit

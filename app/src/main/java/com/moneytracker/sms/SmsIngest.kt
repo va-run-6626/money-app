@@ -11,6 +11,7 @@ import com.moneytracker.domain.model.TxSource
 import com.moneytracker.domain.sms.Capture
 import com.moneytracker.domain.sms.CaptureCandidate
 import com.moneytracker.domain.sms.ExistingTx
+import com.moneytracker.domain.sms.MerchantMatcher
 import com.moneytracker.domain.sms.SenderMatch
 import com.moneytracker.domain.sms.SmsParser
 
@@ -30,12 +31,13 @@ sealed interface IngestResult {
         val inflow: Boolean,
         val counterparty: String?,
         val pairedWith: Long? = null,
+        val autoClassified: Boolean = false,
     ) : IngestResult
 }
 
 /**
  * Turns one SMS into at most one transaction. Everything here is decided by the pure rules in
- * [SmsParser] and [Capture]; this class only talks to the database around them.
+ * [SmsParser], [Capture], and [MerchantMatcher]; this class only talks to the database around them.
  */
 class SmsIngest(
     private val accounts: AccountRepository,
@@ -84,31 +86,77 @@ class SmsIngest(
         Capture.duplicateOf(candidate, nearby)?.let { return IngestResult.Duplicate(it.id) }
 
         val pair = Capture.transferMatch(candidate, nearby)
+        if (pair != null) {
+            val existingRow = transactions.byId(pair.id)
+            if (existingRow != null) {
+                val fromAccountId = if (inflow) existingRow.accountId else accountId
+                val toAccountId = if (inflow) accountId else existingRow.accountId
+                val fromAccount = accounts.byId(fromAccountId)
+                val toAccount = accounts.byId(toAccountId)
+                val moveKind = Capture.inferMoveKind(fromAccount?.type, toAccount?.type)
+
+                transactions.save(
+                    existingRow.copy(
+                        kind = TxKind.MOVE,
+                        accountId = fromAccountId,
+                        counterAccountId = toAccountId,
+                        inflow = false,
+                        moveKind = moveKind,
+                        categoryGroup = null,
+                        categoryId = null,
+                        incomeKind = null,
+                        needsCategory = false,
+                        upiRef = existingRow.upiRef ?: parsed.upiRef,
+                        note = existingRow.note ?: "Auto-paired transfer",
+                    ),
+                )
+                transactions.linkTransfer(listOf(existingRow.id))
+                return IngestResult.Captured(
+                    txId = existingRow.id,
+                    amountMinor = parsed.amountMinor,
+                    inflow = false,
+                    counterparty = parsed.counterparty ?: existingRow.counterparty,
+                    pairedWith = existingRow.id,
+                    autoClassified = true,
+                )
+            }
+        }
+
+        val learnedRule = MerchantMatcher.match(
+            counterparty = parsed.counterparty,
+            inflow = inflow,
+            rules = capture.activeMerchantRules(),
+        )
+
+        val kind = learnedRule?.kind ?: if (inflow) TxKind.MONEY_IN else TxKind.SPENDING
+        val autoClassified = learnedRule != null
+
         val txId = transactions.save(
             TransactionEntity(
-                kind = if (inflow) TxKind.MONEY_IN else TxKind.SPENDING,
+                kind = kind,
                 amountMinor = parsed.amountMinor,
                 accountId = accountId,
                 inflow = inflow,
                 occurredAt = receivedAt,
+                categoryGroup = if (kind == TxKind.SPENDING) learnedRule?.categoryGroup else null,
+                categoryId = if (kind == TxKind.SPENDING) learnedRule?.categoryId else null,
+                incomeKind = if (kind == TxKind.MONEY_IN) learnedRule?.incomeKind else null,
                 counterparty = parsed.counterparty,
-                note = pair?.let { "Looks like a move between your own accounts" },
+                note = null,
                 source = TxSource.SMS,
                 upiRef = parsed.upiRef,
-                needsCategory = true,
+                needsCategory = !autoClassified,
                 smsSender = SenderMatch.normalize(sender),
                 createdAt = MoneyClock.now(),
             ),
         )
-
-        if (pair != null) transactions.linkTransfer(listOf(txId, pair.id))
 
         return IngestResult.Captured(
             txId = txId,
             amountMinor = parsed.amountMinor,
             inflow = inflow,
             counterparty = parsed.counterparty,
-            pairedWith = pair?.id,
+            autoClassified = autoClassified,
         )
     }
 

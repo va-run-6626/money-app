@@ -28,6 +28,7 @@ fun SettingsScreen(
     onPermissions: () -> Unit,
     onNeedsReview: () -> Unit,
     onTestParser: () -> Unit,
+    onMerchantRules: () -> Unit,
     onPlan: () -> Unit,
     onBackup: () -> Unit,
 ) {
@@ -67,6 +68,11 @@ fun SettingsScreen(
                 title = "Test parser",
                 subtitle = "Paste a bank SMS, see what the app reads, save a rule",
                 onClick = onTestParser,
+            )
+            SettingsRow(
+                title = "Auto-categorize rules",
+                subtitle = "Learned merchants that file themselves without asking",
+                onClick = onMerchantRules,
             )
             SettingsRow(
                 title = "Backup & restore",
