@@ -6,7 +6,6 @@
     <string name="nav_accounts">Accounts</string>
     <string name="nav_month">Month</string>
     <string name="nav_settings">Settings</string>
-    <string name="accessibility_service_label">Money payment capture</string>
-    <string name="accessibility_summary">Records a payment when a linked payment app shows that it succeeded.</string>
-    <string name="accessibility_description">Money reads the confirmation screen of the payment apps you link to an account — Slice, Google Pay, PhonePe and the like — so a payment is recorded even when your bank sends no SMS. It only ever receives screens from those apps, it only acts when the screen says the payment succeeded, and nothing leaves your phone: the app has no internet permission.</string>
+    <string name="quick_add_short">Quick add</string>
+    <string name="quick_add_long">Add a payment</string>
 </resources>

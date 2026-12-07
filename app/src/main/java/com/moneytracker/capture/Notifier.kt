@@ -11,6 +11,7 @@ import com.moneytracker.R
 import com.moneytracker.di.AppContainer
 import com.moneytracker.domain.Money
 import com.moneytracker.ui.MainActivity
+import com.moneytracker.ui.quickadd.QuickAddActivity
 
 /** The "₹250 to RAJU TEA STALL — what was this?" prompt and its one-tap answers. */
 object Notifier {
@@ -19,6 +20,10 @@ object Notifier {
     const val EXTRA_TX_ID = "tx_id"
     const val EXTRA_CATEGORY_ID = "category_id"
     const val EXTRA_GROUP = "category_group"
+    const val EXTRA_ACCOUNT_ID = "account_id"
+    const val EXTRA_WHEN = "when_millis"
+    private const val NUDGE_ID = 424_242
+    private const val NUDGE_REQUEST = 424_243
 
     fun ensureChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -73,6 +78,41 @@ object Notifier {
         builder.addAction(0, "Other…", openIntent(context, captured.txId))
 
         runCatching { manager.notify(captured.txId.toInt(), builder.build()) }
+    }
+
+    /**
+     * The nudge: a payment app was open and nothing was recorded around that time. It cannot say
+     * how much — the system does not know — so it offers the fastest possible way to type it.
+     */
+    fun askIfYouPaid(context: Context, appLabel: String, at: Long, accountId: Long?) {
+        val manager = NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) return
+        ensureChannel(context)
+
+        val intent = Intent(context, QuickAddActivity::class.java)
+            .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra(EXTRA_ACCOUNT_ID, accountId ?: -1L)
+            .putExtra(EXTRA_WHEN, at)
+        val open = PendingIntent.getActivity(
+            context,
+            NUDGE_REQUEST,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Did you pay with " + appLabel + "?")
+            .setContentText("Nothing was recorded around then — tap to add it")
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .addAction(0, "Add payment", open)
+
+        runCatching { manager.notify(NUDGE_ID, builder.build()) }
+    }
+
+    fun cancelNudge(context: Context) {
+        NotificationManagerCompat.from(context).cancel(NUDGE_ID)
     }
 
     fun cancel(context: Context, txId: Long) {

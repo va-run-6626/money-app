@@ -11,6 +11,10 @@
 
     <!-- Capture asks what each payment was for; it needs no other permission in the manifest. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Tells the app only that a payment app was open, never what was paid. -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
 
     <!--
       Deliberately NO android.permission.INTERNET. This app never talks to a network.
@@ -38,26 +42,23 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
+
+        <activity
+            android:name=".ui.quickadd.QuickAddActivity"
+            android:exported="true"
+            android:label="@string/quick_add_long"
+            android:theme="@style/Theme.MoneyTracker"
+            android:windowSoftInputMode="adjustResize" />
 
         <receiver
             android:name=".capture.CategorizeReceiver"
             android:exported="false" />
 
-        <!-- Reads the confirmation screen of linked payment apps; bound only by the system. -->
-        <service
-            android:name=".capture.PaymentScreenReader"
-            android:exported="true"
-            android:label="@string/accessibility_service_label"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/payment_screen_reader" />
-        </service>
     </application>
 
 </manifest>

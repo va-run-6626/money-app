@@ -1,21 +1,40 @@
-# PROGRESS
-
-Resume point for a fresh session. Read `SPEC.md` first (domain rules), then `PLAN.md` (tasks).
-
-_Last updated: 2026-12-07, after M0._
-
 ## Status at a glance
 
-**Capture is now a single channel: reading the payment app's own confirmation screen.** SMS,
-notification and share capture were removed on 2026-12-08 at the user's direction, after two live
-tests showed no bank SMS arriving at all (SBI silent since 23 Nov) and no notifications from GPay.
+**Capture is now a reminder, not an interception.** Every automatic route was tried on the real
+phone and ruled out:
 
-Everything removed is one command away:
+| Route | Outcome | Restore with |
+| --- | --- | --- |
+| Bank SMS | Works when banks text. Slice does (233 messages); **SBI silent since 23 Nov** | `git checkout sms-capture-v1 -- <path>` |
+| App notifications | GPay and Slice posted nothing for either live test payment | `sms-capture-v1` |
+| Shared receipt + on-device OCR | Works, but needs a share per payment, and GPay's details pane contains no amount | `sms-capture-v1` |
+| Accessibility screen reading | **UPI apps refuse to pay while it runs** — fraud control, not a bug | `screen-capture-v1` |
 
-    git checkout sms-capture-v1 -- <path>
+### M13 — Usage nudge and quick add
 
-The tag `sms-capture-v1` holds the full SMS receiver and inbox scanner, the notification listener,
-the share target and the ML Kit receipt OCR, with all their tests.
+- `NudgeRules` (pure, tested): a visit to a payment app is worth asking about only if it lasted
+  more than 8 seconds, nothing is already recorded within half an hour of it, the user was not
+  asked in the last ten minutes, and the visit is less than two hours old. A nudge that fires when
+  nothing was paid trains the user to dismiss it, so the rules are deliberately shy.
+- `UsageWatcher` reads Android's usage statistics — which app, for how long, and nothing else.
+  There is no amount and no payee to be had; that is the price of not using accessibility.
+- `UsageWatchWorker` runs every 15 minutes, the shortest period WorkManager allows. A prompt ten
+  minutes after paying is still useful; a service watching continuously would cost battery for
+  nothing.
+- `QuickAddActivity`: amount, one-tap ₹20/50/100/200/500, group chips, account chips, optional
+  payee. Reached from the nudge, a home-screen shortcut and the dashboard.
+- **Duplicate guard**: adding an amount that matches one already recorded on the same account
+  within 90 minutes asks first, rather than silently counting the money twice.
+- Permissions screen rewritten around usage access, and says plainly that the app cannot see the
+  amount or the payee.
+
+The accessibility service is deleted (tagged `screen-capture-v1`). It was a hazard left in place:
+enabling it would have made payments start failing with no obvious cause.
+
+96 unit tests, 0 failures.
+
+**Not yet verified on the device:** usage access has not been granted and no nudge has fired. The
+phone dropped off wireless debugging before that could be tested.
 
 ### M12 — AccessibilityService on the payment screen
 

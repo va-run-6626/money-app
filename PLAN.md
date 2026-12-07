@@ -167,3 +167,13 @@ months from the sheet · release signing with one fixed keystore.
 - [x] Account presets link apps as `app:<package>`; permissions screen rewritten.
 - [ ] Turn the service on and capture a real payment end to end.
 - [ ] Usage nudge + quick add, once screen capture is proven or ruled out.
+
+## M13 — Usage nudge and quick add (built, not yet device-verified)
+- [x] Remove the accessibility service; tag `screen-capture-v1`.
+- [x] `NudgeRules` with visit length, already-recorded, quiet-period and staleness rules + tests.
+- [x] `UsageWatcher` over UsageStatsManager; `UsageWatchWorker` every 15 minutes.
+- [x] `QuickAddActivity`: amount, quick amounts, group, account, payee.
+- [x] Duplicate guard: same account and amount within 90 minutes asks before saving.
+- [x] Nudge notification, home-screen shortcut, usage-access permission screen.
+- [ ] Grant usage access on the phone and confirm a nudge fires after a real payment.
+- [ ] Decide whether to restore SMS capture if SBI's alerts come back.
