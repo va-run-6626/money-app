@@ -14,10 +14,9 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
     override suspend fun doWork(): Result {
         val container = (applicationContext as MoneyApp).container
-        return when (val result = container.backup.exportToSavedFolder()) {
+        return when (container.backup.exportToSavedFolder()) {
             is BackupResult.Failed -> Result.retry()
-            BackupResult.NoFolder -> Result.success()
-            else -> Result.success().also { require(result !is BackupResult.Failed) }
+            BackupResult.NoFolder, is BackupResult.Exported, is BackupResult.Restored -> Result.success()
         }
     }
 

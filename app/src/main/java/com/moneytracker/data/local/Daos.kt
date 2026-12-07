@@ -23,6 +23,9 @@ interface AccountDao {
     @Query("SELECT * FROM accounts WHERE archived = 0 ORDER BY sortOrder, name")
     suspend fun activeNow(): List<AccountEntity>
 
+    @Query("SELECT * FROM accounts ORDER BY archived, sortOrder, name")
+    suspend fun allAccounts(): List<AccountEntity>
+
     @Query("SELECT COUNT(*) FROM accounts")
     suspend fun count(): Int
 
@@ -58,6 +61,9 @@ interface CategoryDao {
 
     @Query("SELECT * FROM categories WHERE archived = 0 ORDER BY useCount DESC, name LIMIT :limit")
     suspend fun mostUsed(limit: Int): List<CategoryEntity>
+
+    @Query("SELECT * FROM categories ORDER BY archived, grp, name")
+    suspend fun allCategories(): List<CategoryEntity>
 
     @Query("SELECT COUNT(*) FROM categories")
     suspend fun count(): Int
@@ -191,6 +197,9 @@ interface PlanDao {
     @Query("SELECT * FROM plan_bills WHERE enabled = 1 ORDER BY name")
     suspend fun bills(): List<BillEntity>
 
+    @Query("SELECT * FROM plan_bills ORDER BY name")
+    suspend fun allBills(): List<BillEntity>
+
     @Upsert
     suspend fun upsertBill(bill: BillEntity): Long
 
@@ -203,6 +212,9 @@ interface PlanDao {
     @Query("SELECT * FROM plan_moves WHERE enabled = 1 ORDER BY dayOfMonth, label")
     suspend fun moves(): List<PlannedMoveEntity>
 
+    @Query("SELECT * FROM plan_moves ORDER BY dayOfMonth, label")
+    suspend fun allMoves(): List<PlannedMoveEntity>
+
     @Upsert
     suspend fun upsertMove(move: PlannedMoveEntity): Long
 
@@ -214,6 +226,9 @@ interface PlanDao {
 interface CaptureDao {
     @Query("SELECT * FROM parser_rules WHERE enabled = 1 ORDER BY priority, id")
     suspend fun activeRules(): List<ParserRuleEntity>
+
+    @Query("SELECT * FROM parser_rules ORDER BY priority, id")
+    suspend fun allRules(): List<ParserRuleEntity>
 
     @Query("SELECT * FROM parser_rules ORDER BY priority, id")
     fun observeRules(): Flow<List<ParserRuleEntity>>

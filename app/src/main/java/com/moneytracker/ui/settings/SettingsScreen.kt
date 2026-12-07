@@ -29,6 +29,7 @@ fun SettingsScreen(
     onNeedsReview: () -> Unit,
     onTestParser: () -> Unit,
     onPlan: () -> Unit,
+    onBackup: () -> Unit,
 ) {
     val appContainer = container()
     val reviewCount by produceState(initialValue = 0) {
@@ -67,6 +68,11 @@ fun SettingsScreen(
                 subtitle = "Paste a bank SMS, see what the app reads, save a rule",
                 onClick = onTestParser,
             )
+            SettingsRow(
+                title = "Backup & restore",
+                subtitle = "Daily JSON + CSV export to a folder you pick, or restore",
+                onClick = onBackup,
+            )
             if (uncategorised > 0) {
                 Text(
                     "$uncategorised captured payment(s) still need a category — see Activity.",
@@ -75,12 +81,6 @@ fun SettingsScreen(
                     modifier = Modifier.padding(16.dp),
                 )
             }
-            Text(
-                "Backup arrives in M5.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(16.dp),
-            )
         }
     }
 }

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.util.Log
 import androidx.documentfile.provider.DocumentFile
+import androidx.room.withTransaction
 import com.moneytracker.data.local.MoneyDatabase
 import com.moneytracker.data.repo.StateRepository
 import com.moneytracker.domain.MoneyClock
@@ -48,16 +49,16 @@ class BackupService(
         BackupFile(
             schemaVersion = BackupCodec.SCHEMA_VERSION,
             exportedAt = MoneyClock.now(),
-            accounts = db.accounts().activeNow() + emptyList(),
+            accounts = db.accounts().allAccounts(),
             smsSenders = db.accounts().allSenders(),
-            categories = db.categories().mostUsed(Int.MAX_VALUE),
+            categories = db.categories().allCategories(),
             transactions = db.transactions().all(),
             planSettings = db.plan().settings(),
             dayTypes = db.plan().dayTypes(),
             weekdays = db.plan().weekdays(),
-            bills = db.plan().bills(),
-            plannedMoves = db.plan().moves(),
-            parserRules = db.capture().activeRules(),
+            bills = db.plan().allBills(),
+            plannedMoves = db.plan().allMoves(),
+            parserRules = db.capture().allRules(),
             needsReview = db.capture().allReviews(),
             reconciles = db.state().allReconciles(),
         )
@@ -113,20 +114,22 @@ class BackupService(
                 return@withContext BackupResult.Failed(error.message ?: "Not a valid backup file.")
             }
 
-            db.clearAllTables()
-            backup.accounts.forEach { db.accounts().upsert(it) }
-            backup.smsSenders.forEach { db.accounts().addSender(it) }
-            backup.categories.forEach { db.categories().upsert(it) }
-            backup.transactions.forEach { db.transactions().upsert(it) }
-            backup.planSettings?.let { db.plan().upsertSettings(it) }
-            backup.dayTypes.forEach { db.plan().upsertDayType(it) }
-            backup.weekdays.forEach { db.plan().upsertWeekday(it) }
-            backup.bills.forEach { db.plan().upsertBill(it) }
-            backup.plannedMoves.forEach { db.plan().upsertMove(it) }
-            backup.parserRules.forEach { db.capture().upsertRule(it) }
-            backup.needsReview.forEach { db.capture().addReview(it) }
-            backup.reconciles.forEach { db.state().addReconcile(it) }
-            backup.kv.forEach { db.state().put(it) }
+            db.withTransaction {
+                db.clearAllTables()
+                backup.accounts.forEach { db.accounts().upsert(it) }
+                backup.smsSenders.forEach { db.accounts().addSender(it) }
+                backup.categories.forEach { db.categories().upsert(it) }
+                backup.transactions.forEach { db.transactions().upsert(it) }
+                backup.planSettings?.let { db.plan().upsertSettings(it) }
+                backup.dayTypes.forEach { db.plan().upsertDayType(it) }
+                backup.weekdays.forEach { db.plan().upsertWeekday(it) }
+                backup.bills.forEach { db.plan().upsertBill(it) }
+                backup.plannedMoves.forEach { db.plan().upsertMove(it) }
+                backup.parserRules.forEach { db.capture().upsertRule(it) }
+                backup.needsReview.forEach { db.capture().addReview(it) }
+                backup.reconciles.forEach { db.state().addReconcile(it) }
+                backup.kv.forEach { db.state().put(it) }
+            }
 
             BackupResult.Restored(backup.transactions.size, backup.accounts.size)
         }.getOrElse {

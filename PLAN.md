@@ -67,16 +67,64 @@ Status lives in `PROGRESS.md`; this file is the task breakdown. Every milestone 
       every-N-days and peak months, fun carry-over over three months with an overspend, drift signs.
 - [ ] Build + tests green → commit.
 
-## M5 — Backup
-- [ ] JSON export of all tables with `schemaVersion` + CSV of transactions, written to a SAF
+## M5 — Backup (finish)
+- [x] JSON export of all tables with `schemaVersion` + CSV of transactions, written to a SAF
       tree the user picks (persisted permission).
-- [ ] `BackupWorker` daily automatic export.
-- [ ] Import/restore from JSON: version check, replace-all inside one transaction, summary of what
+- [x] `BackupWorker` daily automatic export.
+- [x] Import/restore from JSON: version check, replace-all inside one transaction, summary of what
       was restored.
-- [ ] Unit tests: round-trip export → import equality, version refusal, CSV escaping.
+- [x] Fix `BackupService.snapshot()` to include archived accounts (`allAccounts()`), all
+      categories (`allCategories()`), disabled bills/moves/rules; clean up `BackupWorker.doWork()`.
+- [x] `BackupScreen.kt` wired into Settings and `MoneyRoot` (choose SAF folder, show folder & last
+      backup time, Export now, Restore from JSON with confirmation dialog).
+- [x] Unit tests (`BackupCodecTest.kt`): round-trip export → import equality, version refusal,
+      CSV escaping, empty DB export.
+- [x] Build + tests green → commit.
+
+## M6 — Smarter capture: auto-move pairing & merchant auto-categorization
+- [ ] Fix `SmsIngest.kt` transfer pairing: when a debit and credit of equal amount match across two
+      own accounts within ±30 min, auto-convert into a single `MOVE` (`HUB_TO_SPEND` for Hub→Spend,
+      `CARD_PAYMENT` for Hub→Card, else `OTHER_TRANSFER`) with `counterAccountId` and
+      `needsCategory = false` (removing the duplicate leg so income/spending never double-count).
+- [ ] Add `merchant_rules` Room table (migration 1 → 2), `MerchantRuleDao`, and pure `MerchantMatcher`
+      (case-insensitive substring/prefix match on counterparty).
+- [ ] Hook `MerchantMatcher` into `SmsIngest.kt` so known merchants auto-categorize silently.
+- [ ] Add "Remember for this merchant" switch in `ManualEntryScreen` + `MerchantRulesScreen` under
+      Settings to view/delete learned rules.
+- [ ] Unit tests for auto-move conversion and merchant rule matching.
 - [ ] Build + tests green → commit.
 
-## Later (not tonight — mirrored in PROGRESS.md)
+## M7 — Flexible salary window & event-driven (`ON_SALARY_DAY`) schedules
+- [ ] Room schema update (migration 2 → 3):
+      - `PlanSettingsEntity`: `salaryMode` (`FIXED` | `WINDOW`), `salaryWindowStart`,
+        `salaryWindowEnd`, `salaryExpectedDay`.
+      - `PlannedMoveEntity`: `anchor` (`FIXED_DAY` | `ON_SALARY_DAY` | `SALARY_PLUS_DAYS`),
+        `offsetDays`, `useFullCardOwed`, `shiftSundayToMonday`.
+      - `AccountEntity`: optional `creditLimitMinor` for Card limit warnings.
+- [ ] `PlanCalculator` updates:
+      - Detect actual `MONEY_IN / SALARY` arrival in the current month.
+      - Payday status (`ARRIVED`, `IN_WINDOW`, `FIXED_COUNTDOWN`, `WINDOW_COUNTDOWN`).
+      - Pre-salary Spend runway projection (conservative latest-window-day projection).
+      - Salary Day Checklist (resolves `useFullCardOwed` dynamically and auto-checks completed moves).
+- [ ] Update `PlanSettingsScreen` and `AccountsScreen` for fixed vs. window salary, `ON_SALARY_DAY`
+      anchor, full card owed toggle, and optional credit limit.
+- [ ] Unit tests for fixed vs. window countdowns, salary arrival detection, pre-salary runway
+      projection, and Salary Day Checklist.
+- [ ] Build + tests green → commit.
+
+## M8 — Visual polish & smooth setup (fintech UI upgrade)
+- [ ] `Theme.kt`: semantic `FinanceColors` (Emerald under-plan/inflow, Coral over-plan/alert, Amber
+      window/review, crisp dark & light surface hierarchy) + tabular numerals (`tnum`).
+- [ ] `HomeScreen.kt`: Monthly Pulse hero card with horizontal progress bars (`Daily`, `Fun`,
+      `Bills`, `One-off`), smart alerts (pre-salary Spend gap, Card limit, uncategorized count),
+      Salary Day Checklist card, payday window pill, swipeable account strip with card utilization
+      meter, and `+` FAB.
+- [ ] `MonthScreen.kt`: matching progress bars and semantic drift badges.
+- [ ] `AccountsScreen.kt`: quick Indian bank/wallet preset chips (`SBI`, `HDFC`, `ICICI`, `Axis`,
+      `Slice`, `Cash`) pre-filling common SMS sender IDs.
+- [ ] Build + tests green + install on connected phone via `adb` → commit.
+
+## Later
 Notification listener for GPay/PhonePe/Slice payee names · loans · goals (EF trigger, EF target,
 wants fund, net-worth target) · month-end values and net worth · monthly summary · CSV import of past
 months from the sheet · release signing with one fixed keystore.
