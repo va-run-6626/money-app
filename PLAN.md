@@ -140,3 +140,11 @@ months from the sheet · release signing with one fixed keystore.
 - [x] Amount-only parser rule + weak `payment` direction marker, guarded against reminders.
 - [x] Built-in parser rules synced by label on start.
 - [ ] Prove on the device: grant access, make a ₹1 payment, confirm which channel fires.
+
+## M10 — Share-sheet capture (done)
+- [x] `SmsIngest.handleShared()` on the shared ingest path, `TxSource.SHARED`, no review filing.
+- [x] `ShareCaptureActivity` with parsed preview, account chooser and three outcomes.
+- [x] Manifest `SEND` (text/plain) and `PROCESS_TEXT` filters; "Add to Money" share label.
+- [x] Parser: masked account hint fallback (`XXXX1234`, `**** 5678`).
+- [x] `SmsReceiver` logs every arrival and outcome.
+- [x] Verified on device, including dedupe of a re-shared receipt.

@@ -89,6 +89,23 @@ class SmsIngest(
         )
     }
 
+    /**
+     * Text the user shared into the app from a payment app's receipt. There is no sender to match,
+     * so the account is chosen by the user; everything else — parsing, dedupe against a payment the
+     * bank already texted about, pairing and merchant rules — is identical.
+     */
+    suspend fun handleShared(text: String, sharedAt: Long, accountId: Long): IngestResult = ingest(
+        parserSender = SHARE_SENDER,
+        sourceLabel = SHARE_SENDER,
+        body = text,
+        at = sharedAt,
+        source = TxSource.SHARED,
+        linkedAccountIds = listOf(accountId),
+        // The review inbox is for messages that arrived on their own; the user is standing right
+        // here, so an unreadable share is reported to them instead of filed away.
+        keepForReview = false,
+    )
+
     private suspend fun ingest(
         parserSender: String,
         sourceLabel: String,
@@ -96,18 +113,19 @@ class SmsIngest(
         at: Long,
         source: TxSource,
         linkedAccountIds: List<Long>,
+        keepForReview: Boolean = true,
     ): IngestResult {
         if (body.isBlank()) return IngestResult.Ignored
         if (linkedAccountIds.isEmpty()) return IngestResult.Ignored
 
         val parsed = SmsParser.parse(parserSender, body, capture.activeRules())
         if (parsed == null) {
-            return if (SmsParser.looksFinancial(body)) {
-                IngestResult.Unreadable(
+            return when {
+                !keepForReview -> IngestResult.Unreadable(null)
+                SmsParser.looksFinancial(body) -> IngestResult.Unreadable(
                     capture.addReview(sourceLabel, body, at, "No parser rule matched"),
                 )
-            } else {
-                IngestResult.Ignored
+                else -> IngestResult.Ignored
             }
         }
 
@@ -207,6 +225,11 @@ class SmsIngest(
             counterparty = parsed.counterparty,
             autoClassified = autoClassified,
         )
+    }
+
+    private companion object {
+        /** Stored in `smsSender` so a shared receipt is distinguishable from a bank message. */
+        const val SHARE_SENDER = "share"
     }
 
     /** Rows close enough in time to matter for dedupe (±5 min) or pairing (±30 min). */

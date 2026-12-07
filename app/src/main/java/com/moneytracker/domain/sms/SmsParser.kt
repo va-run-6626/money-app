@@ -79,6 +79,14 @@ object SmsParser {
         "(?:a/c|a/c no|ac|acct|account|card)[\\s.:no]*[xX*]*(?<hint>[0-9]{3,6})\\b",
         RegexOption.IGNORE_CASE,
     )
+    /**
+     * Receipts often print the account as "SBI XXXX1234" or "**** 5678", with no a/c keyword for
+     * [hintPattern] to anchor on. Masking characters followed by digits are enough on their own.
+     */
+    private val maskedHintPattern = Regex(
+        "[xX*\u2022]{2,}\\s*(?<hint>[0-9]{3,6})\\b",
+    )
+
     private val partyPattern = Regex(
         "(?:\\bto\\b|\\bat\\b|\\bfrom\\b|\\bvpa\\b)\\s+(?<party>[A-Za-z0-9][A-Za-z0-9 .&_@/-]{1,40}?)" +
             "(?=\\s+(?:on|ref|upi|avl|avail|bal|a/c|not|if|call|dated)\\b|[.,;:\\n]|$)",
@@ -169,7 +177,9 @@ object SmsParser {
         return ParsedSms(
             amountMinor = amount,
             direction = direction,
-            accountHint = match.groupOrNull("hint") ?: hintPattern.find(body)?.groupOrNull("hint"),
+            accountHint = match.groupOrNull("hint")
+                ?: hintPattern.find(body)?.groupOrNull("hint")
+                ?: maskedHintPattern.find(body)?.groupOrNull("hint"),
             counterparty = match.groupOrNull("party")?.trim()?.trimEnd('.', ',', ';')
                 ?: findParty(body),
             upiRef = match.groupOrNull("ref") ?: refPattern.find(body)?.groupOrNull("ref"),

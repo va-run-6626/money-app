@@ -31,14 +31,22 @@ class SmsReceiver : BroadcastReceiver() {
                     if (sender.isBlank()) return@forEach
                     val body = parts.joinToString("") { it.messageBody.orEmpty() }
                     val at = parts.firstOrNull()?.timestampMillis ?: MoneyClock.now()
+                    // Always leave a trace of what arrived: an SMS that is ignored because no
+                    // account is linked must not look the same as no SMS arriving at all.
+                    Log.i(TAG, "sms from $sender (${body.length} chars)")
                     when (val result = app.container.smsIngest.handle(sender, body, at)) {
-                        is IngestResult.Captured ->
+                        is IngestResult.Captured -> {
+                            Log.i(TAG, "captured ${result.amountMinor} paise from $sender")
                             if (!result.autoClassified) {
                                 Notifier.askWhatThisWas(context, app.container, result)
                             }
+                        }
                         is IngestResult.Unreadable ->
-                            Log.i(TAG, "Kept an unreadable financial SMS for review")
-                        else -> Unit
+                            Log.i(TAG, "kept an unreadable financial SMS from $sender for review")
+                        is IngestResult.Duplicate ->
+                            Log.i(TAG, "already had this payment from $sender")
+                        IngestResult.Ignored ->
+                            Log.i(TAG, "ignored: $sender is not linked to an account, or not financial")
                     }
                 }
                 app.container.capture.setLastScannedAt(MoneyClock.now())

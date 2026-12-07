@@ -258,10 +258,47 @@ So the test did not show "notifications do not work" — it showed that this par
 produced nothing on any channel. Before drawing conclusions, the next session must establish which
 app and which funding account were used, and repeat with a payment known to debit SBI or Slice.
 
+## Done — M10: share-sheet capture
+
+The capture channel that needs **no permission at all**. The app registers as a share target for
+plain text (and as a PROCESS_TEXT handler), so a receipt shared from Slice, GPay or PhonePe is read
+by the same parser, dedupe, pairing and merchant rules as a bank SMS.
+
+- `SmsIngest.handleShared(text, at, accountId)`: no sender to match, so the user picks the account;
+  everything else is the shared `ingest()` path with `TxSource.SHARED`. Unreadable shares are
+  reported to the user rather than filed in the review inbox, since they are standing right there.
+- `ShareCaptureActivity`: shows what was parsed (amount, direction, payee, reference), an account
+  chooser defaulting to the first SPEND account, then Add payment. Three outcomes — captured
+  (with a "Categorise now" jump into the edit screen), already captured, or no amount found.
+- Parser gained a **masked account fallback**: receipts print `SBI XXXX1234` or `**** 5678` with no
+  a/c keyword, which the old hint pattern could not see.
+- `SmsReceiver` now logs every arriving message and the outcome, so an SMS ignored for want of a
+  linked account can no longer look identical to no SMS arriving.
+
+111 unit tests, 0 failures.
+
+Verified end to end on the phone: created an SBI Hub account from the corrected preset (senders
+`SBIINB, SBIPSG, SBIUPI` filled automatically), shared a GPay-style receipt
+(`Rs.100 Paid to Rahul Sharma UPI transaction ID 412345678901`) which parsed to
+₹100 · DEBIT · Rahul Sharma · ref 412345678901 and captured; **sharing the identical receipt again
+reported "Already captured … Nothing was added twice"**; and the Accounts screen showed SBI at
+−₹100. Cross-channel dedupe therefore works against a real database, not just in tests.
+
+### Test data left on the phone
+
+An `SBI · Hub` account with a ₹0 opening balance (worth keeping — set its real opening balance) and
+one ₹100 "Rahul Sharma" transaction from the share test (delete it: Activity → tap the row → bin).
+
 ## Next
 
-1. **Prove the channels on the device** (see above): backup → uninstall → install → restore, grant
-   notification access, one ₹1 GPay payment and one Slice spend, read the logs.
+1. **Why has SBI gone quiet?** Two live tests captured nothing because **no bank SMS arrived at
+   all**: a ₹1 GPay UPI payment and a ₹100 Slice-savings → SBI self transfer both produced no SMS
+   and no notification, 40 minutes apart. The phone receives bank SMS fine (Slice texted on 6 Dec)
+   and `InboundSmsHandler` confirmed nothing inbound. SBI's last message was **23 Nov**, which
+   suggests its transaction alerts lapsed rather than the app being at fault. Check SBI's SMS alert
+   registration in YONO or net banking; if alerts resume, the SMS channel already built covers most
+   spending. Diagnostics are now in place on both channels so the next real message will say
+   exactly what happened.
 2. **Real SMS parser tuning** from masked SBI and Slice samples. `samples/sms_samples.txt` still
    does not exist; until it does the parser runs on four generic patterns.
 3. **Guided 3-step onboarding wizard**, bottom-sheet quick categorizer, pass-through split helper.

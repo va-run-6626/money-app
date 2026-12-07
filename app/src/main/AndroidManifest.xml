@@ -42,6 +42,25 @@
             </intent-filter>
         </receiver>
 
+        <!-- Share a payment receipt from any app into Money; needs no permission at all. -->
+        <activity
+            android:name=".share.ShareCaptureActivity"
+            android:exported="true"
+            android:label="@string/share_target_label"
+            android:theme="@style/Theme.MoneyTracker"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
         <receiver
             android:name=".sms.CategorizeReceiver"
             android:exported="false" />
