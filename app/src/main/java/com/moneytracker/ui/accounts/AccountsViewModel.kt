@@ -27,6 +27,40 @@ class AccountsViewModel(private val container: AppContainer) : ViewModel() {
     val accounts: StateFlow<List<AccountEntity>> = container.accounts.all
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /**
+     * Saves the account and its capture sources together, in the ViewModel's own scope.
+     *
+     * This used to run in the dialog's composition scope, which Android cancels the instant the
+     * dialog closes — so the sources were written sometimes, never, or half way, and an account
+     * could sit there linked to nothing while looking fine.
+     */
+    fun saveWithSources(
+        id: Long,
+        name: String,
+        type: com.moneytracker.domain.model.AccountType,
+        identifierHint: String?,
+        openingMinor: Long,
+        openingAt: Long,
+        creditLimitMinor: Long?,
+        sources: String,
+    ) = viewModelScope.launch {
+        val savedId = saveAndGetId(id, name, type, identifierHint, openingMinor, openingAt, creditLimitMinor)
+        val accountId = if (savedId > 0) savedId else id
+        setSendersNow(accountId, sources.split(',', ';', ' ').filter { it.isNotBlank() })
+    }
+
+    private suspend fun setSendersNow(accountId: Long, ids: List<String>) {
+        val wanted = ids
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .map { if (it.startsWith("app:", ignoreCase = true)) it.lowercase() else it.uppercase() }
+            .distinct()
+        val current = container.accounts.sendersOf(accountId)
+        current.filter { it.senderId !in wanted }.forEach { container.accounts.unlinkSender(it.id) }
+        wanted.filter { want -> current.none { it.senderId == want } }
+            .forEach { container.accounts.linkSender(accountId, it) }
+    }
+
     /** Returns the saved account's id so senders can be attached to a brand new account. */
     suspend fun saveAndGetId(
         id: Long,

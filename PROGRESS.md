@@ -40,6 +40,18 @@ the share target and the ML Kit receipt OCR, with all their tests.
 The app now declares **no SMS permissions at all** — only POST_NOTIFICATIONS plus WorkManager's own.
 93 unit tests, 0 failures. APK back to 13 MB from 27 MB once ML Kit went.
 
+### A silent data-loss bug found while wiring this up
+
+The account editor saved its capture sources from `rememberCoroutineScope()`, which Compose cancels
+the moment the dialog leaves composition — which is immediately, because saving closes the dialog.
+So sources were written sometimes, never, or half way. The SBI account created earlier had **no
+sources at all** despite the preset filling them in, and nothing would ever have been captured for
+it even with SMS working. Saving now happens in the ViewModel's scope.
+
+Also fixed: `linkSender` upper-cased everything, which mangled `app:<package>` — package names are
+case sensitive. And the editor now offers **app chips** (Slice, Google Pay, PhonePe, …) so nobody
+has to type `app:com.google.android.apps.nbu.paisa.user` on a phone keyboard.
+
 **Not yet proven:** the service has not captured a real payment. It is registered and Android lists
 it, but the switch is off.
 

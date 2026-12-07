@@ -25,9 +25,17 @@ class AccountRepository(private val dao: AccountDao) {
 
     suspend fun allSenders(): List<SmsSenderEntity> = dao.allSenders()
 
-    /** Sender ids are matched case-insensitively, so they are stored upper-case. */
+    /**
+     * SMS sender ids are matched case-insensitively and stored upper-case; an `app:<package>`
+     * source must keep its lower case, because a package name is case sensitive.
+     */
     suspend fun linkSender(accountId: Long, senderId: String) {
-        val clean = senderId.trim().uppercase()
+        val trimmed = senderId.trim()
+        val clean = if (trimmed.startsWith("app:", ignoreCase = true)) {
+            trimmed.lowercase()
+        } else {
+            trimmed.uppercase()
+        }
         if (clean.isNotEmpty()) dao.addSender(SmsSenderEntity(accountId = accountId, senderId = clean))
     }
 

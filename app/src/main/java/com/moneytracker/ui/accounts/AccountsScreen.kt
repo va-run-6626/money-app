@@ -48,6 +48,7 @@ import com.moneytracker.data.local.AccountEntity
 import com.moneytracker.domain.Money
 import com.moneytracker.domain.MoneyClock
 import com.moneytracker.domain.model.AccountType
+import com.moneytracker.domain.text.AppSource
 import com.moneytracker.ui.common.EmptyNote
 import com.moneytracker.ui.common.container
 import com.moneytracker.ui.common.factoryOf
@@ -164,11 +165,9 @@ fun AccountsScreen(onReconcile: () -> Unit) {
                 editing = null
             },
             onSave = { id, name, type, hint, openingMinor, openingAt, limitMinor, senders ->
-                scope.launch {
-                    val savedId = vm.saveAndGetId(id, name, type, hint, openingMinor, openingAt, limitMinor)
-                    val accountId = if (savedId > 0) savedId else id
-                    vm.setSenders(accountId, senders.split(',', ';', ' ').filter { it.isNotBlank() })
-                }
+                // Deliberately not a composition scope: this dialog is about to be removed, and
+                // cancelling the write half way is how accounts ended up linked to nothing.
+                vm.saveWithSources(id, name, type, hint, openingMinor, openingAt, limitMinor, senders)
                 creating = false
                 editing = null
             },
@@ -284,12 +283,31 @@ private fun AccountDialog(
                     Text("Balance as of ${formatDate(openingAt)}")
                 }
                 if (type != AccountType.CASH) {
+                    Text(
+                        "Which apps pay from this account",
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AppSource.PRESETS.forEach { preset ->
+                            val token = AppSource.link(preset.packageName)
+                            FilterChip(
+                                selected = senders.contains(token, ignoreCase = true),
+                                onClick = { senders = toggleSource(senders, token) },
+                                label = { Text(preset.label) },
+                            )
+                        }
+                    }
                     OutlinedTextField(
                         value = senders,
                         onValueChange = { senders = it },
-                        label = { Text("SMS senders, comma separated") },
-                        placeholder = { Text("HDFCBK, SBIINB") },
-                        supportingText = { Text("Only messages from these senders are read.") },
+                        label = { Text("Capture sources, comma separated") },
+                        placeholder = { Text("app:indwin.c3.shareapp") },
+                        supportingText = {
+                            Text("Only payments from the apps listed here are recorded.")
+                        },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -330,6 +348,14 @@ private fun AccountDialog(
             DatePicker(state = state)
         }
     }
+}
+
+/** Adds or removes one `app:<package>` token, keeping the rest of the list as the user typed it. */
+private fun toggleSource(current: String, token: String): String {
+    val parts = current.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }
+    val without = parts.filterNot { it.equals(token, ignoreCase = true) }
+    val next = if (without.size == parts.size) parts + token else without
+    return next.joinToString(", ")
 }
 
 private fun typeHelp(type: AccountType): String = when (type) {
