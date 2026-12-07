@@ -221,6 +221,25 @@ channel `gipl` is named **"transactional"** at `IMPORTANCE_HIGH`, which is good 
 post spend alerts. The `Slice` and `Slice Card` account presets now link
 `SLICE, SLICES, app:indwin.c3.shareapp`.
 
+### What the phone's own inbox says (measured 2026-12-07)
+
+Sender ids were read off the device (addresses and counts only, never message text):
+
+| Sender core | Messages on the phone | Most recent |
+| --- | --- | --- |
+| `SLCBNK` (Slice, 7 operator prefixes) | 233 | 2026-12-06 00:29 |
+| `SBIUPI` | 903 | 2026-11-23 02:13 |
+| `HDFCBN` | 302 | 2026-10-06 11:35 |
+| `GROWWO` | 15 | 2026-12-05 10:38 |
+
+**Slice texts as `SLCBNK`, not `SLICE`, and HDFC as `HDFCBN`, not `HDFCBK`.** The shipped presets
+would never have matched either, so no Slice SMS would have been captured at all. Both are fixed.
+SBI's `SBIUPI` was already right.
+
+The headline: **SMS is the live channel** — Slice texted as recently as yesterday and SBI has 903
+messages on this phone. Any future work should assume SMS first and treat notifications as the
+supplement.
+
 ### Not yet proven on the device
 
 The listener has **not** run on the phone yet. `adb install` is blocked by
@@ -229,9 +248,15 @@ updating needs an uninstall, which wipes the database. Correct order: **export a
 Settings → Backup first**, then uninstall, install, restore from the JSON. This is exactly what the
 fixed release keystore on the backlog is meant to prevent.
 
-Open question the next session should answer with evidence, not guesswork: make one ₹1 UPI payment
-from GPay and one Slice spend with notification access granted, then read `adb logcat -s MoneyNotify`
-and the Activity list to see which channel actually fires for each.
+**First live test, 2026-12-07 ~23:50 — inconclusive, and that is itself a finding.** Notification
+access was granted via `adb` and the listener confirmed bound (`ServiceRecord … c:android`), with a
+diagnostic logging every post from Slice, GPay, PhonePe, Paytm and SBI regardless of content. A
+payment was made. Result: **no notification, no SMS and no log line**, and no bank SMS of any kind
+arrived on the phone that whole day, although Slice had texted the day before.
+
+So the test did not show "notifications do not work" — it showed that this particular payment
+produced nothing on any channel. Before drawing conclusions, the next session must establish which
+app and which funding account were used, and repeat with a payment known to debit SBI or Slice.
 
 ## Next
 

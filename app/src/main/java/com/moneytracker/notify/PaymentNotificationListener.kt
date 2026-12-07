@@ -44,12 +44,23 @@ class PaymentNotificationListener : NotificationListenerService() {
         )
         if (body.isBlank()) return
 
+        // Temporary diagnostic: log everything the known payment apps post, with or without an
+        // amount, so "posted nothing" can be told apart from "posted something unparseable".
+        if (packageName in WATCHED) {
+            Log.i(TAG, "watched post from $packageName: ${body.take(120)}")
+        }
+
         // Cheap filter first: most notifications are chats and offers, and should never reach the
         // database. Anything financial-looking from a linked app goes the full distance.
         if (!SmsParser.looksFinancial(body)) return
 
         // Apps repost and update the same notification; only look at each text once in a while.
         if (!firstSightOf(packageName, body, sbn.postTime)) return
+
+        // Diagnostic: proves what a payment app actually posts, which is otherwise invisible when
+        // the app is not yet linked to an account and the ingest quietly ignores it. Device-local
+        // only — this build has no internet permission.
+        Log.i(TAG, "financial notification from $packageName: ${body.take(90)}")
 
         val app = applicationContext as? MoneyApp ?: return
         app.container.scope.launch {
@@ -60,15 +71,18 @@ class PaymentNotificationListener : NotificationListenerService() {
                     postedAt = sbn.postTime.takeIf { it > 0 } ?: MoneyClock.now(),
                 )
                 when (result) {
-                    is IngestResult.Captured ->
+                    is IngestResult.Captured -> {
+                        Log.i(TAG, "captured ${result.amountMinor} paise from $packageName")
                         if (!result.autoClassified) {
                             Notifier.askWhatThisWas(this@PaymentNotificationListener, app.container, result)
                         }
+                    }
                     is IngestResult.Unreadable ->
                         Log.i(TAG, "Kept an unreadable payment notification for review")
                     is IngestResult.Duplicate ->
                         Log.i(TAG, "Payment already captured on the other channel")
-                    IngestResult.Ignored -> Unit
+                    IngestResult.Ignored ->
+                        Log.i(TAG, "ignored: $packageName is not linked to any account")
                 }
             } catch (t: Throwable) {
                 Log.e(TAG, "Notification capture failed", t)
@@ -92,6 +106,15 @@ class PaymentNotificationListener : NotificationListenerService() {
 
     companion object {
         private const val TAG = "MoneyNotify"
+
+        /** Diagnostic only: packages whose every post is logged while we work out what they emit. */
+        private val WATCHED = setOf(
+            "indwin.c3.shareapp",
+            "com.google.android.apps.nbu.paisa.user",
+            "com.phonepe.app",
+            "net.one97.paytm",
+            "com.sbi.lotusintouch",
+        )
 
         /** An identical text from the same app inside this window is the same post, updated. */
         private const val REPEAT_WINDOW_MS = 2 * 60 * 1000L

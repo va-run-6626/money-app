@@ -62,12 +62,12 @@ private data class BankPreset(val label: String, val type: AccountType, val send
 
 private val BANK_PRESETS = listOf(
     BankPreset("SBI", AccountType.HUB, "SBIINB, SBIPSG, SBIUPI"),
-    BankPreset("HDFC", AccountType.HUB, "HDFCBK"),
+    BankPreset("HDFC", AccountType.HUB, "HDFCBK, HDFCBN"),
     BankPreset("ICICI", AccountType.HUB, "ICICIB"),
     BankPreset("Axis", AccountType.HUB, "AXISBK"),
     // Slice confirms spends on its own notification channel as well as by SMS, so both are linked.
-    BankPreset("Slice", AccountType.SPEND, "SLICE, SLICES, app:indwin.c3.shareapp"),
-    BankPreset("Slice Card", AccountType.CARD, "SLICE, SLICES, app:indwin.c3.shareapp"),
+    BankPreset("Slice", AccountType.SPEND, "SLCBNK, SLICE, app:indwin.c3.shareapp"),
+    BankPreset("Slice Card", AccountType.CARD, "SLCBNK, SLICE, app:indwin.c3.shareapp"),
     BankPreset("Cash", AccountType.CASH, ""),
 )
 
