@@ -16,32 +16,44 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.moneytracker.ui.activity.ManualEntryScreen
+import com.moneytracker.ui.accounts.AccountsScreen
+import com.moneytracker.ui.activity.TransactionListScreen
+
+private const val ENTRY_ROUTE = "entry"
 
 @Composable
 fun MoneyRoot() {
     val nav = rememberNavController()
     val current = nav.currentBackStackEntryAsState().value?.destination
+    val onTopLevel = TopLevel.entries.any { dest ->
+        current?.hierarchy?.any { it.route == dest.route } == true
+    }
 
     Scaffold(
         bottomBar = {
-            NavigationBar {
-                TopLevel.entries.forEach { dest ->
-                    NavigationBarItem(
-                        selected = current?.hierarchy?.any { it.route == dest.route } == true,
-                        onClick = {
-                            nav.navigate(dest.route) {
-                                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = { Icon(dest.icon(), contentDescription = null) },
-                        label = { Text(dest.label) },
-                    )
+            if (onTopLevel) {
+                NavigationBar {
+                    TopLevel.entries.forEach { dest ->
+                        NavigationBarItem(
+                            selected = current?.hierarchy?.any { it.route == dest.route } == true,
+                            onClick = {
+                                nav.navigate(dest.route) {
+                                    popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            icon = { Icon(dest.icon(), contentDescription = null) },
+                            label = { Text(dest.label) },
+                        )
+                    }
                 }
             }
         },
@@ -51,7 +63,26 @@ fun MoneyRoot() {
             startDestination = TopLevel.HOME.route,
             modifier = Modifier.padding(padding),
         ) {
-            TopLevel.entries.forEach { dest ->
+            composable(TopLevel.ACTIVITY.route) {
+                TransactionListScreen(
+                    onAdd = { nav.navigate(ENTRY_ROUTE) },
+                    onEdit = { id -> nav.navigate("$ENTRY_ROUTE?id=$id") },
+                )
+            }
+            composable(
+                route = "$ENTRY_ROUTE?id={id}",
+                arguments = listOf(
+                    navArgument("id") { type = NavType.LongType; defaultValue = -1L },
+                ),
+            ) { entry ->
+                val id = entry.arguments?.getLong("id") ?: -1L
+                ManualEntryScreen(
+                    editId = id.takeIf { it > 0 },
+                    onDone = { nav.popBackStack() },
+                )
+            }
+            composable(TopLevel.ACCOUNTS.route) { AccountsScreen() }
+            TopLevel.entries.filter { it != TopLevel.ACTIVITY && it != TopLevel.ACCOUNTS }.forEach { dest ->
                 composable(dest.route) { Placeholder(dest.label, dest.note) }
             }
         }

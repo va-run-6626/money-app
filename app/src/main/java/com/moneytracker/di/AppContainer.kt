@@ -1,11 +1,38 @@
 package com.moneytracker.di
 
 import android.content.Context
+import com.moneytracker.data.local.MoneyDatabase
+import com.moneytracker.data.local.Seeder
+import com.moneytracker.data.repo.AccountRepository
+import com.moneytracker.data.repo.CategoryRepository
+import com.moneytracker.data.repo.TransactionRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
- * Manual dependency container. Everything the app needs is built lazily here and handed to
- * ViewModels through [com.moneytracker.ui.viewModelFactory]. Grows with each milestone.
+ * Manual dependency container — everything is built lazily and shared for the process lifetime.
+ * No Hilt, no codegen: one object, read from [com.moneytracker.MoneyApp].
  */
-class AppContainer(private val context: Context) {
-    val appContext: Context get() = context.applicationContext
+class AppContainer(context: Context) {
+
+    val appContext: Context = context.applicationContext
+
+    /** For work that must outlive a screen (seeding, capture, backup). */
+    val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    val db: MoneyDatabase by lazy { MoneyDatabase.build(appContext) }
+
+    val accounts: AccountRepository by lazy { AccountRepository(db.accounts()) }
+
+    val categories: CategoryRepository by lazy { CategoryRepository(db.categories()) }
+
+    val transactions: TransactionRepository by lazy {
+        TransactionRepository(db.transactions(), categories)
+    }
+
+    init {
+        scope.launch { Seeder.seedIfEmpty(db) }
+    }
 }
