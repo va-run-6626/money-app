@@ -1,0 +1,199 @@
+package com.moneytracker.data.local
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import com.moneytracker.domain.model.AccountType
+import com.moneytracker.domain.model.BillSchedule
+import com.moneytracker.domain.model.CategoryGroup
+import com.moneytracker.domain.model.IncomeKind
+import com.moneytracker.domain.model.MoveKind
+import com.moneytracker.domain.model.TxKind
+import com.moneytracker.domain.model.TxSource
+
+@Entity(tableName = "accounts")
+data class AccountEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val type: AccountType,
+    /** Last 4 digits or whatever fragment the bank prints in its SMS. */
+    val identifierHint: String? = null,
+    /** For CARD this is the opening amount owed. */
+    val openingMinor: Long = 0,
+    val openingAt: Long,
+    val archived: Boolean = false,
+    val sortOrder: Int = 0,
+)
+
+@Entity(
+    tableName = "sms_senders",
+    indices = [Index("accountId"), Index(value = ["senderId", "accountId"], unique = true)],
+    foreignKeys = [
+        ForeignKey(
+            entity = AccountEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["accountId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class SmsSenderEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val accountId: Long,
+    /** Stored upper-case, e.g. HDFCBK, VM-SBIINB. */
+    val senderId: String,
+)
+
+@Entity(tableName = "categories", indices = [Index("grp")])
+data class CategoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "grp") val group: CategoryGroup,
+    val name: String,
+    val archived: Boolean = false,
+    /** Drives the two one-tap actions on the "what was this?" notification. */
+    val useCount: Int = 0,
+)
+
+@Entity(
+    tableName = "transactions",
+    indices = [
+        Index("occurredAt"),
+        Index("accountId"),
+        Index(value = ["upiRef"], unique = true),
+        Index("transferGroupId"),
+        Index("needsCategory"),
+    ],
+)
+data class TransactionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val kind: TxKind,
+    /** Always positive, except ADJUSTMENT which carries its own sign. */
+    val amountMinor: Long,
+    /** The account this row is attached to. */
+    val accountId: Long,
+    /** Money comes INTO [accountId] when true (income, a pass-through repayment). */
+    val inflow: Boolean = false,
+    /** For MOVE: where the money lands. */
+    val counterAccountId: Long? = null,
+    val occurredAt: Long,
+    @ColumnInfo(name = "categoryGrp") val categoryGroup: CategoryGroup? = null,
+    val categoryId: Long? = null,
+    val moveKind: MoveKind? = null,
+    val incomeKind: IncomeKind? = null,
+    val counterparty: String? = null,
+    val note: String? = null,
+    val source: TxSource,
+    /** UPI reference number: the dedupe identity when the bank prints one. */
+    val upiRef: String? = null,
+    /** Both legs of a paired own-account transfer share this. */
+    val transferGroupId: Long? = null,
+    /** Captured from SMS but not yet told what it was for. */
+    val needsCategory: Boolean = false,
+    val smsSender: String? = null,
+    val createdAt: Long,
+)
+
+@Entity(tableName = "plan_settings")
+data class PlanSettingsEntity(
+    @PrimaryKey val id: Int = 1,
+    val netSalaryMinor: Long = 0,
+    val salaryDay: Int = 1,
+    val funPerMonthMinor: Long = 0,
+)
+
+@Entity(tableName = "plan_day_types")
+data class DayTypeEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val amountMinor: Long,
+)
+
+/** weekday is [java.time.DayOfWeek.getValue]: 1 = Monday .. 7 = Sunday. */
+@Entity(tableName = "plan_weekdays")
+data class WeekdayMapEntity(
+    @PrimaryKey val weekday: Int,
+    val dayTypeId: Long?,
+)
+
+@Entity(tableName = "plan_bills", indices = [Index("accountId")])
+data class BillEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val amountMinor: Long,
+    val accountId: Long? = null,
+    val schedule: BillSchedule = BillSchedule.DAY_OF_MONTH,
+    val dayOfMonth: Int? = null,
+    val everyNDays: Int? = null,
+    val anchorAt: Long? = null,
+    /** Utilities that cost more in peak months. */
+    val peakAmountMinor: Long? = null,
+    /** Comma separated month numbers, e.g. "4,5,6" for April..June. */
+    val peakMonths: String? = null,
+    val enabled: Boolean = true,
+)
+
+@Entity(tableName = "plan_moves")
+data class PlannedMoveEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val label: String,
+    val moveKind: MoveKind,
+    val amountMinor: Long,
+    val dayOfMonth: Int,
+    val fromAccountId: Long? = null,
+    val toAccountId: Long? = null,
+    val enabled: Boolean = true,
+)
+
+/**
+ * A regex with named groups: amount, dir, hint, party, ref, bal. Missing groups are simply absent.
+ * [sender] null means "try for any linked sender".
+ */
+@Entity(tableName = "parser_rules", indices = [Index("sender")])
+data class ParserRuleEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val label: String,
+    val sender: String? = null,
+    val regex: String,
+    val priority: Int = 100,
+    val enabled: Boolean = true,
+    /** Built-in defaults are reset on upgrade; user rules are never touched. */
+    val builtIn: Boolean = false,
+)
+
+@Entity(tableName = "needs_review", indices = [Index("receivedAt"), Index("resolvedAt")])
+data class NeedsReviewEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val sender: String,
+    val body: String,
+    val receivedAt: Long,
+    val reason: String,
+    val resolvedAt: Long? = null,
+    val createdTxId: Long? = null,
+)
+
+@Entity(tableName = "reconcile_log", indices = [Index("accountId"), Index("checkedAt")])
+data class ReconcileEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val accountId: Long,
+    val expectedMinor: Long,
+    val actualMinor: Long,
+    val diffMinor: Long,
+    val checkedAt: Long,
+    val adjustmentTxId: Long? = null,
+)
+
+@Entity(tableName = "scan_state")
+data class ScanStateEntity(
+    @PrimaryKey val id: Int = 1,
+    val lastScannedAt: Long = 0,
+    val backfilledAt: Long? = null,
+)
+
+/** Small key/value bag: SAF backup tree uri, onboarding flags, last backup time. */
+@Entity(tableName = "kv")
+data class KvEntity(
+    @PrimaryKey val key: String,
+    val value: String,
+)

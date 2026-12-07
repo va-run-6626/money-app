@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Money</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_transactions">Activity</string>
+    <string name="nav_accounts">Accounts</string>
+    <string name="nav_month">Month</string>
+    <string name="nav_settings">Settings</string>
+</resources>
