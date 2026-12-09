@@ -145,6 +145,19 @@ fun ShareReceiptScreen(sharedText: String, sharedImage: Uri?, onClose: () -> Uni
                     val result = reading
                     val missing = result?.missing.orEmpty()
 
+                    result?.let {
+                        Text(
+                            if (it.templateId == ReceiptReading.GENERIC) {
+                                "Read as a plain receipt"
+                            } else {
+                                "Read as a ${it.appLabel} receipt"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+
                     if (result != null && missing.contains("amount")) {
                         Card(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),

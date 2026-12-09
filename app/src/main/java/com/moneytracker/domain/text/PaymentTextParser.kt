@@ -166,6 +166,9 @@ object PaymentTextParser {
         return weakDebitPattern.containsMatchIn(body) && !futurePattern.containsMatchIn(body)
     }
 
+    /** Direction of money in a block of text, for callers that found the amount themselves. */
+    fun directionIn(body: String): Direction? = directionFrom(body)
+
     /** Tries each rule in priority order; the first one that yields an amount wins. */
     fun parse(sender: String, body: String, rules: List<ParseRule>): ParsedSms? {
         val applicable = rules
