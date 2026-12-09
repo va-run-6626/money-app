@@ -19,6 +19,12 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+
+        // The bundled recogniser ships native code for four architectures; three are dead weight,
+        // since every phone this is sideloaded onto is arm64.
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
     }
 
     buildTypes {
@@ -38,6 +44,8 @@ android {
 
     buildFeatures {
         compose = true
+        // Needed so debug-only tools (the OCR fixture dump) can be compiled out of release.
+        buildConfig = true
     }
 
     packaging {
@@ -92,6 +100,7 @@ dependencies {
 
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.documentfile)
+    implementation(libs.mlkit.text.recognition)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

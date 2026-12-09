@@ -12,8 +12,6 @@ import com.moneytracker.domain.text.Capture
 import com.moneytracker.domain.text.CaptureCandidate
 import com.moneytracker.domain.text.ExistingTx
 import com.moneytracker.domain.text.MerchantMatcher
-import com.moneytracker.domain.text.AppSource
-import com.moneytracker.domain.text.PaymentTextParser
 
 sealed interface IngestResult {
     /** The app isn't linked to an account, or the screen wasn't about money. */
@@ -25,7 +23,7 @@ sealed interface IngestResult {
     /** The payment the user had already typed in, now filled out with what the screen said. */
     data class MergedIntoManual(val txId: Long) : IngestResult
 
-    /** Looked like money but no rule could read it. */
+    /** Looked like money but nothing readable came out of it. */
     data class Unreadable(val reviewId: Long?) : IngestResult
 
     data class Captured(
@@ -39,7 +37,7 @@ sealed interface IngestResult {
 }
 
 /**
- * Turns the text read off a payment app's screen into at most one transaction.
+ * Turns a receipt the user shared into at most one transaction.
  *
  * Every decision is made by the pure rules in [PaymentTextParser], [Capture] and [MerchantMatcher];
  * this class only talks to the database around them. In particular it will **merge into** a row the
@@ -52,131 +50,79 @@ class PaymentIngest(
     private val capture: CaptureRepository,
 ) {
 
-    suspend fun fromApp(packageName: String, text: String, at: Long): IngestResult {
-        if (text.isBlank()) return IngestResult.Ignored
+    /**
+     * Saves a receipt the user shared and confirmed, with whatever corrections they made. The
+     * fields are taken as given rather than re-parsed, because the user had the receipt in front
+     * of them and the parser did not.
+     */
+    suspend fun saveReceipt(
+        amountMinor: Long,
+        inflow: Boolean,
+        payee: String?,
+        reference: String?,
+        accountId: Long,
+        occurredAt: Long,
+        sourceLabel: String,
+    ): IngestResult {
+        if (amountMinor <= 0) return IngestResult.Ignored
 
-        val linked = accounts.allSenders()
-            .filter { AppSource.matches(it.senderId, packageName) }
-            .map { it.accountId }
-            .distinct()
-        if (linked.isEmpty()) return IngestResult.Ignored
-
-        val parsed = PaymentTextParser.parse(packageName, text, capture.activeRules())
-            ?: return if (PaymentTextParser.looksFinancial(text)) {
-                IngestResult.Unreadable(
-                    capture.addReview(AppSource.link(packageName), text, at, "No rule matched this screen"),
-                )
-            } else {
-                IngestResult.Ignored
-            }
-
-        // One app can feed two accounts (a card and a savings balance): the last four digits decide.
-        val accountId = parsed.accountHint
-            ?.let { hint ->
-                linked.firstOrNull { id ->
-                    accounts.byId(id)?.identifierHint?.takeIf { it.isNotBlank() }
-                        ?.let { hint.endsWith(it) || it.endsWith(hint) } == true
-                }
-            }
-            ?: linked.first()
-
-        val inflow = parsed.direction == Direction.CREDIT
         val candidate = CaptureCandidate(
             accountId = accountId,
-            amountMinor = parsed.amountMinor,
-            direction = parsed.direction,
-            occurredAt = at,
-            upiRef = parsed.upiRef,
+            amountMinor = amountMinor,
+            direction = if (inflow) Direction.CREDIT else Direction.DEBIT,
+            occurredAt = occurredAt,
+            upiRef = reference,
         )
         val nearby = nearbyRows(candidate)
 
         Capture.duplicateOf(candidate, nearby)?.let { return IngestResult.Duplicate(it.id) }
 
-        // The user may have recorded this at the till; fill that row in instead of adding another.
+        // The user may have recorded this at the till; fill that row in rather than adding another.
         Capture.manualMatch(candidate, nearby)?.let { typed ->
-            val row = transactions.byId(typed.id)
-            if (row != null) {
+            transactions.byId(typed.id)?.let { row ->
                 transactions.save(
                     row.copy(
-                        upiRef = parsed.upiRef ?: row.upiRef,
-                        counterparty = row.counterparty ?: parsed.counterparty,
-                        smsSender = AppSource.link(packageName),
+                        upiRef = reference ?: row.upiRef,
+                        counterparty = row.counterparty ?: payee,
+                        smsSender = sourceLabel,
                     ),
                 )
                 return IngestResult.MergedIntoManual(row.id)
             }
         }
 
-        val pair = Capture.transferMatch(candidate, nearby)
-        if (pair != null) {
-            val existingRow = transactions.byId(pair.id)
-            if (existingRow != null) {
-                val fromAccountId = if (inflow) existingRow.accountId else accountId
-                val toAccountId = if (inflow) accountId else existingRow.accountId
-                val moveKind = Capture.inferMoveKind(
-                    accounts.byId(fromAccountId)?.type,
-                    accounts.byId(toAccountId)?.type,
-                )
-                transactions.save(
-                    existingRow.copy(
-                        kind = TxKind.MOVE,
-                        accountId = fromAccountId,
-                        counterAccountId = toAccountId,
-                        inflow = false,
-                        moveKind = moveKind,
-                        categoryGroup = null,
-                        categoryId = null,
-                        incomeKind = null,
-                        needsCategory = false,
-                        upiRef = existingRow.upiRef ?: parsed.upiRef,
-                        note = existingRow.note ?: "Auto-paired transfer",
-                    ),
-                )
-                transactions.linkTransfer(listOf(existingRow.id))
-                return IngestResult.Captured(
-                    txId = existingRow.id,
-                    amountMinor = parsed.amountMinor,
-                    inflow = false,
-                    counterparty = parsed.counterparty ?: existingRow.counterparty,
-                    pairedWith = existingRow.id,
-                    autoClassified = true,
-                )
-            }
-        }
-
-        val learnedRule = MerchantMatcher.match(
-            counterparty = parsed.counterparty,
+        val learned = MerchantMatcher.match(
+            counterparty = payee,
             inflow = inflow,
             rules = capture.activeMerchantRules(),
         )
-        val kind = learnedRule?.kind ?: if (inflow) TxKind.MONEY_IN else TxKind.SPENDING
-        val autoClassified = learnedRule != null
+        val kind = learned?.kind ?: if (inflow) TxKind.MONEY_IN else TxKind.SPENDING
 
         val txId = transactions.save(
             TransactionEntity(
                 kind = kind,
-                amountMinor = parsed.amountMinor,
+                amountMinor = amountMinor,
                 accountId = accountId,
                 inflow = inflow,
-                occurredAt = at,
-                categoryGroup = if (kind == TxKind.SPENDING) learnedRule?.categoryGroup else null,
-                categoryId = if (kind == TxKind.SPENDING) learnedRule?.categoryId else null,
-                incomeKind = if (kind == TxKind.MONEY_IN) learnedRule?.incomeKind else null,
-                counterparty = parsed.counterparty,
-                source = TxSource.SCREEN,
-                upiRef = parsed.upiRef,
-                needsCategory = !autoClassified,
-                smsSender = AppSource.link(packageName),
+                occurredAt = occurredAt,
+                categoryGroup = if (kind == TxKind.SPENDING) learned?.categoryGroup else null,
+                categoryId = if (kind == TxKind.SPENDING) learned?.categoryId else null,
+                incomeKind = if (kind == TxKind.MONEY_IN) learned?.incomeKind else null,
+                counterparty = payee,
+                source = TxSource.SHARED,
+                upiRef = reference,
+                needsCategory = learned == null,
+                smsSender = sourceLabel,
                 createdAt = MoneyClock.now(),
             ),
         )
 
         return IngestResult.Captured(
             txId = txId,
-            amountMinor = parsed.amountMinor,
+            amountMinor = amountMinor,
             inflow = inflow,
-            counterparty = parsed.counterparty,
-            autoClassified = autoClassified,
+            counterparty = payee,
+            autoClassified = learned != null,
         )
     }
 
