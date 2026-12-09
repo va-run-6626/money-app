@@ -1,4 +1,8 @@
-# PLAN — milestones and tasks
+# PLAN
+
+The end-to-end plan is `docs/APP_PLAN.md`; receipt OCR detail is `docs/RECEIPT_OCR_PLAN.md`.
+This file tracks milestone tasks.
+
 
 Status lives in `PROGRESS.md`; this file is the task breakdown. Every milestone ends with
 `./gradlew test assembleDebug` green and one commit (no Claude attribution in messages).
