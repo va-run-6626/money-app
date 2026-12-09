@@ -180,9 +180,11 @@ months from the sheet · release signing with one fixed keystore.
 
 ## M14 — Template-aware receipt OCR (in progress)
 Detailed design: `docs/RECEIPT_OCR_PLAN.md`.
-- [ ] Phase 1: restore share intake and on-device OCR from `sms-capture-v1`.
-- [ ] Phase 2: `OcrSnapshot` with normalised boxes + JSON fixture dump.
-- [ ] Phase 3: `FieldRule` engine and `TemplateReader` (pure, tested).
-- [ ] Phase 4: templates for GPay, PhonePe, Slice, Paytm, Generic + fixtures from real receipts.
-- [ ] Phase 5: share screen shows the matched template and allows per-field correction.
-- [ ] Phase 6: dedupe wired, verified on the phone.
+- [x] Phase 1: restore share intake and on-device OCR.
+- [x] Phase 2: `OcrSnapshot` with normalised boxes + JSON fixture dump.
+- [x] Phase 3: `FieldRule` engine and template reader (pure, tested).
+- [x] Phase 4: templates for GPay, Slice, PhonePe, Generic + **real** masked fixtures.
+- [x] Phase 5: share screen names the matched template and every field is correctable.
+- [x] Phase 6: dedupe wired through `saveReceipt`.
+- [ ] Fixtures for PhonePe, Paytm and a Slice card spend.
+- [ ] Confirm on the phone that re-sharing a receipt is refused as a duplicate.

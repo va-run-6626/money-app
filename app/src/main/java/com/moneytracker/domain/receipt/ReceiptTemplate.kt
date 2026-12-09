@@ -22,7 +22,26 @@ object ReceiptTemplates {
 
     private const val NUMBER = "[0-9][0-9,]*(?:\\.[0-9]{1,2})?"
     private val amountAnywhere = Regex("(?:₹|rs\\.?|inr)\\s*($NUMBER)", RegexOption.IGNORE_CASE)
-    private val bareNumber = Regex("^\\s*(?:₹|rs\\.?|inr)?\\s*($NUMBER)\\s*$", RegexOption.IGNORE_CASE)
+    /**
+     * An amount whose currency marker survived recognition. Recognisers mangle the rupee sign
+     * badly — a real Slice receipt came back as `T679`, and Google Pay dropped the sign entirely —
+     * so a single leading glyph in that position is treated as a currency mark, whatever it looks
+     * like. Letters only: a leading digit is part of the number.
+     */
+    private val amountWithMarker = Regex(
+        "^\\s*(?:rs\\.?|inr|[\u20B9\u20A8T|lI])\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)\\s*$",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * A line that is nothing but a number. With no currency mark to vouch for it, it only counts
+     * as money if it is grouped (1,00,000) or short enough to be plausible — otherwise a twelve
+     * digit reference number reads as six hundred crore.
+     */
+    private val amountBare = Regex(
+        "^\\s*((?:[0-9]{1,3}(?:,[0-9]{2,3})+|[0-9]{1,5})(?:\\.[0-9]{1,2})?)\\s*$",
+    )
+
     private val maskedDigits = Regex("[xX*•]{2,}\\s*([0-9]{3,6})")
 
     /** Google Pay: a big ₹ figure at the top, then a labelled detail list underneath. */
@@ -35,7 +54,8 @@ object ReceiptTemplates {
         ),
         amount = FieldRule.Fallback(
             listOf(
-                FieldRule.LargestTextIn(Band.UPPER_HALF, bareNumber),
+                FieldRule.LargestTextIn(Band.UPPER_HALF, amountWithMarker),
+                FieldRule.LargestTextIn(Band.UPPER_HALF, amountBare),
                 FieldRule.LargestTextIn(Band.WHOLE, amountAnywhere),
                 FieldRule.FirstMatching(amountAnywhere),
             ),
@@ -76,7 +96,8 @@ object ReceiptTemplates {
                         RegexOption.IGNORE_CASE,
                     ),
                 ),
-                FieldRule.LargestTextIn(Band.UPPER_HALF, bareNumber),
+                FieldRule.LargestTextIn(Band.UPPER_HALF, amountWithMarker),
+                FieldRule.LargestTextIn(Band.UPPER_HALF, amountBare),
                 FieldRule.FirstMatching(amountAnywhere),
             ),
         ),
@@ -92,7 +113,13 @@ object ReceiptTemplates {
                 FieldRule.FirstMatching(Regex("\\b([0-9]{10,22})\\b")),
             ),
         ),
-        accountHint = FieldRule.FirstMatching(maskedDigits),
+        accountHint = FieldRule.Fallback(
+            listOf(
+                FieldRule.LineBelow(Regex("^\\s*from\\b", RegexOption.IGNORE_CASE), 0.08f, maskedDigits),
+                FieldRule.SameLineAfter(Regex("^\\s*from\\b", RegexOption.IGNORE_CASE), maskedDigits),
+                FieldRule.FirstMatching(maskedDigits),
+            ),
+        ),
     )
 
     /** PhonePe: "Paid to <name>" with the amount beside or above it. */
@@ -103,7 +130,8 @@ object ReceiptTemplates {
         amount = FieldRule.Fallback(
             listOf(
                 FieldRule.LargestTextIn(Band.UPPER_HALF, amountAnywhere),
-                FieldRule.LargestTextIn(Band.UPPER_HALF, bareNumber),
+                FieldRule.LargestTextIn(Band.UPPER_HALF, amountWithMarker),
+                FieldRule.LargestTextIn(Band.UPPER_HALF, amountBare),
                 FieldRule.FirstMatching(amountAnywhere),
             ),
         ),

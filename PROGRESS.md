@@ -1,14 +1,47 @@
 ## Status at a glance
 
-**Capture is now a reminder, not an interception.** Every automatic route was tried on the real
-phone and ruled out:
+**Capture is a shared receipt, read by a per-app template.** Everything automatic was tried on the
+real phone and ruled out: bank SMS (SBI silent since 23 Nov), app notifications (nothing posted),
+and accessibility screen reading (UPI apps refuse to pay while it runs). Both are recoverable —
+`git checkout sms-capture-v1 -- <path>` and `screen-capture-v1`.
 
-| Route | Outcome | Restore with |
+### M14 — Template-aware receipt OCR (working on real receipts)
+
+Design: `docs/RECEIPT_OCR_PLAN.md`. The recogniser returns a line per box with coordinates as
+**fractions of the image**, so one template reads the same receipt at any size or crop. Rules are
+spatial — "the amount is the tallest line in the top half", "the payee is the line below the To
+label" — with the text rules as a fallback.
+
+Verified against two **real** receipts shared from the phone:
+
+| Receipt | Read as | Result |
 | --- | --- | --- |
-| Bank SMS | Works when banks text. Slice does (233 messages); **SBI silent since 23 Nov** | `git checkout sms-capture-v1 -- <path>` |
-| App notifications | GPay and Slice posted nothing for either live test payment | `sms-capture-v1` |
-| Shared receipt + on-device OCR | Works, but needs a share per payment, and GPay's details pane contains no amount | `sms-capture-v1` |
-| Accessibility screen reading | **UPI apps refuse to pay while it runs** — fraud control, not a bug | `screen-capture-v1` |
+| Slice payment, ₹679 to a person | Slice template | ₹679 · payee · ref 3451…167 · account 6320 |
+| Google Pay payment, ₹170 to Zepto | Google Pay template | ₹170 · Zepto · ref 6343…350 · account 4415 |
+
+**Four bugs that only real receipts could have found:**
+
+1. **The rupee sign is not reliably recognised.** Slice's `₹679` came back as **`T679`** — the glyph
+   read as a capital T — and Google Pay's `₹170` came back as plain `170` with no sign at all. A
+   single leading letter in that position is now treated as a currency mark, while a leading digit
+   stays part of the number.
+2. **A bare twelve-digit reference read as an amount** of ₹634 crore. A number with no currency
+   mark now only counts as money if it is grouped or short enough to be plausible, and all amounts
+   are capped at one crore.
+3. **`UPI transaction ID` identified nothing** — it is on every UPI receipt ever printed — so Slice
+   receipts were being read through the Google Pay template.
+4. **The payee's masked VPA was mistaken for the payer's account.** The account hint is now taken
+   from under the `From` line first.
+
+Fixtures are the real recognition output with names and references masked, in
+`app/src/test/resources/receipts/`, so the engine is tested against what the recogniser really
+produces rather than an invented receipt. A debug button on the share screen writes new ones.
+
+108 unit tests, 0 failures.
+
+**Left to do:** templates and fixtures for PhonePe, Paytm and a Slice *card* spend; dedupe of a
+re-shared receipt confirmed on the device; and a decision on whether the share screen should also
+be reachable from inside the app rather than only from another app's share sheet.
 
 ### M13 — Usage nudge and quick add
 
