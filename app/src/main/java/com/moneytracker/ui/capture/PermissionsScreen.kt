@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.moneytracker.domain.text.AppSource
+import com.moneytracker.nudge.UsageWatchWorker
 import com.moneytracker.nudge.UsageWatcher
 import com.moneytracker.ui.common.LabelValue
 import com.moneytracker.ui.common.SectionTitle
@@ -122,6 +123,16 @@ fun PermissionsScreen(onBack: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+
+            OutlinedButton(
+                onClick = { UsageWatchWorker.runNow(context) },
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            ) { Text("Check now") }
+            Text(
+                "Looks at the last hour straight away instead of waiting for the next check.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
             SectionTitle("Apps it watches for")
             Text(

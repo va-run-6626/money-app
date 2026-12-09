@@ -3,6 +3,7 @@ package com.moneytracker.nudge
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -64,6 +65,12 @@ class UsageWatchWorker(context: Context, params: WorkerParameters) :
         const val KEY_LAST_NUDGE = "usage_last_nudge"
         private const val DEFAULT_LOOKBACK_MS = 60 * 60 * 1000L
         private const val RECORDED_LOOKBACK_MS = 3 * 60 * 60 * 1000L
+
+        /** Runs the check immediately, for the "Check now" button and for testing. */
+        fun runNow(context: Context) {
+            WorkManager.getInstance(context)
+                .enqueue(OneTimeWorkRequestBuilder<UsageWatchWorker>().build())
+        }
 
         fun schedule(context: Context) {
             val request = PeriodicWorkRequestBuilder<UsageWatchWorker>(15, TimeUnit.MINUTES).build()
