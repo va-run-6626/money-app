@@ -20,6 +20,7 @@ class QuickAddActivity : ComponentActivity() {
 
         val accountId = intent?.getLongExtra(Notifier.EXTRA_ACCOUNT_ID, -1L)?.takeIf { it > 0 }
         val occurredAt = intent?.getLongExtra(Notifier.EXTRA_WHEN, 0L)?.takeIf { it > 0 }
+        val inflow = intent?.getBooleanExtra(Notifier.EXTRA_INFLOW, false) == true
 
         setContent {
             MoneyTheme {
@@ -27,6 +28,7 @@ class QuickAddActivity : ComponentActivity() {
                     suggestedAccountId = accountId,
                     suggestedTime = occurredAt,
                     onClose = { finish() },
+                    inflow = inflow,
                 )
             }
         }

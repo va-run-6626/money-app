@@ -13,6 +13,9 @@
 
     <!-- Capture asks what each payment was for; it needs no other permission in the manifest. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Alarms do not survive a reboot, so the four-minute chain is started again on boot. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <!-- Tells the app only that a payment app was open, never what was paid. -->
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
@@ -82,6 +85,15 @@
         <receiver
             android:name=".capture.CategorizeReceiver"
             android:exported="false" />
+
+        <!-- Looks for a finished payment-app visit every four minutes, and after a reboot. -->
+        <receiver
+            android:name=".nudge.NudgeAlarmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
 
     </application>
 

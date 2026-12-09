@@ -22,8 +22,11 @@ object Notifier {
     const val EXTRA_GROUP = "category_group"
     const val EXTRA_ACCOUNT_ID = "account_id"
     const val EXTRA_WHEN = "when_millis"
+    const val EXTRA_INFLOW = "inflow"
     private const val NUDGE_ID = 424_242
     private const val NUDGE_REQUEST = 424_243
+    private const val END_OF_DAY_ID = 424_245
+    private const val END_OF_DAY_REQUEST = 424_246
 
     fun ensureChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -109,6 +112,36 @@ object Notifier {
             .addAction(0, "Add payment", open)
 
         runCatching { manager.notify(NUDGE_ID, builder.build()) }
+    }
+
+    /**
+     * The one ask of the day, for money that came in. Nothing in the phone can tell us whether
+     * anything did, so it is a question rather than a claim.
+     */
+    fun askWhatCameIn(context: Context) {
+        val manager = NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) return
+        ensureChannel(context)
+
+        val intent = Intent(context, QuickAddActivity::class.java)
+            .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra(EXTRA_INFLOW, true)
+        val open = PendingIntent.getActivity(
+            context,
+            END_OF_DAY_REQUEST,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Anything come in today?")
+            .setContentText("Cash, or someone paying you back \u2014 tap to add it")
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .addAction(0, "Add it", open)
+
+        runCatching { manager.notify(END_OF_DAY_ID, builder.build()) }
     }
 
     fun cancelNudge(context: Context) {

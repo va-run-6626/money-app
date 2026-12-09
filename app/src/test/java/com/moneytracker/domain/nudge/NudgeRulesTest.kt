@@ -10,7 +10,8 @@ class NudgeRulesTest {
 
     private fun visit(
         pkg: String = "com.google.android.apps.nbu.paisa.user",
-        endedAgo: Long = 60_000,
+        // Far enough back to be settled, so each test exercises its own rule and not this one.
+        endedAgo: Long = 5 * 60_000,
         length: Long = 45_000,
     ) = AppVisit(pkg, now - endedAgo - length, now - endedAgo)
 
@@ -56,7 +57,8 @@ class NudgeRulesTest {
     @Test
     fun `the most recent qualifying visit is the one asked about`() {
         val older = visit(pkg = "com.phonepe.app", endedAgo = 40 * 60_000)
-        val newer = visit(pkg = "indwin.c3.shareapp", endedAgo = 2 * 60_000)
+        // Both have settled; this test is about which one wins, not about the settle window.
+        val newer = visit(pkg = "indwin.c3.shareapp", endedAgo = 6 * 60_000)
         assertEquals(newer, NudgeRules.decide(listOf(older, newer), emptyList(), null, now))
     }
 
@@ -66,5 +68,27 @@ class NudgeRulesTest {
         val b = visit(pkg = "com.phonepe.app", endedAgo = 50 * 60_000)
         val recorded = listOf(a.endedAt + 60_000, b.endedAt - 120_000)
         assertNull(NudgeRules.decide(listOf(a, b), recorded, null, now))
+    }
+
+    @Test
+    fun `a visit is left to settle before anyone is asked about it`() {
+        val justNow = visit(endedAgo = 90_000)
+        assertNull(
+            "asking while they are still at the counter trains them to swipe it away",
+            NudgeRules.decide(listOf(justNow), emptyList(), null, now),
+        )
+    }
+
+    @Test
+    fun `four minutes after leaving the app is the moment to ask`() {
+        val settled = visit(endedAgo = NudgeRules.SETTLE_MS)
+        assertEquals(settled, NudgeRules.decide(listOf(settled), emptyList(), null, now))
+    }
+
+    @Test
+    fun `an unsettled visit does not hide a settled one`() {
+        val settled = visit(endedAgo = 6 * 60_000)
+        val tooRecent = visit(pkg = "com.phonepe.app", endedAgo = 30_000)
+        assertEquals(settled, NudgeRules.decide(listOf(settled, tooRecent), emptyList(), null, now))
     }
 }

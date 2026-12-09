@@ -43,11 +43,18 @@ The target is four minutes after you leave a payment app. What Android actually 
 - `WorkManager`'s shortest periodic interval is fifteen minutes, which is where the old
   fifteen-minute figure came from. It is a scheduler limit, not a design choice.
 
-So the MVP polls with `AlarmManager.setAndAllowWhileIdle` on a five-minute window, and
-only while the device is awake — no foreground service, no persistent notification, no
-wakelocks. Plus an immediate check whenever our own app is opened, which costs nothing.
+What shipped: a four-minute **inexact** `AlarmManager` alarm that re-books itself each time
+it fires, plus the fifteen-minute worker kept on as a net for when the phone was asleep and
+the alarm was deferred. Both call the same check, so there is one set of rules.
 
-- Typical nudge latency: four to six minutes after you close the payment app.
+Inexact is the deliberate part. An exact alarm needs `SCHEDULE_EXACT_ALARM`, a permission
+meant for calendars and timers, and it would wake a sleeping phone to ask about a payment.
+Inexact means the system delivers it when the phone is already awake.
+
+Four minutes is also a rule now, not just a schedule: `NudgeRules.SETTLE_MS`. A visit that
+ended less than four minutes ago is not asked about yet, however often the check runs.
+
+- Typical nudge latency: four to seven minutes after you close the payment app.
 - Worst case, phone idle in a pocket: it waits for the next time the device wakes.
 - Anything the nudge misses, the end-of-day prompt catches.
 

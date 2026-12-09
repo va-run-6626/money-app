@@ -689,3 +689,71 @@ Still in Phase A: quick add on the design system, the four-minute nudge (`AlarmM
 replacing the fifteen-minute `UsageWatchWorker` period) and the end-of-day prompt. Month,
 Accounts, Reconcile and Settings are still on the old Material layout — they work, they just
 have not been rebuilt yet.
+
+---
+
+## 10 December 2026 — Phase A, part three: quick add, the four-minute nudge, the daily ask
+
+### Quick add
+
+Rebuilt on the design system and, more to the point, **keyboard-free**: a serif amount with a
+gold caret, the account and day as one tappable line that cycles, five one-tap amounts, the
+group as text tabs, and a keypad whose keys have no boxes — the digits are the buttons. The
+slack on a tall phone goes above the keys, never below them.
+
+"Again" offers the payees you actually use: the three most frequent counterparties of the last
+sixty days, each with the amount you usually pay them, read from the ledger rather than a list
+anyone has to maintain. Tapping one fills both the payee and the amount.
+
+The accounts are ordered by the answer to the setup question "which do you spend from" —
+`StateKeys.QUICK_ADD_ACCOUNTS` — so the first tap is usually the right account.
+
+The ninety-minute duplicate guard survives, now shown inline rather than in a dialog: *"There
+is already ₹100 on SBI at 00:07. Same payment?"* with "Add it anyway" and "No, that is the
+same one".
+
+The `+` in the tab bar now opens quick add. `ENTRY_ROUTE` and `ManualEntryScreen` stay for
+editing an existing row, which still wants a full form.
+
+### The nudge, at four minutes
+
+Four minutes is now a **rule** rather than a side effect of the scheduler:
+`NudgeRules.SETTLE_MS`. A visit that ended less than four minutes ago is not asked about
+however often the check runs — asking while you are still at the counter trains you to swipe
+it away.
+
+`NudgeCheck` holds the check. Two things call it:
+
+- `NudgeAlarm` — an **inexact** `AlarmManager` alarm every four minutes that re-books itself
+  each time it fires, and again after a reboot. Inexact on purpose: an exact alarm needs
+  `SCHEDULE_EXACT_ALARM`, a permission meant for calendars, and would wake a sleeping phone to
+  ask about a payment.
+- `UsageWatchWorker` — the old fifteen-minute worker, kept as the net for when the phone was
+  asleep and the alarm was deferred.
+
+Two things the check learned: it honours `StateKeys.NUDGE_AFTER_PAYMENT`, the switch from the
+last setup screen, which nothing read before; and the "last checked" watermark no longer moves
+past a visit still inside its settle window, so a payment cannot slip through the gap between
+two checks.
+
+Verified on the phone: `dumpsys alarm` shows `com.moneytracker.CHECK_FOR_PAYMENTS`, type RTC,
+next fire four minutes out, window +3m — exactly the inexact behaviour intended.
+
+### The end of the day
+
+`EndOfDayWorker` asks once a day at 21:30 Asia/Kolkata: *"Anything come in today?"* — opening
+quick add in money-in mode. It honours `StateKeys.NUDGE_END_OF_DAY`.
+`EndOfDayTimingTest` pins the first delay, because it is scheduled once and then repeats: if
+it is wrong it is wrong every day after.
+
+The richer end-of-day screen on the canvas — the list of who owes you, the day's summary —
+waits for lending to exist. The notification and the money-in path are the useful half.
+
+149 unit tests, no failures.
+
+### Resume point
+
+Phase A is done bar the screen that has no data behind it yet. Phase B next: Month, Accounts
+and Reconcile rebuilt on the design system, then the plan screen. The quick-add save path is
+exercised by hand but has no test around it, because the save lives in the composable — worth
+lifting into a view model when Month lands.

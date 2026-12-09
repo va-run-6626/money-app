@@ -31,10 +31,12 @@ import com.moneytracker.ui.home.HomeScreen
 import com.moneytracker.ui.month.MonthScreen
 import com.moneytracker.ui.onboarding.OnboardingFlow
 import com.moneytracker.ui.plan.PlanSettingsScreen
+import com.moneytracker.ui.quickadd.QuickAddScreen
 import com.moneytracker.ui.settings.SettingsScreen
 import kotlinx.coroutines.flow.map
 
 private const val ENTRY_ROUTE = "entry"
+private const val QUICK_ADD_ROUTE = "quickadd"
 
 /**
  * Setup runs before anything else, and only once. While the flag is still being read the
@@ -96,6 +98,13 @@ private fun MainApp(openTxId: Long?) {
                     onDone = { nav.popBackStack() },
                 )
             }
+            composable(QUICK_ADD_ROUTE) {
+                QuickAddScreen(
+                    suggestedAccountId = null,
+                    suggestedTime = null,
+                    onClose = { nav.popBackStack() },
+                )
+            }
             composable("accounts/reconcile") {
                 ReconcileScreen(onBack = { nav.popBackStack() })
             }
@@ -131,7 +140,7 @@ private fun MainApp(openTxId: Long?) {
                         restoreState = true
                     }
                 },
-                onAdd = { nav.navigate(ENTRY_ROUTE) },
+                onAdd = { nav.navigate(QUICK_ADD_ROUTE) },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }

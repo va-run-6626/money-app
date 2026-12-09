@@ -22,6 +22,17 @@ object NudgeRules {
     /** Opening an app and closing it again is not a payment. */
     const val MIN_VISIT_MS: Long = 8_000
 
+    /**
+     * How long to let a visit settle before asking about it. Four minutes is long enough that
+     * the payment is finished and you have put the phone down, and short enough that you still
+     * remember what it was for.
+     *
+     * It is a rule rather than a side effect of the schedule. The nudge used to arrive up to
+     * fifteen minutes late only because that is WorkManager's shortest period, which is a
+     * scheduler limit and was never a decision about what is useful.
+     */
+    const val SETTLE_MS: Long = 4 * 60 * 1000
+
     /** A payment already recorded this close to the visit means there is nothing to ask about. */
     const val COVERED_WINDOW_MS: Long = 30 * 60 * 1000
 
@@ -47,6 +58,7 @@ object NudgeRules {
 
         return visits
             .filter { it.lengthMs >= MIN_VISIT_MS }
+            .filter { now - it.endedAt >= SETTLE_MS }
             .filter { now - it.endedAt <= STALE_AFTER_MS }
             .filterNot { visit ->
                 recordedAt.any { recorded ->
