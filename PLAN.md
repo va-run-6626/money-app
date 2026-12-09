@@ -177,3 +177,12 @@ months from the sheet · release signing with one fixed keystore.
 - [x] Nudge notification, home-screen shortcut, usage-access permission screen.
 - [ ] Grant usage access on the phone and confirm a nudge fires after a real payment.
 - [ ] Decide whether to restore SMS capture if SBI's alerts come back.
+
+## M14 — Template-aware receipt OCR (in progress)
+Detailed design: `docs/RECEIPT_OCR_PLAN.md`.
+- [ ] Phase 1: restore share intake and on-device OCR from `sms-capture-v1`.
+- [ ] Phase 2: `OcrSnapshot` with normalised boxes + JSON fixture dump.
+- [ ] Phase 3: `FieldRule` engine and `TemplateReader` (pure, tested).
+- [ ] Phase 4: templates for GPay, PhonePe, Slice, Paytm, Generic + fixtures from real receipts.
+- [ ] Phase 5: share screen shows the matched template and allows per-field correction.
+- [ ] Phase 6: dedupe wired, verified on the phone.
