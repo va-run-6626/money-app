@@ -1,501 +1,297 @@
 package com.moneytracker.ui.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.moneytracker.data.local.AccountEntity
 import com.moneytracker.domain.GroupFigures
 import com.moneytracker.domain.Money
-import com.moneytracker.domain.PaydayStatus
-import com.moneytracker.domain.SalaryChecklistItem
-import com.moneytracker.domain.model.AccountType
+import com.moneytracker.domain.MoneyClock
+import com.moneytracker.domain.MonthReport
 import com.moneytracker.ui.common.container
 import com.moneytracker.ui.common.factoryOf
-import com.moneytracker.ui.common.formatMonth
-import com.moneytracker.ui.common.label
-import com.moneytracker.ui.theme.LocalFinanceColors
-import com.moneytracker.ui.theme.tabular
+import com.moneytracker.ui.common.txAmount
+import com.moneytracker.ui.common.txAmountColor
+import com.moneytracker.ui.common.txSub
+import com.moneytracker.ui.common.txTitle
+import com.moneytracker.ui.common.txTitleColor
+import com.moneytracker.ui.design.Caption
+import com.moneytracker.ui.design.LedgerRow
+import com.moneytracker.ui.design.LocalMoney
+import com.moneytracker.ui.design.LocalMoneyType
+import com.moneytracker.ui.design.MoneyScreen
+import com.moneytracker.ui.design.PlanCurve
+import com.moneytracker.ui.design.Rule
+import com.moneytracker.ui.design.TextTabs
+import com.moneytracker.ui.design.Track
+import com.moneytracker.ui.design.gutter
 import java.time.format.DateTimeFormatter
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val dayFormat = DateTimeFormatter.ofPattern("EEEE, d MMMM")
+
+/**
+ * The pulse: one number, your line against the plan, where it went, and what happened today.
+ * Everything else on this screen is a way of getting somewhere else.
+ */
 @Composable
 fun HomeScreen(
     onUncategorised: () -> Unit,
-    onSetUp: () -> Unit,
-    onAdd: () -> Unit,
+    onPlan: () -> Unit,
+    onSettings: () -> Unit,
+    onAllActivity: () -> Unit,
+    onOpenTransaction: (Long) -> Unit,
 ) {
-    val appContainer = container()
-    val vm: HomeViewModel = viewModel(factory = factoryOf { HomeViewModel(appContainer) })
-    val state by vm.state.collectAsStateWithLifecycle()
-    val finance = LocalFinanceColors.current
-    val report = state.report
+    val container = container()
+    val viewModel: HomeViewModel = viewModel(factory = factoryOf { HomeViewModel(container) })
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val palette = LocalMoney.current
+    val type = LocalMoneyType.current
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("Money", fontWeight = FontWeight.SemiBold)
-                        report?.let {
-                            Text(
-                                "${formatMonth(it.month)} · Day ${it.throughDay}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                },
-            )
-        },
-        floatingActionButton = {
-            FloatingActionButton(onClick = onAdd) {
-                Icon(Icons.Filled.Add, contentDescription = "Add transaction")
-            }
-        },
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (!state.hasAccounts || !state.hasPlan) {
-                AlertBanner(
-                    title = "Finish setting up",
-                    body = buildString {
-                        if (!state.hasAccounts) append("Add your accounts and link their SMS senders. ")
-                        if (!state.hasPlan) append("Set your salary rhythm, daily budgets, and fun pot.")
-                    },
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    accentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.padding(horizontal = 16.dp).clickable(onClick = onSetUp),
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val report: MonthReport? = if (tab == 0) state.report else state.wholeMonth
+    val hasPlan = (state.wholeMonth?.total?.plan ?: 0L) > 0L
+
+    MoneyScreen(washAtX = 0.12f) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+
+            // who and when
+            Row(
+                Modifier.fillMaxWidth().gutter().padding(top = 22.dp, bottom = 26.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    MoneyClock.dateOf(MoneyClock.now()).format(dayFormat),
+                    style = type.secondary,
+                    color = palette.muted,
+                    modifier = Modifier.weight(1f),
                 )
+                Box(
+                    Modifier
+                        .size(26.dp)
+                        .border(1.dp, palette.outline, CircleShape)
+                        .clickable(onClick = onSettings),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("∙∙∙", style = type.footnote, color = palette.muted)
+                }
+            }
+
+            // the number
+            Caption(if (tab == 0) "Spent this month" else "Planned for this month", Modifier.gutter())
+            Spacer(Modifier.height(9.dp))
+            Text(
+                Money.format(report?.total?.actual ?: 0L),
+                style = type.hero,
+                color = palette.ink,
+                modifier = Modifier.gutter(),
+            )
+            Spacer(Modifier.height(11.dp))
+            DriftLine(report, hasPlan, state.daysInMonth - state.throughDay, tab, onPlan)
+
+            // you against the plan
+            if (state.curve.isNotEmpty()) {
+                Spacer(Modifier.height(16.dp))
+                PlanCurve(spent = state.curve, daysInMonth = state.daysInMonth)
+                Row(
+                    Modifier.fillMaxWidth().gutter().padding(top = 7.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("1", style = type.caption, color = palette.faint)
+                    Text("dashed — your plan", style = type.caption, color = palette.faint)
+                    Text("${state.daysInMonth}", style = type.caption, color = palette.faint)
+                }
+                Spacer(Modifier.height(14.dp))
+            } else {
+                Spacer(Modifier.height(24.dp))
+            }
+
+            Rule()
+
+            if (hasPlan) {
+                Row(Modifier.gutter().padding(top = 16.dp, bottom = 14.dp)) {
+                    TextTabs(
+                        labels = listOf("To date", "Whole month"),
+                        selected = tab,
+                        onSelect = { tab = it },
+                    )
+                }
+                report?.let { GroupMeters(it) }
+                Spacer(Modifier.height(22.dp))
+                Rule()
             }
 
             if (state.uncategorised > 0) {
-                AlertBanner(
-                    title = "${state.uncategorised} payment(s) need a category",
-                    body = "Tap to review in Activity and teach auto-rules.",
-                    containerColor = finance.warningContainer,
-                    accentColor = finance.warning,
-                    modifier = Modifier.padding(horizontal = 16.dp).clickable(onClick = onUncategorised),
+                Spacer(Modifier.height(4.dp))
+                LedgerRow(
+                    name = "${state.uncategorised} payment${if (state.uncategorised == 1) "" else "s"} need a category",
+                    sub = (report?.uncategorisedMinor ?: 0L).let { minor ->
+                        if (minor > 0) {
+                            Money.format(minor) + " counted, but not yet attributed"
+                        } else {
+                            "the app guessed the amount, not what it was for"
+                        }
+                    },
+                    nameColor = palette.ink,
+                    subColor = palette.accentQuiet,
+                    flagged = true,
+                    onClick = onUncategorised,
                 )
+                Rule(faint = true)
             }
 
-            state.projectedSpendBeforeSalary?.let { projected ->
-                if (projected < 0) {
-                    AlertBanner(
-                        title = "Spend short by ${Money.format(-projected)} before salary",
-                        body = "Projected conservatively against your latest payday. Size the gap before transferring.",
-                        containerColor = finance.negativeContainer,
-                        accentColor = finance.negative,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                }
-            }
-
-            state.cardLimitAlerts.forEach { alert ->
-                AlertBanner(
-                    title = "${alert.accountName} at ${Money.format(alert.owedMinor)} / ${Money.format(alert.limitMinor)}",
-                    body = "Card owed has reached or exceeded your set limit.",
-                    containerColor = finance.negativeContainer,
-                    accentColor = finance.negative,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-            }
-
-            if (state.balances.isNotEmpty()) {
-                Text(
-                    "Accounts",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    items(state.balances, key = { it.first.id }) { (account, balance) ->
-                        AccountTile(account = account, balanceMinor = balance)
-                    }
-                }
-            }
-
-            if (state.salaryChecklist.isNotEmpty()) {
-                SalaryChecklistCard(
-                    items = state.salaryChecklist,
-                    onLog = vm::logChecklistMove,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-            }
-
-            if (report != null) {
-                MonthlyPulseCard(
-                    report = report,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-            }
-
-            state.paydayStatus?.let { payday ->
-                PaydayCard(
-                    status = payday,
-                    projectedSpend = state.projectedSpendBeforeSalary,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-            }
-
-            Spacer(modifier = Modifier.height(72.dp))
-        }
-    }
-}
-
-@Composable
-private fun AlertBanner(
-    title: String,
-    body: String,
-    containerColor: Color,
-    accentColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = containerColor,
-    ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleSmall.tabular(),
-                color = accentColor,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                body,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-private fun AccountTile(account: AccountEntity, balanceMinor: Long) {
-    val finance = LocalFinanceColors.current
-    val isCard = account.type == AccountType.CARD
-    val limit = account.creditLimitMinor?.takeIf { it > 0 }
-
-    Card(
-        modifier = Modifier.width(172.dp),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = finance.cardSurface),
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+            // today
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                Modifier.fillMaxWidth().gutter().padding(top = 16.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.Bottom,
             ) {
+                Caption("Today", Modifier.weight(1f))
                 Text(
-                    account.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
+                    "All activity",
+                    style = type.footnote,
+                    color = palette.accent,
+                    modifier = Modifier.clickable(onClick = onAllActivity),
                 )
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                ) {
-                    Text(
-                        account.type.label(),
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                }
             }
-            Text(
-                Money.format(balanceMinor),
-                style = MaterialTheme.typography.titleLarge.tabular(),
-                fontWeight = FontWeight.Bold,
-                color = when {
-                    isCard && limit != null && balanceMinor >= limit -> finance.negative
-                    !isCard && balanceMinor < 0 -> finance.negative
-                    else -> MaterialTheme.colorScheme.onSurface
-                },
-            )
-            if (isCard && limit != null) {
-                val ratio = (balanceMinor.toFloat() / limit.toFloat()).coerceIn(0f, 1f)
-                ProgressTrack(
-                    ratio = ratio,
-                    fillColor = if (balanceMinor >= limit) finance.negative else finance.warning,
-                )
+
+            if (state.today.isEmpty()) {
                 Text(
-                    "owed · cap ${Money.format(limit)}",
-                    style = MaterialTheme.typography.labelSmall.tabular(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    "Nothing logged yet today.",
+                    style = type.secondary,
+                    color = palette.faint,
+                    modifier = Modifier.gutter().padding(top = 14.dp),
                 )
             } else {
-                Text(
-                    if (isCard) "owed" else "expected",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                state.today.take(4).forEach { tx ->
+                    LedgerRow(
+                        name = txTitle(tx),
+                        sub = txSub(tx, state.accountNames),
+                        amount = txAmount(tx),
+                        nameColor = txTitleColor(tx),
+                        subColor = if (tx.needsCategory) palette.accentQuiet else palette.dim,
+                        amountColor = txAmountColor(tx),
+                        flagged = tx.needsCategory,
+                        onClick = { onOpenTransaction(tx.id) },
+                    )
+                }
             }
+
+            // clear of the tab bar
+            Spacer(Modifier.height(104.dp))
         }
     }
 }
 
+/** Under plan, over it, or no plan at all — stated in one line, never as a gauge. */
 @Composable
-private fun MonthlyPulseCard(
-    report: com.moneytracker.domain.MonthReport,
-    modifier: Modifier = Modifier,
+private fun DriftLine(
+    report: MonthReport?,
+    hasPlan: Boolean,
+    daysLeft: Int,
+    tab: Int,
+    onPlan: () -> Unit,
 ) {
-    val finance = LocalFinanceColors.current
-    val over = report.total.drift > 0
-
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = finance.cardSurface),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text(
-                        "Spent to day ${report.throughDay}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        Money.format(report.total.actual),
-                        style = MaterialTheme.typography.headlineSmall.tabular(),
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (over) finance.negativeContainer else finance.positiveContainer,
-                ) {
-                    Text(
-                        "${Money.formatSigned(report.total.drift)} vs plan",
-                        style = MaterialTheme.typography.labelMedium.tabular(),
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (over) finance.negative else finance.positive,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    )
-                }
-            }
-
-            GroupBar("Daily", report.daily)
-            GroupBar("Fun", report.fun_)
-            GroupBar("Bills", report.bills)
-            GroupBar("One-off", report.oneOff)
-
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text("Fun left (carries over)", style = MaterialTheme.typography.bodySmall)
-                    Text(
-                        Money.formatSigned(report.funState.left),
-                        style = MaterialTheme.typography.bodySmall.tabular(),
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (report.funState.left < 0) finance.negative else finance.positive,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun GroupBar(label: String, figures: GroupFigures) {
-    val finance = LocalFinanceColors.current
-    val over = figures.drift > 0
-    val ratio = when {
-        figures.plan > 0 -> (figures.actual.toFloat() / figures.plan.toFloat()).coerceIn(0f, 1f)
-        figures.actual > 0 -> 1f
-        else -> 0f
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-            Text(
-                "${Money.format(figures.actual)} / ${Money.format(figures.plan)}",
-                style = MaterialTheme.typography.bodySmall.tabular(),
-                color = if (over) finance.negative else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        ProgressTrack(
-            ratio = ratio,
-            fillColor = if (over) finance.negative else finance.positive,
+    val palette = LocalMoney.current
+    val type = LocalMoneyType.current
+    if (!hasPlan) {
+        Text(
+            "No plan yet — set what a day costs and this gets a line to beat",
+            style = type.secondary,
+            color = palette.accentQuiet,
+            modifier = Modifier.gutter().clickable(onClick = onPlan),
         )
+        return
     }
-}
-
-@Composable
-private fun ProgressTrack(ratio: Float, fillColor: Color) {
-    val finance = LocalFinanceColors.current
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(6.dp)
-            .clip(RoundedCornerShape(3.dp))
-            .background(finance.trackBg),
-    ) {
-        if (ratio > 0f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(ratio.coerceIn(0.02f, 1f))
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(fillColor),
+    val drift = report?.total?.drift ?: 0L
+    Row(Modifier.gutter(), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .size(5.dp)
+                .background(if (drift > 0) palette.owed else palette.good, CircleShape),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            when {
+                drift > 0 -> "${Money.format(drift)} over plan"
+                drift < 0 -> "${Money.format(-drift)} under plan"
+                else -> "exactly on plan"
+            },
+            style = type.secondary,
+            color = palette.muted,
+        )
+        if (tab == 0 && daysLeft > 0) {
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.width(1.dp).height(11.dp).background(palette.ink.copy(alpha = 0.12f)))
+            Spacer(Modifier.width(10.dp))
+            Text(
+                "$daysLeft day${if (daysLeft == 1) "" else "s"} left",
+                style = type.secondary,
+                color = palette.dim,
             )
         }
     }
 }
 
+/**
+ * Where it went. Gold marks the group closest to its own edge — the one worth looking at —
+ * and every other group is ink, so a screen never has two things shouting.
+ */
 @Composable
-private fun SalaryChecklistCard(
-    items: List<SalaryChecklistItem>,
-    onLog: (SalaryChecklistItem) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val finance = LocalFinanceColors.current
-    val doneCount = items.count { it.completed }
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = finance.cardSurface),
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Salary day checklist", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "$doneCount / ${items.size} done",
-                    style = MaterialTheme.typography.labelMedium.tabular(),
-                    color = if (doneCount == items.size) finance.positive else finance.warning,
-                )
-            }
-            items.forEach { item ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(item.label, style = MaterialTheme.typography.bodyMedium)
+private fun GroupMeters(report: MonthReport) {
+    val palette = LocalMoney.current
+    val type = LocalMoneyType.current
+    val groups = listOf(
+        "Daily" to report.daily,
+        "Fun" to report.fun_,
+        "Bills" to report.bills,
+        "One-off" to report.oneOff,
+    )
+    fun fraction(figures: GroupFigures) =
+        if (figures.plan > 0) figures.actual.toFloat() / figures.plan.toFloat() else 0f
+
+    val tightest = groups.maxByOrNull { fraction(it.second) }?.first
+
+    Column(Modifier.gutter(), verticalArrangement = Arrangement.spacedBy(15.dp)) {
+        groups.forEach { (name, figures) ->
+            Column {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                    Text(name, style = type.row, color = palette.ink, modifier = Modifier.weight(1f))
+                    Text(Money.format(figures.actual), style = type.secondary, color = palette.muted)
+                    if (figures.plan > 0) {
                         Text(
-                            Money.format(item.amountMinor),
-                            style = MaterialTheme.typography.bodySmall.tabular(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            " of " + Money.format(figures.plan, withSymbol = false),
+                            style = type.secondary,
+                            color = palette.faint,
                         )
-                    }
-                    if (item.completed) {
-                        Icon(
-                            Icons.Filled.Check,
-                            contentDescription = "Done",
-                            tint = finance.positive,
-                        )
-                    } else if (item.fromAccountId != null && item.toAccountId != null && item.amountMinor > 0) {
-                        FilledTonalButton(onClick = { onLog(item) }) {
-                            Text("Log")
-                        }
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PaydayCard(
-    status: PaydayStatus,
-    projectedSpend: Long?,
-    modifier: Modifier = Modifier,
-) {
-    val finance = LocalFinanceColors.current
-    val fmt = DateTimeFormatter.ofPattern("d MMM")
-    val headline = when (status) {
-        is PaydayStatus.Arrived -> "Salary arrived ${status.onDate.format(fmt)}"
-        is PaydayStatus.InWindow ->
-            "In salary window (${status.windowStart.format(fmt)} – ${status.windowEnd.format(fmt)})"
-        is PaydayStatus.FixedCountdown -> when (status.daysRemaining) {
-            0 -> "Salary lands today"
-            1 -> "1 day to salary (${status.nextDate.format(fmt)})"
-            else -> "${status.daysRemaining} days to salary (${status.nextDate.format(fmt)})"
-        }
-        is PaydayStatus.WindowCountdown ->
-            "Salary in ${status.minDays}–${status.maxDays} days (${status.windowStart.format(fmt)} – ${status.windowEnd.format(fmt)})"
-    }
-
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = finance.cardSurface),
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(headline, style = MaterialTheme.typography.titleSmall.tabular(), fontWeight = FontWeight.SemiBold)
-            projectedSpend?.let { proj ->
-                val color = if (proj < 0) finance.negative else finance.positive
-                Text(
-                    "Projected Spend before salary: ${Money.format(proj)}",
-                    style = MaterialTheme.typography.bodySmall.tabular(),
-                    color = color,
+                Spacer(Modifier.height(7.dp))
+                Track(
+                    fraction = fraction(figures),
+                    color = if (name == tightest) palette.accent else palette.inkSoft,
                 )
             }
         }

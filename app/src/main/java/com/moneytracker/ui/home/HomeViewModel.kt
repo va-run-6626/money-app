@@ -32,6 +32,14 @@ data class CardLimitAlert(
 
 data class HomeState(
     val report: MonthReport? = null,
+    /** The same month measured against its whole plan, for the "whole month" tab. */
+    val wholeMonth: MonthReport? = null,
+    /** Cumulative spending per elapsed day, as a share of the whole month's plan. */
+    val curve: List<Float> = emptyList(),
+    val throughDay: Int = 1,
+    val daysInMonth: Int = 30,
+    val today: List<TransactionEntity> = emptyList(),
+    val accountNames: Map<Long, String> = emptyMap(),
     val balances: List<Pair<AccountEntity, Long>> = emptyList(),
     val uncategorised: Int = 0,
     val paydayStatus: PaydayStatus? = null,
@@ -75,6 +83,21 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 ?: FunState(0, plan.funPerMonthMinor, plan.funPerMonthMinor, 0, plan.funPerMonthMinor),
         )
 
+        val funState = chain[month]
+            ?: FunState(0, plan.funPerMonthMinor, plan.funPerMonthMinor, 0, plan.funPerMonthMinor)
+        val daysInMonth = MoneyClock.daysInMonth(month)
+        val wholeMonth = PlanCalculator.report(
+            month = month,
+            throughDay = daysInMonth,
+            plan = plan,
+            monthTransactions = monthLines,
+            funState = funState,
+        )
+        val today = MoneyClock.dateOf(now)
+        val todayRows = transactions
+            .filter { MoneyClock.dateOf(it.occurredAt) == today }
+            .sortedByDescending { it.occurredAt }
+
         val balanceMap = BalanceCalculator.balances(
             accounts.map { AccountSnapshot(it.id, it.type, it.openingMinor, it.openingAt) },
             lines,
@@ -110,6 +133,16 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
         HomeState(
             report = report,
+            wholeMonth = wholeMonth,
+            curve = PlanCalculator.spendCurve(
+                throughDay = MoneyClock.dayOfMonth(now),
+                monthTransactions = monthLines,
+                planTotalMinor = wholeMonth.total.plan,
+            ),
+            throughDay = MoneyClock.dayOfMonth(now),
+            daysInMonth = daysInMonth,
+            today = todayRows,
+            accountNames = accounts.associate { it.id to it.name },
             balances = accounts.map { it to (balanceMap[it.id] ?: it.openingMinor) },
             uncategorised = uncategorised,
             paydayStatus = payday,

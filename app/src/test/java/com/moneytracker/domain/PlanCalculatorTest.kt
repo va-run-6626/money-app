@@ -215,7 +215,7 @@ class PlanCalculatorTest {
     }
 
     @Test
-    fun `uncategorised spending is left out of the groups rather than guessed`() {
+    fun `uncategorised spending is counted but never guessed into a group`() {
         val march = YearMonth.of(2026, 3)
         val transactions = listOf(
             TxLine(TxKind.SPENDING, 25_000, 1, null, false, at(LocalDate.of(2026, 3, 1)), null),
@@ -223,6 +223,15 @@ class PlanCalculatorTest {
         val report = PlanCalculator.report(
             march, 1, plan, transactions, FunState(0, 500_000, 500_000, 0, 500_000),
         )
-        assertEquals(0L, report.total.actual)
+        // No group is guessed at...
+        assertEquals(0L, report.daily.actual)
+        assertEquals(0L, report.fun_.actual)
+        assertEquals(0L, report.bills.actual)
+        assertEquals(0L, report.oneOff.actual)
+        // ...but the money did leave the account, so the month's total has to say so. This
+        // used to assert zero, which let Home claim nothing had been spent while the balance
+        // disagreed. See UncategorisedSpendTest.
+        assertEquals(25_000L, report.total.actual)
+        assertEquals(25_000L, report.uncategorisedMinor)
     }
 }

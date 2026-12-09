@@ -638,3 +638,54 @@ about; `SetupStateTest` pins the hub mapping and what the ledger starts from.
 Next in Phase A: Home and Activity rebuilt on `ui/design`, then quick add, then the
 four-minute nudge (`AlarmManager`, replacing the fifteen-minute `UsageWatchWorker` period) and
 the end-of-day prompt. The charts are written and unused until Home lands.
+
+---
+
+## 10 December 2026 — Phase A, part two: Home and Activity
+
+### The screens
+
+**Home** is the pulse: the month's figure in the serif, your cumulative line against a dashed
+plan line, where it went, and what happened today. `PlanCurve` is the first of the four charts
+to be used in anger. Tabs are "To date" and "Whole month" — the artboard's third tab, Year,
+waits for the Summary screen, because faking it would mean inventing twelve months of figures.
+
+**Activity** is the ledger grouped by day, each day headed with what it cost. Search and the
+four filters (All, Needs a category, Moves, In) both work, in memory, over the loaded rows.
+`TransactionListScreen` is gone; `ActivityScreen` replaces it.
+
+**The tab bar** is now ours: no border, no fill, the page fading out underneath it, and a flat
+gold circle in the middle rather than a raised FAB. Icons are drawn in `Canvas` so their weight
+matches the hairlines around them. Settings has left the bar — it is reached from the button at
+the top right of Home, where you already are.
+
+### A lie the old Home was telling
+
+`PlanCalculator.report` built `total.actual` by adding up the four groups. Spending the app had
+captured but could not attribute belongs to no group, so it was counted nowhere: Home said
+**₹0 spent this month** while the SBI balance said **−₹101**. A test asserted this, under the
+name "uncategorised spending is left out of the groups rather than guessed" — the name is right
+about the groups and the assertion went further than the name, all the way to leaving the money
+out of the ledger's headline.
+
+`MonthReport` now carries `uncategorisedMinor`, `total.actual` includes it, and the groups still
+guess at nothing. The groups therefore do not add up to the total while anything is
+unattributed, which is the point: the gold row underneath says exactly how much and asks for a
+tap. `UncategorisedSpendTest` pins all of it, and the old test now asserts the sharper rule.
+
+`PlanCalculator.spendCurve` is new, with `SpendCurveTest`: cumulative spending per elapsed day
+as a share of the whole month's plan, so the chart cannot disagree with the figure above it.
+
+### Verified on the phone
+
+Home reads ₹101 with "₹101 counted, but not yet attributed"; Activity shows both captures under
+"Tuesday, 8 December" with the day total −₹101, gold dots, and "needs a category · SBI · 00:53".
+
+141 unit tests, no failures.
+
+### Resume point
+
+Still in Phase A: quick add on the design system, the four-minute nudge (`AlarmManager`,
+replacing the fifteen-minute `UsageWatchWorker` period) and the end-of-day prompt. Month,
+Accounts, Reconcile and Settings are still on the old Material layout — they work, they just
+have not been rebuilt yet.

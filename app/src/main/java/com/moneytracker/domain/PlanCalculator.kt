@@ -118,6 +118,12 @@ data class MonthReport(
     val bills: GroupFigures,
     val oneOff: GroupFigures,
     val total: GroupFigures,
+    /**
+     * Spending that has not been told what it was for yet. It is in [total] — the money did
+     * leave — but in none of the four groups, so the groups will not add up to the total while
+     * this is above zero. That gap is the point: it is what the "needs a category" row is for.
+     */
+    val uncategorisedMinor: Long,
     val funState: FunState,
     /** Shown on its own line, never counted as own spending. */
     val passThroughOut: Long,
@@ -129,6 +135,36 @@ data class MonthReport(
  * payday tracking, pre-salary Spend runway projection, and the Salary Day Checklist.
  */
 object PlanCalculator {
+
+    /**
+     * Cumulative spending through each elapsed day of [month], as a share of the whole month's
+     * plan. One value per day up to [throughDay], so 0.52 on day 24 means "by the end of the
+     * 24th you had spent 52% of what this month plans for".
+     *
+     * This is what the home screen's curve is drawn from, and it is deliberately a fraction
+     * rather than rupees: the chart then cannot disagree with the figure printed above it.
+     * Returns an empty list when there is nothing to measure against, because a curve with no
+     * line to beat says nothing at all.
+     */
+    fun spendCurve(
+        throughDay: Int,
+        monthTransactions: List<TxLine>,
+        planTotalMinor: Long,
+    ): List<Float> {
+        if (throughDay <= 0 || planTotalMinor <= 0) return emptyList()
+        val perDay = LongArray(throughDay + 1)
+        for (tx in monthTransactions) {
+            if (tx.kind != TxKind.SPENDING) continue
+            val day = MoneyClock.dayOfMonth(tx.occurredAt)
+            if (day in 1..throughDay) perDay[day] += tx.amountMinor
+        }
+        var running = 0L
+        return (1..throughDay).map { day ->
+            running += perDay[day]
+            running.toFloat() / planTotalMinor.toFloat()
+        }
+    }
+
 
     /** Sum of the daily budget for days 1..[throughDay], by each day's weekday type. */
     fun dailyPlan(month: YearMonth, throughDay: Int, plan: PlanInput): Long {
@@ -256,9 +292,16 @@ object PlanCalculator {
         // A one-off is by definition unplanned, so every rupee of it is drift.
         val oneOff = GroupFigures(plan = 0, actual = actual[CategoryGroup.ONE_OFF] ?: 0)
 
+        // Spending the app captured but could not attribute still left the account, so it
+        // belongs in the headline figure even though it belongs to no group yet. Leaving it
+        // out made Home claim nothing had been spent while the balance said otherwise.
+        val uncategorised = monthTransactions
+            .filter { it.kind == TxKind.SPENDING && it.categoryGroup == null }
+            .sumOf { it.amountMinor }
+
         val total = GroupFigures(
             plan = daily.plan + funFigures.plan + bills.plan + oneOff.plan,
-            actual = daily.actual + funFigures.actual + bills.actual + oneOff.actual,
+            actual = daily.actual + funFigures.actual + bills.actual + oneOff.actual + uncategorised,
         )
 
         val passThrough = monthTransactions.filter { it.kind == TxKind.PASS_THROUGH }
@@ -270,6 +313,7 @@ object PlanCalculator {
             bills = bills,
             oneOff = oneOff,
             total = total,
+            uncategorisedMinor = uncategorised,
             funState = funState,
             passThroughOut = passThrough.filter { !it.inflow }.sumOf { it.amountMinor },
             passThroughIn = passThrough.filter { it.inflow }.sumOf { it.amountMinor },
