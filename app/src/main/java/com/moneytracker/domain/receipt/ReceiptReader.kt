@@ -51,14 +51,34 @@ object ReceiptReader {
     ): ReceiptReading = ReceiptReading(
         templateId = template.id,
         appLabel = template.appLabel,
-        amountMinor = FieldRules.apply(template.amount, snapshot)
+        amountMinor = amountHit(template, snapshot)?.value
             ?.let(Money::parse)
             ?.takeIf { it > 0 && it <= MAX_PLAUSIBLE_PAISE },
+        alternativeAmountMinor = amountHit(template, snapshot)?.let(::mangledSignAlternative),
         direction = PaymentTextParser.directionIn(flat) ?: Direction.DEBIT.takeIf { looksPaid(flat) },
         payee = template.payee?.let { cleanPayee(FieldRules.apply(it, snapshot)) },
         reference = template.reference?.let { FieldRules.apply(it, snapshot) }?.takeIf { it.length >= 6 },
         accountHint = template.accountHint?.let { FieldRules.apply(it, snapshot) },
     )
+
+    private fun amountHit(template: ReceiptTemplate, snapshot: OcrSnapshot): FieldHit? =
+        FieldRules.find(template.amount, snapshot)
+
+    private val currencyMark = Regex("[\u20B9\u20A8]|\\brs\\.?|\\binr\\b", RegexOption.IGNORE_CASE)
+
+    /**
+     * When the rupee sign is misread as a digit, the amount gains a leading digit that is not
+     * really there: a receipt for ₹40 came back as `740`. If the sign is nowhere to be seen and
+     * the number starts with a 7 — the digit ₹ is most often mistaken for — the reading without
+     * it is offered as an alternative. Only ever offered, never applied: the text cannot say which
+     * is right, and the user is looking at the receipt.
+     */
+    private fun mangledSignAlternative(hit: FieldHit): Long? {
+        if (currencyMark.containsMatchIn(hit.sourceText)) return null
+        val digits = hit.value.trim()
+        if (digits.length < 2 || digits.first() != '7') return null
+        return Money.parse(digits.drop(1))?.takeIf { it > 0 }
+    }
 
     /** A receipt that says a payment succeeded, without naming the direction, is money going out. */
     private fun looksPaid(text: String): Boolean =

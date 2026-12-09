@@ -17,6 +17,15 @@ data class ReceiptReading(
     val reference: String? = null,
     val accountHint: String? = null,
     val occurredAt: Long? = null,
+    /**
+     * The other plausible reading of the amount.
+     *
+     * Recognisers mangle the rupee sign into whatever is nearest: a real receipt for ₹40 came back
+     * as `740`, and one for ₹679 as `T679`. When the sign turns into a digit the text alone cannot
+     * say which reading is right, so both are offered and the user — who is holding the receipt —
+     * decides with one tap.
+     */
+    val alternativeAmountMinor: Long? = null,
 ) {
     val missing: List<String>
         get() = buildList {

@@ -37,20 +37,30 @@ sealed interface FieldRule {
     data class Fallback(val rules: List<FieldRule>) : FieldRule
 }
 
+/** A value, and the line it was read from — the line matters for judging a mangled currency sign. */
+data class FieldHit(val value: String, val sourceText: String)
+
 object FieldRules {
 
-    /** Applies a rule and returns the text it found, or null. */
-    fun apply(rule: FieldRule, snapshot: OcrSnapshot): String? = when (rule) {
+    fun apply(rule: FieldRule, snapshot: OcrSnapshot): String? = find(rule, snapshot)?.value
+
+    /** Applies a rule and returns what it found, with its source line. */
+    fun find(rule: FieldRule, snapshot: OcrSnapshot): FieldHit? = when (rule) {
         is FieldRule.LargestTextIn -> snapshot
             .inBand(rule.band.top, rule.band.bottom)
             .mapNotNull { line -> capture(rule.pattern, line.text)?.let { line to it } }
             .maxByOrNull { (line, _) -> line.height }
-            ?.second
+            ?.let { (line, value) -> FieldHit(value, line.text) }
 
         is FieldRule.SameLineAfter -> snapshot.lines.firstNotNullOfOrNull { line ->
             val match = rule.label.find(line.text) ?: return@firstNotNullOfOrNull null
             val rest = line.text.substring(match.range.last + 1).trim(' ', ':', '·', '-')
-            if (rest.isBlank()) null else rule.pattern?.let { capture(it, rest) } ?: rest
+            if (rest.isBlank()) {
+                null
+            } else {
+                val value = rule.pattern?.let { capture(it, rest) } ?: rest
+                value?.let { FieldHit(it, line.text) }
+            }
         }
 
         is FieldRule.LineBelow -> {
@@ -60,7 +70,8 @@ object FieldRules {
                     .filter { it.top >= label.bottom - 0.002f && label.verticalGapTo(it) <= rule.maxGap }
                     .minByOrNull { it.top }
                     ?.let { below ->
-                        rule.pattern?.let { capture(it, below.text) } ?: below.text.trim()
+                        val value = rule.pattern?.let { capture(it, below.text) } ?: below.text.trim()
+                        value?.let { FieldHit(it, below.text) }
                     }
             }
         }
@@ -76,15 +87,16 @@ object FieldRules {
                             kotlin.math.abs(other.centreY - label.centreY) < label.height
                     }
                     .minByOrNull { it.left }
-                    ?.text
-                    ?.trim()
+                    ?.let { FieldHit(it.text.trim(), it.text) }
             }
         }
 
-        is FieldRule.FirstMatching -> snapshot.lines.firstNotNullOfOrNull { capture(rule.pattern, it.text) }
+        is FieldRule.FirstMatching -> snapshot.lines.firstNotNullOfOrNull { line ->
+            capture(rule.pattern, line.text)?.let { FieldHit(it, line.text) }
+        }
 
-        is FieldRule.Fallback -> rule.rules.firstNotNullOfOrNull { apply(it, snapshot) }
-    }?.takeIf { it.isNotBlank() }
+        is FieldRule.Fallback -> rule.rules.firstNotNullOfOrNull { find(it, snapshot) }
+    }?.takeIf { it.value.isNotBlank() }
 
     /** A pattern with a group returns that group; otherwise the whole match. */
     private fun capture(pattern: Regex, text: String): String? {

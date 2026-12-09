@@ -12,12 +12,28 @@ Design: `docs/RECEIPT_OCR_PLAN.md`. The recogniser returns a line per box with c
 spatial — "the amount is the tallest line in the top half", "the payee is the line below the To
 label" — with the text rules as a fallback.
 
-Verified against two **real** receipts shared from the phone:
+Verified against **four real receipts** shared from the phone:
 
 | Receipt | Read as | Result |
 | --- | --- | --- |
-| Slice payment, ₹679 to a person | Slice template | ₹679 · payee · ref 3451…167 · account 6320 |
-| Google Pay payment, ₹170 to Zepto | Google Pay template | ₹170 · Zepto · ref 6343…350 · account 4415 |
+| Slice payment, ₹679 to a person | Slice | ₹679 · payee · ref · account 6320 |
+| Google Pay, ₹170 to Zepto | Google Pay | ₹170 · Zepto · ref · account 4415 |
+| PhonePe, ₹14,615 to a person | PhonePe | ₹14,615 · payee · **UTR** · account 4415 |
+| Slice **card** spend, ₹40 at a tea shop | Slice | payee · ref · account 1234 · amount flagged (below) |
+
+PhonePe's layout is unlike the others — the amount sits to the *right* of the payee row rather than
+in a banner — and it prints two identifiers. The template prefers the **UTR**, because that is what
+a bank quotes for the same payment, which makes dedupe work across sources.
+
+### The rupee sign cannot be trusted
+
+Across four receipts the recogniser read ₹ three different ways: as the letter **T** (`T679`), as
+the digit **7** (`₹40` → `740`), and not at all (`₹170` → `170`). A leading letter is unambiguous
+and is stripped. A leading **7** is not: `740` is either ₹740 or ₹40, and no amount of text
+analysis can settle it.
+
+So the app does not pretend. It fills in the literal reading and offers the other one as a chip —
+*"or ₹40"* — with a line explaining why. One tap, and nothing is ever silently wrong.
 
 **Four bugs that only real receipts could have found:**
 

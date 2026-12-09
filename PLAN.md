@@ -186,5 +186,7 @@ Detailed design: `docs/RECEIPT_OCR_PLAN.md`.
 - [x] Phase 4: templates for GPay, Slice, PhonePe, Generic + **real** masked fixtures.
 - [x] Phase 5: share screen names the matched template and every field is correctable.
 - [x] Phase 6: dedupe wired through `saveReceipt`.
-- [ ] Fixtures for PhonePe, Paytm and a Slice card spend.
+- [x] Fixtures for PhonePe and a Slice card spend; PhonePe prefers the UTR.
+- [x] Ambiguous rupee sign surfaced as an alternative amount rather than guessed.
+- [ ] Fixture for Paytm, and for a receipt where money was received.
 - [ ] Confirm on the phone that re-sharing a receipt is refused as a duplicate.

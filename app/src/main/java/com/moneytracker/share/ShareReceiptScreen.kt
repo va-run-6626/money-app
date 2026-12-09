@@ -183,6 +183,27 @@ fun ShareReceiptScreen(sharedText: String, sharedImage: Uri?, onClose: () -> Uni
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     )
 
+                    result?.alternativeAmountMinor?.let { other ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    amount = Money.format(other, withSymbol = false).replace(",", "")
+                                },
+                                label = { Text("or ${Money.format(other)}") },
+                            )
+                        }
+                        Text(
+                            "The ₹ sign is easily misread as a digit, so this receipt could say " +
+                                "either amount. Check it against the receipt.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
