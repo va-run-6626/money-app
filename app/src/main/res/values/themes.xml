@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.MoneyTracker" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@android:color/white</item>
+    <!--
+      The app is dark only, by design: every artboard is drawn on #0A0A0B and the ink,
+      hairlines and the single gold accent are tuned for that one background. The window
+      background matches it exactly so there is no white flash before Compose draws.
+    -->
+    <style name="Theme.MoneyTracker" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:navigationBarColor">@color/page</item>
+        <item name="android:statusBarColor">@color/page</item>
     </style>
 </resources>

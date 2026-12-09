@@ -1,7 +1,22 @@
 package com.moneytracker.domain.model
 
-/** Hub holds salary and pays out; spend is daily money; card balance means amount owed. */
-enum class AccountType { HUB, SPEND, CARD, CASH }
+/**
+ * Hub holds salary and pays out; spend is daily money; card balance means amount owed;
+ * deposit is money you own but cannot spend today — an FD, a sweep, a recurring deposit.
+ */
+enum class AccountType { HUB, SPEND, CARD, CASH, DEPOSIT }
+
+/** Money you could spend today. A card is a debt, and a deposit is not reachable. */
+val AccountType.isSpendable: Boolean
+    get() = this == AccountType.HUB || this == AccountType.SPEND || this == AccountType.CASH
+
+/** Money you own that is not spendable today: it counts towards net worth and nothing else. */
+val AccountType.isParked: Boolean
+    get() = this == AccountType.DEPOSIT
+
+/** The one type whose balance means a debt rather than a holding. */
+val AccountType.isOwed: Boolean
+    get() = this == AccountType.CARD
 
 /** A transaction is exactly one of these. */
 enum class TxKind { SPENDING, PASS_THROUGH, MOVE, MONEY_IN, ADJUSTMENT }

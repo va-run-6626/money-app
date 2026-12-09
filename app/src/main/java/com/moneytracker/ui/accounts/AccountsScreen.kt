@@ -363,4 +363,5 @@ private fun typeHelp(type: AccountType): String = when (type) {
     AccountType.SPEND -> "Day-to-day spending account."
     AccountType.CARD -> "Credit card. Its balance is what you owe, and goes up when you spend."
     AccountType.CASH -> "Wallet cash. Entered by hand — no SMS for this one."
+    AccountType.DEPOSIT -> "An FD, sweep or RD. Counts towards what you own, never towards what you can spend."
 }

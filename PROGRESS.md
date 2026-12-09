@@ -499,3 +499,142 @@ wants fund, net-worth target) · month-end values (FD/MOD, investments, EPF) and
 `net worth = spend + hub + FD/MOD + wants + investments + EPF − card owed − loans` (EF is already
 inside hub + FD/MOD — never double count) · monthly summary rows · CSV import of past months from
 the sheet · release signing with one fixed keystore so all three phones update in place.
+
+---
+
+## 10 December 2026 — the design is done end to end, and the stack is decided
+
+### What changed in the product
+
+The product was re-scoped to an MVP and then designed through to the end before any
+more code. `docs/MVP_PLAN.md` is the spec; `docs/DESIGN_LANGUAGE.md` holds the tokens.
+
+- **Manual entry is the MVP.** Shared-receipt OCR is parked — the parser, the templates
+  and their tests all stay in the repo, with no UI entry point. Nothing in the MVP
+  depends on them.
+- **The nudge fires at four minutes**, not fifteen. Fifteen was a `WorkManager` limit,
+  not a choice. The MVP polls `UsageStatsManager` with `AlarmManager.setAndAllowWhileIdle`
+  on a five-minute window, only while the device is awake: four to six minutes typical,
+  no foreground service.
+- **A new end-of-day prompt at 21:30** for money received, because nobody logs income in
+  the moment. It lists whoever owes you, so it is two taps.
+- **Onboarding is six screens, one question each**: sign in, accounts, hub and spend
+  roles, a credit card, opening balances, ready. The plan is deliberately *not* in
+  onboarding — it is offered on the last screen as "now, or later".
+- **Trackers are one section**, reached from Accounts rather than the tab bar: loan
+  repayment, the monthly card bill, SIP planned against actual, EPF, plus net worth and
+  lending which already existed.
+- **Goals use concentric rings**, one per goal, outermost being the one that matters.
+
+### The permission change — read this before building
+
+The app now declares `INTERNET`, for Google sign-in and nothing else. That reverses the
+original "no network permission at all" constraint, which had been verified in the built
+APK with `aapt2 dump permissions`. The user chose this for the profile name and picture.
+
+The claim on the first-run screen and in Settings is now the narrower, true one: signing
+in is the only thing that ever leaves the phone; there is no server, no sync and no
+analytics. That is no longer provable from the manifest, so a release check should assert
+that no HTTP client, analytics SDK or backend is in the dependency list.
+
+### The stack, closed
+
+Native Kotlin with Jetpack Compose, and nothing else — reasons in `docs/MVP_PLAN.md`.
+Material 3 stays a dependency but not a look: the theme is ours. Charts are hand-drawn in
+Compose `Canvas`. Navigation Compose with type-safe routes. DataStore replaces the
+leftover `SharedPreferences`. Credential Manager + Google ID for sign-in — not the
+deprecated `GoogleSignInClient`.
+
+### The canvas
+
+28 artboards, all in the gold-on-black hairline language, at
+`https://claude.ai/artifact/HGU2f7Wotkqh9c2hxneNMs`:
+
+- Foundations (the design system, drawn with the real parts)
+- Daily loop: Home, Activity, Quick add, The nudge, End of the day, Month
+- Ledger: Accounts, Monthly reconcile, Net worth, Lending
+- Trackers: Trackers, Loan repayment, Card bill, SIP, EPF, Goals
+- First run: six numbered screens
+- Setup and review: The plan, Every month, Settings, Shared receipt (parked)
+- Flows: the three ways in, what is parked and why, the morph frames, the month cycle
+
+Checked: tags balanced, all internal links resolve, every frame matches the index, ring
+arcs match their circumferences, both fonts declared on all 28, no leftovers from the
+earlier skin.
+
+### Resume point
+
+Design is finished. The next code is **Phase A** from `docs/MVP_PLAN.md`: the six
+onboarding screens, quick add, the four-minute nudge, the end-of-day prompt, Home and
+Activity — built against `MoneyTheme` tokens, with the two fonts bundled as resources.
+The first job in the repo is the theme itself (colour, type, the hairline and track
+primitives, the three chart composables), because every screen depends on it.
+
+---
+
+## 10 December 2026 — Phase A, part one: the design system and the setup flow
+
+### What is in the app now
+
+**`ui/design/` — the design system, drawn rather than themed.**
+
+- `Tokens.kt` — the nine colours and the measurements, with `isSpendable` / `isParked` /
+  `isOwed` living in the domain so the maths and the UI cannot disagree.
+- `Type.kt` — Instrument Sans (variable, one file covers 400/500/600) and Instrument Serif,
+  both bundled from Google Fonts under the OFL, licences in `assets/licences/`.
+- `Primitives.kt` — `MoneyScreen`, `Rule`, `Caption`, `StepBar`, `Track`, `LedgerRow`,
+  `FieldRow`, `PickRow`, `MoneySwitch`, `PrimaryButton`, `OutlineButton`, `QuietButton`,
+  `TextTabs`, `SerifInput`, `TopWash`.
+- `Charts.kt` — `PlanCurve`, `DayBars`, `ConcentricRings`, `StreakBar`, all Compose `Canvas`.
+  They take fractions, never rupees, so a chart cannot disagree with the figure above it.
+
+`ui/theme/Theme.kt` is now dark only and feeds Material 3 from these tokens. `FinanceColors`
+stays as a shim so the screens written before the redesign still compile and no longer render
+in Roboto.
+
+**`ui/onboarding/` — six screens, one question each.** Sign in, accounts, hub and spend roles,
+a credit card, opening balances, ready. Nothing is written until the last button, so leaving
+half way leaves no half-built ledger. `MoneyRoot` gates on `StateKeys.SETUP_DONE`.
+
+**`auth/SignIn.kt`** — Credential Manager with Google ID behind a small interface, and typing
+your name as a first-class fallback rather than an error state.
+
+### Three things worth knowing
+
+1. **`AccountType.DEPOSIT` is new.** The design has FDs and sweeps — money you own that you
+   cannot spend — and the model had nowhere to put them. A move *into* a deposit is now
+   `MoveKind.SAVED` rather than a nameless transfer. No migration: the converter stores enum
+   names, and nothing matched on the type exhaustively except two label functions.
+
+2. **`INTERNET` is declared, and `ACCESS_NETWORK_STATE` came with Play Services auth.** That
+   is the whole cost of Google sign-in. `aapt2 dump permissions` on the debug APK now reads:
+   INTERNET, POST_NOTIFICATIONS, PACKAGE_USAGE_STATS, plus WorkManager's WAKE_LOCK,
+   RECEIVE_BOOT_COMPLETED and FOREGROUND_SERVICE.
+
+3. **The OAuth client id is not in the repo.** Put `googleWebClientId=…` in `local.properties`
+   and it flows into `BuildConfig.GOOGLE_WEB_CLIENT_ID`. Without it the app still builds and
+   runs: the Google button says so plainly and the name field is the path.
+
+### Verified on the phone, not just in a test
+
+Installed over the existing build (data preserved; the container backfills `SETUP_DONE` for
+any install that already has accounts, so a working ledger is never walked through setup).
+Setup itself can be opened on a debug build without wiping anything:
+
+    adb shell am start -n com.moneytracker/.ui.MainActivity --ez preview_setup true
+
+Two real bugs came out of looking at it on glass:
+
+- `SerifInput` was only as wide as its own text, so the name field was almost unhittable.
+  It now takes a `fill` flag, on for every field a thumb has to find.
+- `TextTabs` drew its underline *below* its own node, so the gold line landed on the helper
+  text underneath. It now sits on the node's bottom edge.
+
+129 unit tests, no failures. `AccountTypeTest` pins the three buckets every screen asks a type
+about; `SetupStateTest` pins the hub mapping and what the ledger starts from.
+
+### Resume point
+
+Next in Phase A: Home and Activity rebuilt on `ui/design`, then quick add, then the
+four-minute nudge (`AlarmManager`, replacing the fifteen-minute `UsageWatchWorker` period) and
+the end-of-day prompt. The charts are written and unused until Home lands.

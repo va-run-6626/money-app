@@ -8,6 +8,7 @@ import com.moneytracker.data.repo.AccountRepository
 import com.moneytracker.data.repo.CaptureRepository
 import com.moneytracker.data.repo.CategoryRepository
 import com.moneytracker.data.repo.PlanRepository
+import com.moneytracker.data.repo.StateKeys
 import com.moneytracker.data.repo.StateRepository
 import com.moneytracker.data.repo.TransactionRepository
 import com.moneytracker.capture.PaymentIngest
@@ -52,6 +53,11 @@ class AppContainer(context: Context) {
         scope.launch {
             Seeder.seedIfEmpty(db)
             capture.seedDefaultRulesIfEmpty()
+            // This phone was set up before the setup flow existed, so it has accounts but no
+            // flag. Mark it done rather than walking a working ledger through six questions.
+            if (state.get(StateKeys.SETUP_DONE) == null && accounts.count() > 0) {
+                state.put(StateKeys.SETUP_DONE, "1")
+            }
         }
     }
 }

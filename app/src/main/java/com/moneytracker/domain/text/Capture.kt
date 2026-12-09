@@ -98,6 +98,7 @@ object Capture {
     /** Infers the move kind from the source and destination account types. */
     fun inferMoveKind(fromType: AccountType?, toType: AccountType?): MoveKind = when {
         toType == AccountType.CARD -> MoveKind.CARD_PAYMENT
+        toType == AccountType.DEPOSIT -> MoveKind.SAVED
         fromType == AccountType.HUB && toType == AccountType.SPEND -> MoveKind.HUB_TO_SPEND
         else -> MoveKind.OTHER_TRANSFER
     }

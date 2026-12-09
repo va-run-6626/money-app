@@ -34,6 +34,7 @@ fun AccountType.label(): String = when (this) {
     AccountType.SPEND -> "Spend"
     AccountType.CARD -> "Card"
     AccountType.CASH -> "Cash"
+    AccountType.DEPOSIT -> "Deposit"
 }
 
 fun TxKind.label(): String = when (this) {

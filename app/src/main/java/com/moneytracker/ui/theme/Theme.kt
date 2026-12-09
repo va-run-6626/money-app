@@ -1,19 +1,35 @@
 package com.moneytracker.ui.theme
 
-import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import com.moneytracker.ui.design.InstrumentSans
+import com.moneytracker.ui.design.LocalMoney
+import com.moneytracker.ui.design.LocalMoneyType
+import com.moneytracker.ui.design.MoneyPalette
+import com.moneytracker.ui.design.MoneyType
 
+/**
+ * Dark only, and that is a decision rather than an omission: the whole design is drawn on one
+ * near-black page, and the ink levels, hairlines and the single gold accent are tuned for it.
+ * A light mode would need a second set of nine colours and a second set of judgements.
+ *
+ * The palette and the type scale live in [com.moneytracker.ui.design]; this file wires them
+ * into Compose and keeps Material 3 fed, because M3 is a dependency here, not a look.
+ */
+
+private val Palette = MoneyPalette()
+
+/**
+ * Carried over from the first build so the screens written before the redesign still compile.
+ * New screens read [LocalMoney] instead.
+ */
 @Immutable
 data class FinanceColors(
     val positive: Color,
@@ -26,59 +42,74 @@ data class FinanceColors(
     val trackBg: Color,
 )
 
-private val LightFinanceColors = FinanceColors(
-    positive = Color(0xFF0E8A4E),
-    positiveContainer = Color(0xFFE3F7EC),
-    negative = Color(0xFFD12F2F),
-    negativeContainer = Color(0xFFFDEAEA),
-    warning = Color(0xFFB45309),
-    warningContainer = Color(0xFFFEF3C7),
-    cardSurface = Color(0xFFF6F8FA),
-    trackBg = Color(0xFFE2E8F0),
+private val Finance = FinanceColors(
+    positive = Palette.good,
+    positiveContainer = Palette.good.copy(alpha = 0.12f),
+    negative = Palette.owed,
+    negativeContainer = Palette.owed.copy(alpha = 0.12f),
+    warning = Palette.accent,
+    warningContainer = Palette.accent.copy(alpha = 0.12f),
+    cardSurface = Color(0xFF141417),
+    trackBg = Palette.trackBase,
 )
 
-private val DarkFinanceColors = FinanceColors(
-    positive = Color(0xFF4ADE80),
-    positiveContainer = Color(0xFF132F22),
-    negative = Color(0xFFF87171),
-    negativeContainer = Color(0xFF3A1618),
-    warning = Color(0xFFFBBF24),
-    warningContainer = Color(0xFF33260E),
-    cardSurface = Color(0xFF1A1F26),
-    trackBg = Color(0xFF2B323C),
-)
-
-val LocalFinanceColors = staticCompositionLocalOf { LightFinanceColors }
+val LocalFinanceColors = staticCompositionLocalOf { Finance }
 
 /** Applies tabular numerals so ₹ columns and balances align vertically. */
 fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = "tnum")
 
-private val LightScheme = lightColorScheme(
-    primary = Color(0xFF0E8A4E),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFD6F5E3),
-    secondary = Color(0xFF1E40AF),
-    background = Color(0xFFFFFFFF),
-    surface = Color(0xFFFFFFFF),
-    surfaceVariant = Color(0xFFF1F5F9),
+private val Scheme = darkColorScheme(
+    primary = Palette.accent,
+    onPrimary = Palette.page,
+    primaryContainer = Palette.accent.copy(alpha = 0.14f),
+    onPrimaryContainer = Palette.accent,
+    secondary = Palette.muted,
+    onSecondary = Palette.page,
+    background = Palette.page,
+    onBackground = Palette.ink,
+    surface = Palette.page,
+    onSurface = Palette.ink,
+    surfaceVariant = Color(0xFF16161A),
+    onSurfaceVariant = Palette.muted,
+    outline = Palette.dim,
+    outlineVariant = Palette.hairline,
+    error = Palette.owed,
+    onError = Palette.page,
 )
 
-private val DarkScheme = darkColorScheme(
-    primary = Color(0xFF4ADE80),
-    onPrimary = Color(0xFF052E16),
-    primaryContainer = Color(0xFF14532D),
-    secondary = Color(0xFF93C5FD),
-    background = Color(0xFF0E1116),
-    surface = Color(0xFF0E1116),
-    surfaceVariant = Color(0xFF1A1F26),
-)
+/**
+ * M3's own scale, pointed at our two faces. The screens that have been rebuilt read the styles
+ * from [LocalMoneyType]; this keeps the ones that have not from rendering in Roboto.
+ */
+private val Material = MoneyType().let { money ->
+    Typography(
+        displayLarge = money.hero,
+        displayMedium = money.figure,
+        displaySmall = money.question,
+        headlineMedium = money.question,
+        headlineSmall = money.sectionQuestion,
+        titleLarge = money.title,
+        titleMedium = money.title.copy(fontSize = money.row.fontSize),
+        bodyLarge = money.row,
+        bodyMedium = money.secondary,
+        bodySmall = money.footnote,
+        labelLarge = money.button,
+        labelMedium = money.footnote,
+        labelSmall = money.caption,
+    )
+}
 
 @Composable
 fun MoneyTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
-    val scheme = if (dark) DarkScheme else LightScheme
-    val finance = if (dark) DarkFinanceColors else LightFinanceColors
-    CompositionLocalProvider(LocalFinanceColors provides finance) {
-        MaterialTheme(colorScheme = scheme, content = content)
+    CompositionLocalProvider(
+        LocalMoney provides Palette,
+        LocalMoneyType provides MoneyType(),
+        LocalFinanceColors provides Finance,
+    ) {
+        MaterialTheme(
+            colorScheme = Scheme,
+            typography = Material,
+            content = content,
+        )
     }
 }

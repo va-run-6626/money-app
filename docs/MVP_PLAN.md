@@ -1,0 +1,142 @@
+# MVP plan, and the stack it is built on
+
+Written 10 December 2026. This supersedes the capture sections of `docs/APP_PLAN.md`
+and `docs/RECEIPT_OCR_PLAN.md`; both stay in the repo as the record of what was tried.
+
+## The decision that shapes the MVP
+
+Automatic capture does not work on this phone, and we proved it rather than guessed:
+SBI stopped sending transaction SMS in November, neither GPay nor Slice posts a
+notification for a payment, and reading the payment screen with an AccessibilityService
+makes UPI refuse the payment outright.
+
+So the MVP does not try to be clever. **You log payments by hand, and the app's whole
+job is to make that cost a few seconds and to remind you when you forget.** Shared-receipt
+OCR is parked — the parser and templates are written and unit-tested, but nothing in the
+MVP depends on them.
+
+### In the MVP
+
+- Manual entry: quick add from the home screen shortcut and the centre button.
+- The nudge: you opened a payment app, four minutes passed, the app asks once.
+- The end-of-day prompt: "anything come in today?" — money received is almost never
+  logged in the moment, so it gets its own catch-up at the end of the day.
+- Onboarding: six screens, one question each, Google sign-in for your name.
+- The ledger: accounts, hub/spend roles, a credit card whose balance is what you owe.
+- Home, Activity, Month, Accounts, monthly reconcile.
+- Trackers: loan repayment, the card's monthly bill, SIP planned vs actual, EPF.
+- Goals with concentric progress.
+
+### Not in the MVP
+
+- Shared-receipt OCR (code stays, no UI entry point).
+- Bank SMS reading (removed, tagged `sms-capture-v1`).
+- Screen reading of any kind (removed, tagged `screen-capture-v1`).
+- CSV import from the old sheet, cloud backup, sharing between the three of us.
+
+## The nudge, precisely
+
+The target is four minutes after you leave a payment app. What Android actually permits:
+
+- We cannot be told when another app opens. Without the AccessibilityService, the only
+  signal is `UsageStatsManager`, which must be polled.
+- `WorkManager`'s shortest periodic interval is fifteen minutes, which is where the old
+  fifteen-minute figure came from. It is a scheduler limit, not a design choice.
+
+So the MVP polls with `AlarmManager.setAndAllowWhileIdle` on a five-minute window, and
+only while the device is awake — no foreground service, no persistent notification, no
+wakelocks. Plus an immediate check whenever our own app is opened, which costs nothing.
+
+- Typical nudge latency: four to six minutes after you close the payment app.
+- Worst case, phone idle in a pocket: it waits for the next time the device wakes.
+- Anything the nudge misses, the end-of-day prompt catches.
+
+Rules that do not change: one nudge per payment-app session, never a second for the same
+session, nothing at all between 23:30 and 07:30, and a payment logged by hand within
+ninety minutes of a nudge merges into that row rather than adding one.
+
+## Onboarding — six screens, one question each
+
+1. **Sign in.** Google sign-in, for your name and picture only.
+2. **Your accounts.** Add each one by name and kind.
+3. **Roles.** Which account the salary lands in (the hub), which you spend from.
+4. **A credit card?** Limit, statement day, due day — or skip.
+5. **Today's balances.** One figure per account; this is the ledger's starting point.
+6. **Ready.** Turn on the nudge, grant usage access, start logging.
+
+The plan — day types, pots, bills, moves — is deliberately *not* in onboarding. It is
+offered on screen six as "set this up now, or later", because nobody can answer "what
+does a normal day cost you" in their first minute with an app.
+
+## Trackers — one section, five screens
+
+Reached from Accounts, not from the tab bar: these are weekly and monthly screens, and
+the tab bar is for the daily loop.
+
+| Tracker | The question it answers |
+|---|---|
+| Loan repayment | How many EMIs left, how much interest, what does paying extra do |
+| Card bill | What will this month's bill be, and is the money for it there |
+| SIP planned vs actual | Did I actually invest what I said I would, and what is it worth |
+| EPF | What has gone in this year, mine and theirs, and where it stands |
+| Net worth | Is the line going up (already built) |
+| Lending | What is out with friends, and what came back (already built) |
+
+Current value for SIP and EPF is typed in by hand — the app has no market data and will
+not be fetching any.
+
+## The stack
+
+**Native Kotlin with Jetpack Compose. Nothing else.** This was an open question and it
+is now closed, so there is one answer to build against.
+
+Why not the alternatives:
+
+- **Flutter / React Native** — there is no second platform. Three people, three Android
+  phones. Both frameworks would also put a bridge between us and the two platform APIs
+  the product depends on: `UsageStatsManager` for the nudge and `AlarmManager` for its
+  timing. And the domain layer — money, the plan calculator, dedupe — is already pure
+  Kotlin with tests behind it.
+- **Kotlin Multiplatform** — pays for itself when an iOS target appears. Until then it
+  is a source-set tax on a one-platform app.
+- **Views and XML** — the design language is hairlines, bespoke charts and one morph
+  transition. Compose draws all three in less code than a `RecyclerView` adapter takes.
+
+What that means concretely:
+
+| Layer | Choice | Note |
+|---|---|---|
+| UI | Compose, Material 3 as a *dependency only* | Our own `MoneyTheme` tokens; M3 components are used sparingly, because the design has no cards and no filled chips |
+| Type | Instrument Sans + Instrument Serif, bundled | Both OFL. No downloadable fonts, no network at render time |
+| Charts | Compose `Canvas` by hand | A line, bars, and concentric rings. A chart library would fight every rule in `docs/DESIGN_LANGUAGE.md` |
+| Navigation | Navigation Compose, type-safe routes | ~20 destinations now; a hand-rolled state holder stops paying off around eight |
+| Data | Room, exported schemas, migrations | Already at v3 |
+| Settings | DataStore (Preferences) | Replaces the odd `SharedPreferences` left over |
+| Background | AlarmManager for the nudge, WorkManager for the daily prompt and backup | See the nudge section for why both |
+| Auth | Credential Manager + Google ID | `GoogleSignInClient` is deprecated; do not use it |
+| DI | `AppContainer` by hand | No Hilt. It has stayed readable through nine milestones |
+| Money | `Long` paise everywhere | Never `Double`, never `Float` |
+
+### The permission change
+
+The app now declares `INTERNET`, for Google sign-in and nothing else. The promise that
+replaces "no internet permission at all" has to be the true one, and it is narrower:
+
+> It signs you in, and that is the only thing it ever sends. Your ledger is a file on
+> this phone. There is no server, no sync, no analytics, and no copy of your money
+> anywhere else.
+
+Both the first-run screen and Settings say exactly that now. Worth keeping honest: the
+old claim was verifiable with `aapt2 dump permissions`, and this one is not. What is
+still verifiable is that there is no HTTP client, no analytics SDK and no backend in the
+dependency list, and a release check should assert that.
+
+## Build order
+
+- **A — the loop.** Onboarding 1–6, quick add, the nudge, the end-of-day prompt, Home,
+  Activity. Nothing else matters until logging a payment is a habit.
+- **B — the month.** Month, Accounts, reconcile, the plan screen.
+- **C — the trackers.** Card bill first (it is the one with a deadline), then loan
+  repayment, then SIP and EPF. Goals with concentric rings.
+- **D — keeping it.** Release keystore, SAF backup and a restore drill on a second phone.
+- **Later.** Shared-receipt OCR wired back up; CSV import; bank SMS if SBI ever resumes.

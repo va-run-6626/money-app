@@ -3,11 +3,13 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!--
-      Belt and braces: text recognition is bundled and offline, but if any library ever tries to
-      merge INTERNET into this manifest, it is removed here. The app must never be able to talk to
-      a network.
+      INTERNET is declared for exactly one thing: Google sign-in on the first screen, through
+      Credential Manager. Nothing else in the app opens a connection — there is no HTTP client,
+      no analytics SDK and no backend in the dependency list, and text recognition is bundled
+      and runs on the device. The ledger is a file on this phone and never leaves it except
+      through a backup the user writes themselves.
     -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- Capture asks what each payment was for; it needs no other permission in the manifest. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -17,8 +19,8 @@
         tools:ignore="ProtectedPermissions" />
 
     <!--
-      Deliberately NO android.permission.INTERNET. This app never talks to a network.
-      Backup leaves the device only through the Storage Access Framework, which needs no permission.
+      Backup leaves the device only through the Storage Access Framework, which needs no
+      permission and no network.
     -->
 
     <application

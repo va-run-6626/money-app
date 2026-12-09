@@ -1,0 +1,31 @@
+package com.moneytracker.data.repo
+
+/**
+ * Keys in the key-value table, in one place so two features cannot pick the same string.
+ * Values are always text: this table is for small facts and settings, never for money.
+ */
+object StateKeys {
+    /** "1" once the six setup screens have been completed. Nothing else gates the app. */
+    const val SETUP_DONE = "setup_done"
+
+    /** From Google sign-in, or typed. Used to greet you and for nothing else. */
+    const val PROFILE_NAME = "profile_name"
+    const val PROFILE_PICTURE = "profile_picture"
+
+    /** Account ids quick add offers first, in order — the answer to "what do you spend from". */
+    const val QUICK_ADD_ACCOUNTS = "quickadd_accounts"
+
+    /** Whether the four-minute nudge is on. */
+    const val NUDGE_AFTER_PAYMENT = "nudge_after_payment"
+
+    /** Whether the end-of-day prompt is on. */
+    const val NUDGE_END_OF_DAY = "nudge_end_of_day"
+
+    /**
+     * A card's statement and due day of month. The account table has no columns for these
+     * because only the card bill planner needs them.
+     */
+    fun cardStatementDay(accountId: Long) = "card_statement_day_$accountId"
+
+    fun cardDueDay(accountId: Long) = "card_due_day_$accountId"
+}

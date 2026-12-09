@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#1B5E20</color>
+    <color name="ic_launcher_background">#0A0A0B</color>
+    <!-- Must stay in step with MoneyPalette.page in ui/design/Tokens.kt. -->
+    <color name="page">#0A0A0B</color>
 </resources>

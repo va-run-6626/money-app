@@ -1,6 +1,8 @@
 package com.moneytracker.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -12,6 +14,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -22,7 +26,13 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.navArgument
+import com.moneytracker.data.repo.StateKeys
+import com.moneytracker.ui.common.container
+import com.moneytracker.ui.design.LocalMoney
+import com.moneytracker.ui.onboarding.OnboardingFlow
+import kotlinx.coroutines.flow.map
 import com.moneytracker.ui.activity.ManualEntryScreen
 import com.moneytracker.ui.accounts.AccountsScreen
 import com.moneytracker.ui.accounts.ReconcileScreen
@@ -37,8 +47,27 @@ import com.moneytracker.ui.activity.TransactionListScreen
 
 private const val ENTRY_ROUTE = "entry"
 
+/**
+ * Setup runs before anything else, and only once. While the flag is still being read the screen
+ * stays the page colour rather than flashing one state and then the other.
+ */
 @Composable
-fun MoneyRoot(openTxId: Long? = null) {
+fun MoneyRoot(openTxId: Long? = null, forceSetup: Boolean = false) {
+    val container = container()
+    val setUp: Boolean? by remember(container) {
+        container.state.observe(StateKeys.SETUP_DONE).map { it == "1" }
+    }.collectAsStateWithLifecycle(initialValue = null)
+
+    when {
+        forceSetup -> OnboardingFlow(onDone = {})
+        setUp == null -> Box(Modifier.fillMaxSize().background(LocalMoney.current.page))
+        setUp == false -> OnboardingFlow(onDone = {})
+        else -> MainApp(openTxId)
+    }
+}
+
+@Composable
+private fun MainApp(openTxId: Long?) {
     val nav = rememberNavController()
 
     LaunchedEffect(openTxId) {
