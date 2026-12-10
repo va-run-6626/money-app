@@ -816,3 +816,54 @@ the rest of the month is still there.
 Look at Month, Accounts, Reconcile and the plan on a charged phone before trusting them.
 After that: the trackers section (loan, card bill, SIP, EPF), which is Phase C, and Settings,
 which is the last screen still on the old layout.
+
+---
+
+## 10 December 2026 — Phase C, part one: the maths, the tables, the card bill
+
+### Two calculators, written before any screen could show them off
+
+`LoanCalculator` — ordinary amortisation: the EMI a bank would quote, what is owed after n
+payments, how that splits into principal and interest both ways, and what paying extra would
+save. Money is `Long` paise at every boundary; doubles only on the inside, rounded once on the
+way out. A payment too small to cover the interest returns null rather than a number.
+
+Writing its tests caught a real defect: `ceil()` on the month count invented a phantom month,
+because the formula lands on 29.0000015 once the EMI and the balance have each been rounded to
+paise. There is now an epsilon of a thousandth of a month — thirty times smaller than any
+part-month a borrower would recognise, far larger than the rounding noise.
+
+`CardCycle` — a card's month is not the calendar's. Statement day and due day are different
+dates, so "what I spent this month" and "what this month's bill is" are different figures.
+Days clamp to the length of their month: a card cut on the 31st is cut on the 28th in February.
+
+### Four new tables
+
+`loans`, `sips`, `holdings` and `goals`, at schema version 4. Four new tables and not one change
+to an existing one, so nothing already in the ledger can be disturbed.
+
+The migration SQL was checked column by column against the schema Room exports and will validate
+against, then run against the real database on the phone: no crash, ledger intact. Worth noting
+the build has no `fallbackToDestructiveMigration`, so a wrong migration crashes rather than
+quietly wiping anything.
+
+### The card bill
+
+The first tracker, and the one with a deadline. It answers what the next bill will be and
+whether the money for it is there — asked before the bill arrives, which is the only time the
+answer is any use. The statement period is drawn as one line with the cut marked on it, the
+statement and due days are set with steppers on the screen itself, and the last six bills are
+summed over their own windows rather than over calendar months. Reached from the card on
+Accounts.
+
+179 unit tests, no failures.
+
+### Not done yet in Phase C
+
+The loan, SIP, EPF and goals screens, and the trackers index that ties them together. The
+tables and the arithmetic they need are in; what is missing is the screens and the small
+editors to create a loan or a SIP in the first place.
+
+The card bill screen itself has only been seen in its empty state — there is no credit card in
+the ledger on this phone, and inventing one to take a screenshot would have put a fake account
+in a real ledger.

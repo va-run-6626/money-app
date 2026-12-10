@@ -44,7 +44,7 @@ import com.moneytracker.ui.design.gutter
  * is the order the questions arrive in.
  */
 @Composable
-fun AccountsScreen(onReconcile: () -> Unit) {
+fun AccountsScreen(onReconcile: () -> Unit, onCardBill: () -> Unit = {}) {
     val appContainer = container()
     val viewModel: AccountsViewModel = viewModel(factory = factoryOf { AccountsViewModel(appContainer) })
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
@@ -159,7 +159,13 @@ fun AccountsScreen(onReconcile: () -> Unit) {
                         )
                     }
                 }
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(16.dp))
+                LedgerRow(
+                    name = "What this month's bill will be",
+                    sub = "and whether the money for it is there",
+                    onClick = onCardBill,
+                )
+                Spacer(Modifier.height(4.dp))
                 Rule()
             }
 

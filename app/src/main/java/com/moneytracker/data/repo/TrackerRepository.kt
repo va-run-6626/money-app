@@ -1,0 +1,31 @@
+package com.moneytracker.data.repo
+
+import com.moneytracker.data.local.GoalEntity
+import com.moneytracker.data.local.HoldingEntity
+import com.moneytracker.data.local.LoanEntity
+import com.moneytracker.data.local.SipEntity
+import com.moneytracker.data.local.TrackerDao
+import kotlinx.coroutines.flow.Flow
+
+class TrackerRepository(private val dao: TrackerDao) {
+
+    val loans: Flow<List<LoanEntity>> = dao.observeLoans()
+    val sips: Flow<List<SipEntity>> = dao.observeSips()
+    val holdings: Flow<List<HoldingEntity>> = dao.observeHoldings()
+    val goals: Flow<List<GoalEntity>> = dao.observeGoals()
+
+    suspend fun allLoans(): List<LoanEntity> = dao.allLoans()
+    suspend fun allSips(): List<SipEntity> = dao.allSips()
+    suspend fun allHoldings(): List<HoldingEntity> = dao.allHoldings()
+    suspend fun allGoals(): List<GoalEntity> = dao.allGoals()
+
+    suspend fun save(loan: LoanEntity): Long = dao.upsertLoan(loan)
+    suspend fun save(sip: SipEntity): Long = dao.upsertSip(sip)
+    suspend fun save(holding: HoldingEntity): Long = dao.upsertHolding(holding)
+    suspend fun save(goal: GoalEntity): Long = dao.upsertGoal(goal)
+
+    suspend fun delete(loan: LoanEntity) = dao.deleteLoan(loan)
+    suspend fun delete(sip: SipEntity) = dao.deleteSip(sip)
+    suspend fun delete(holding: HoldingEntity) = dao.deleteHolding(holding)
+    suspend fun delete(goal: GoalEntity) = dao.deleteGoal(goal)
+}

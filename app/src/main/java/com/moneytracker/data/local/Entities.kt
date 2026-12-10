@@ -242,3 +242,82 @@ data class KvEntity(
     @PrimaryKey val key: String,
     val value: String,
 )
+
+/**
+ * A loan you are repaying. The four facts a borrower actually knows — what was borrowed, the
+ * rate, the term and the EMI — plus how many payments have gone out. Everything else the loan
+ * screen shows is derived by [com.moneytracker.domain.track.LoanCalculator], never stored, so
+ * the two can never drift apart.
+ */
+@Entity(tableName = "loans")
+@Serializable
+data class LoanEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val principalMinor: Long,
+    val annualRatePercent: Double,
+    val months: Int,
+    val emiMinor: Long,
+    /** Day of the month the EMI leaves. */
+    val emiDay: Int = 1,
+    val paymentsMade: Int = 0,
+    /** Which account it leaves from, when the user has said. */
+    val fromAccountId: Long? = null,
+    val archived: Boolean = false,
+)
+
+/**
+ * A standing investment: what you said you would put in each month, what actually went in, and
+ * what it is worth now. The value is typed by hand — this app holds no market data and never
+ * will — so [valueUpdatedAt] matters as much as the figure.
+ */
+@Entity(tableName = "sips")
+@Serializable
+data class SipEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val monthlyMinor: Long,
+    val onDay: Int = 1,
+    val monthsPlanned: Int = 12,
+    val monthsPaid: Int = 0,
+    val investedMinor: Long = 0,
+    val valueMinor: Long = 0,
+    val valueUpdatedAt: Long = 0,
+    val fromAccountId: Long? = null,
+    val archived: Boolean = false,
+)
+
+/**
+ * Something you own that only you can read the balance of — EPF above all. There is no feed a
+ * phone can subscribe to, so this is a number copied from a passbook, and the app's job is to
+ * remember when you last copied it.
+ */
+@Entity(tableName = "holdings")
+@Serializable
+data class HoldingEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val balanceMinor: Long = 0,
+    val updatedAt: Long = 0,
+    /** This year, split the way a payslip splits it. */
+    val yourShareMinor: Long = 0,
+    val employerShareMinor: Long = 0,
+    val interestMinor: Long = 0,
+    val note: String? = null,
+    val archived: Boolean = false,
+)
+
+/** Something you are saving towards, and how far along it is. */
+@Entity(tableName = "goals")
+@Serializable
+data class GoalEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val targetMinor: Long,
+    val currentMinor: Long = 0,
+    /** Optional: the date you want it by. */
+    val byDate: Long? = null,
+    val note: String? = null,
+    val sortOrder: Int = 0,
+    val archived: Boolean = false,
+)

@@ -25,8 +25,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ScanStateEntity::class,
         MerchantRuleEntity::class,
         KvEntity::class,
+        LoanEntity::class,
+        SipEntity::class,
+        HoldingEntity::class,
+        GoalEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -37,6 +41,7 @@ abstract class MoneyDatabase : RoomDatabase() {
     abstract fun plan(): PlanDao
     abstract fun capture(): CaptureDao
     abstract fun state(): StateDao
+    abstract fun trackers(): TrackerDao
 
     companion object {
         const val NAME = "money.db"
@@ -76,9 +81,81 @@ abstract class MoneyDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * The trackers arrive: a loan you are repaying, standing investments, holdings only you
+         * can read the balance of, and what you are saving towards. Four new tables and not one
+         * change to an existing one, so nothing already in the ledger can be disturbed by it.
+         */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `loans` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `principalMinor` INTEGER NOT NULL,
+                        `annualRatePercent` REAL NOT NULL,
+                        `months` INTEGER NOT NULL,
+                        `emiMinor` INTEGER NOT NULL,
+                        `emiDay` INTEGER NOT NULL,
+                        `paymentsMade` INTEGER NOT NULL,
+                        `fromAccountId` INTEGER,
+                        `archived` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `sips` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `monthlyMinor` INTEGER NOT NULL,
+                        `onDay` INTEGER NOT NULL,
+                        `monthsPlanned` INTEGER NOT NULL,
+                        `monthsPaid` INTEGER NOT NULL,
+                        `investedMinor` INTEGER NOT NULL,
+                        `valueMinor` INTEGER NOT NULL,
+                        `valueUpdatedAt` INTEGER NOT NULL,
+                        `fromAccountId` INTEGER,
+                        `archived` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `holdings` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `balanceMinor` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        `yourShareMinor` INTEGER NOT NULL,
+                        `employerShareMinor` INTEGER NOT NULL,
+                        `interestMinor` INTEGER NOT NULL,
+                        `note` TEXT,
+                        `archived` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `goals` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `targetMinor` INTEGER NOT NULL,
+                        `currentMinor` INTEGER NOT NULL,
+                        `byDate` INTEGER,
+                        `note` TEXT,
+                        `sortOrder` INTEGER NOT NULL,
+                        `archived` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
         fun build(context: Context): MoneyDatabase =
             Room.databaseBuilder(context, MoneyDatabase::class.java, NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
     }
 }

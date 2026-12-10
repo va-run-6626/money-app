@@ -10,6 +10,7 @@ import com.moneytracker.data.repo.CategoryRepository
 import com.moneytracker.data.repo.PlanRepository
 import com.moneytracker.data.repo.StateKeys
 import com.moneytracker.data.repo.StateRepository
+import com.moneytracker.data.repo.TrackerRepository
 import com.moneytracker.data.repo.TransactionRepository
 import com.moneytracker.capture.PaymentIngest
 import kotlinx.coroutines.CoroutineScope
@@ -43,6 +44,8 @@ class AppContainer(context: Context) {
     val state: StateRepository by lazy { StateRepository(db.state()) }
 
     val plan: PlanRepository by lazy { PlanRepository(db.plan()) }
+
+    val trackers: TrackerRepository by lazy { TrackerRepository(db.trackers()) }
 
     val backup: BackupService by lazy { BackupService(appContext, db, state) }
 

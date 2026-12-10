@@ -33,10 +33,12 @@ import com.moneytracker.ui.onboarding.OnboardingFlow
 import com.moneytracker.ui.plan.PlanSettingsScreen
 import com.moneytracker.ui.quickadd.QuickAddScreen
 import com.moneytracker.ui.settings.SettingsScreen
+import com.moneytracker.ui.trackers.CardBillScreen
 import kotlinx.coroutines.flow.map
 
 private const val ENTRY_ROUTE = "entry"
 private const val QUICK_ADD_ROUTE = "quickadd"
+private const val CARD_BILL_ROUTE = "trackers/card"
 
 /**
  * Setup runs before anything else, and only once. While the flag is still being read the
@@ -84,7 +86,13 @@ private fun MainApp(openTxId: Long?) {
             }
             composable(TopLevel.MONTH.route) { MonthScreen() }
             composable(TopLevel.ACCOUNTS.route) {
-                AccountsScreen(onReconcile = { nav.navigate("accounts/reconcile") })
+                AccountsScreen(
+                    onReconcile = { nav.navigate("accounts/reconcile") },
+                    onCardBill = { nav.navigate(CARD_BILL_ROUTE) },
+                )
+            }
+            composable(CARD_BILL_ROUTE) {
+                CardBillScreen(onBack = { nav.popBackStack() })
             }
             composable(
                 route = "$ENTRY_ROUTE?id={id}",
