@@ -900,3 +900,49 @@ own app displays.
 
 On 10 December the sheet says the card owes ₹17,500. The card itself says ₹18,660.00. That gap
 is a day or two of unentered spending, which is the entire reason this app exists.
+
+---
+
+## 10 December 2026 — a line you draw yourself, and the sheet's numbers in the app
+
+### The alert is now a feature, not a mislabelled column
+
+The old `creditLimitMinor` was never a credit limit: its own editor called it "Alert limit" and
+suggested ₹3,500. That is a rule somebody set for themselves. Reading it as a credit limit — as
+the card bill screen did — turned "warn me past ₹3,500" into "your limit is ₹3,500", and a card
+owing ₹17,500 would have been reported at **500% of its limit**.
+
+Accounts now carry `alertAtMinor` and `alertWhenAbove`: a line you draw yourself, in either
+direction. On a card it means "tell me once I owe more than this"; on an account you spend from,
+"tell me once it drops below this". `creditLimitMinor` is free to mean what its name says.
+Schema 5 moves the old values across rather than letting them change meaning in place.
+
+`AccountAlert` is five lines and pure, with tests. Nothing derives it, so nothing can argue with
+it — the app's one job is to honour the number exactly. Home shows any account that has crossed
+its line, not just cards.
+
+### Backups carry the trackers
+
+`BackupFile` gained loans, sips, holdings and goals; schema version 2. A restore before this
+would have silently dropped a loan.
+
+### The sheet is in the app
+
+`tools/import_sheet.py` builds a restore file from the the spreadsheet sheet. Four accounts with
+their 9 December balances, the whole plan, the brother's loan, EPF, and two goals. Loaded through
+the app's own restore path rather than new import code, so nothing untested touches the database.
+
+The one thing deliberately left out is the daily transaction history. The sheet's rows cannot be
+replayed without guessing: on 25 November it shows Daily ₹700 and Pass-through ₹200 with no
+"paid by" marked, so Slice should fall ₹900 — the sheet says it fell ₹500, which is ₹700 − ₹200.
+The pass-through is folded inside Daily on that row and was card-paid. A ledger that disagrees
+with its own source is worse than a short one, so balances are set as of 9 December and the
+history is still a question.
+
+Verified on the phone: Home reads ₹12,000 under plan with 21 days left, Daily ₹0 of ₹1,500
+(which is exactly the ten elapsed days of near, far and Sunday rates), Bills ₹0 of ₹9,000, and
+the card's own line has tripped.
+
+A copy of the database as it was before the import is in the session scratchpad.
+
+184 unit tests, no failures.

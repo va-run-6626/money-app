@@ -144,6 +144,21 @@ fun HomeScreen(
                 Rule()
             }
 
+            state.alerts.forEach { alert ->
+                Spacer(Modifier.height(4.dp))
+                LedgerRow(
+                    name = alert.accountName + if (alert.whenAbove) " is past your line" else " is below your line",
+                    sub = Money.format(alert.balanceMinor) +
+                        (if (alert.whenAbove) " owed, against the " else ", against the ") +
+                        Money.format(alert.alertAtMinor) + " you set",
+                    nameColor = palette.ink,
+                    subColor = palette.accentQuiet,
+                    flagged = true,
+                    onClick = onAllActivity,
+                )
+                Rule(faint = true)
+            }
+
             if (state.uncategorised > 0) {
                 Spacer(Modifier.height(4.dp))
                 LedgerRow(

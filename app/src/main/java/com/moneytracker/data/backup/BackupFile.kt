@@ -4,6 +4,9 @@ import com.moneytracker.data.local.AccountEntity
 import com.moneytracker.data.local.BillEntity
 import com.moneytracker.data.local.CategoryEntity
 import com.moneytracker.data.local.DayTypeEntity
+import com.moneytracker.data.local.GoalEntity
+import com.moneytracker.data.local.HoldingEntity
+import com.moneytracker.data.local.LoanEntity
 import com.moneytracker.data.local.KvEntity
 import com.moneytracker.data.local.MerchantRuleEntity
 import com.moneytracker.data.local.NeedsReviewEntity
@@ -11,6 +14,7 @@ import com.moneytracker.data.local.ParserRuleEntity
 import com.moneytracker.data.local.PlanSettingsEntity
 import com.moneytracker.data.local.PlannedMoveEntity
 import com.moneytracker.data.local.ReconcileEntity
+import com.moneytracker.data.local.SipEntity
 import com.moneytracker.data.local.SmsSenderEntity
 import com.moneytracker.data.local.TransactionEntity
 import com.moneytracker.data.local.WeekdayMapEntity
@@ -38,4 +42,8 @@ data class BackupFile(
     val needsReview: List<NeedsReviewEntity> = emptyList(),
     val reconciles: List<ReconcileEntity> = emptyList(),
     val kv: List<KvEntity> = emptyList(),
+    val loans: List<LoanEntity> = emptyList(),
+    val sips: List<SipEntity> = emptyList(),
+    val holdings: List<HoldingEntity> = emptyList(),
+    val goals: List<GoalEntity> = emptyList(),
 )

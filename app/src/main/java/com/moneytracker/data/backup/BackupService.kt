@@ -62,6 +62,10 @@ class BackupService(
             merchantRules = db.capture().allMerchantRules(),
             needsReview = db.capture().allReviews(),
             reconciles = db.state().allReconciles(),
+            loans = db.trackers().allLoans(),
+            sips = db.trackers().allSips(),
+            holdings = db.trackers().allHoldings(),
+            goals = db.trackers().allGoals(),
         )
     }
 
@@ -131,6 +135,10 @@ class BackupService(
                 backup.needsReview.forEach { db.capture().addReview(it) }
                 backup.reconciles.forEach { db.state().addReconcile(it) }
                 backup.kv.forEach { db.state().put(it) }
+                backup.loans.forEach { db.trackers().upsertLoan(it) }
+                backup.sips.forEach { db.trackers().upsertSip(it) }
+                backup.holdings.forEach { db.trackers().upsertHolding(it) }
+                backup.goals.forEach { db.trackers().upsertGoal(it) }
             }
 
             BackupResult.Restored(backup.transactions.size, backup.accounts.size)

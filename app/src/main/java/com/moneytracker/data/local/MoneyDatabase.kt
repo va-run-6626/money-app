@@ -30,7 +30,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         HoldingEntity::class,
         GoalEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -153,9 +153,35 @@ abstract class MoneyDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * An account can now carry a line you drew yourself.
+         *
+         * The old `creditLimitMinor` was never a credit limit: its own editor labelled it
+         * "Alert limit" and suggested ₹3,500, which is a rule somebody set for themselves, not
+         * what a bank issued them. So the values move across to `alertAtMinor` and the column is
+         * cleared, leaving it free to mean what its name says. Reading it as a credit limit
+         * without moving it would turn "warn me past ₹3,500" into "your limit is ₹3,500", and a
+         * card owing ₹17,500 would have been reported at 500% of its limit.
+         */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `accounts` ADD COLUMN `alertAtMinor` INTEGER")
+                db.execSQL("ALTER TABLE `accounts` ADD COLUMN `alertWhenAbove` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL(
+                    """
+                    UPDATE `accounts`
+                       SET `alertAtMinor` = `creditLimitMinor`,
+                           `alertWhenAbove` = 1,
+                           `creditLimitMinor` = NULL
+                     WHERE `creditLimitMinor` IS NOT NULL
+                    """.trimIndent(),
+                )
+            }
+        }
+
         fun build(context: Context): MoneyDatabase =
             Room.databaseBuilder(context, MoneyDatabase::class.java, NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
     }
 }

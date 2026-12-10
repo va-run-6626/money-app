@@ -80,7 +80,7 @@ internal fun AccountDialog(
     initialSenders: String,
     onDismiss: () -> Unit,
     onDelete: (AccountEntity) -> Unit,
-    onSave: (Long, String, AccountType, String?, Long, Long, Long?, String) -> Unit,
+    onSave: (Long, String, AccountType, String?, Long, Long, Long?, Long?, Boolean, String) -> Unit,
 ) {
     var name by remember { mutableStateOf(account?.name.orEmpty()) }
     var type by remember { mutableStateOf(account?.type ?: AccountType.SPEND) }
@@ -90,6 +90,12 @@ internal fun AccountDialog(
             account?.let { Money.format(it.openingMinor, withSymbol = false).replace(",", "") }.orEmpty(),
         )
     }
+    var alertAt by remember {
+        mutableStateOf(
+            account?.alertAtMinor?.let { Money.format(it, withSymbol = false).replace(",", "") }.orEmpty(),
+        )
+    }
+    var alertAbove by remember { mutableStateOf(account?.alertWhenAbove ?: true) }
     var creditLimit by remember {
         mutableStateOf(
             account?.creditLimitMinor?.let { Money.format(it, withSymbol = false).replace(",", "") }.orEmpty(),
@@ -169,13 +175,48 @@ internal fun AccountDialog(
                     OutlinedTextField(
                         value = creditLimit,
                         onValueChange = { creditLimit = it },
-                        label = { Text("Alert limit (₹, optional)") },
-                        placeholder = { Text("3500") },
+                        label = { Text("Credit limit (₹, optional)") },
+                        placeholder = { Text("250000") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
+                OutlinedTextField(
+                    value = alertAt,
+                    onValueChange = { alertAt = it },
+                    label = {
+                        Text(
+                            if (alertAbove) "Tell me once it goes past (₹, optional)"
+                            else "Tell me once it drops below (₹, optional)",
+                        )
+                    },
+                    placeholder = { Text(if (type == AccountType.CARD) "3500" else "500") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilterChip(
+                        selected = alertAbove,
+                        onClick = { alertAbove = true },
+                        label = { Text("Past this") },
+                    )
+                    FilterChip(
+                        selected = !alertAbove,
+                        onClick = { alertAbove = false },
+                        label = { Text("Below this") },
+                    )
+                }
+                Text(
+                    "A line you draw yourself. It is the only thing the app will nag you about, " +
+                        "and nothing else is derived from it.",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
                 OutlinedButton(onClick = { showDate = true }, modifier = Modifier.fillMaxWidth()) {
                     Text("Balance as of ${formatDate(openingAt)}")
                 }
@@ -223,7 +264,18 @@ internal fun AccountDialog(
                 when {
                     name.isBlank() -> error = "Give the account a name"
                     openingMinor == null -> error = "Opening balance isn't a number"
-                    else -> onSave(account?.id ?: 0, name, type, hint, openingMinor, openingAt, limitMinor, senders)
+                    else -> onSave(
+                        account?.id ?: 0,
+                        name,
+                        type,
+                        hint,
+                        openingMinor,
+                        openingAt,
+                        limitMinor,
+                        if (alertAt.isBlank()) null else Money.parse(alertAt),
+                        alertAbove,
+                        senders,
+                    )
                 }
             }) { Text("Save") }
         },

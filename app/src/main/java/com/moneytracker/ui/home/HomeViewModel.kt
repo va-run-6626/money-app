@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.moneytracker.data.local.AccountEntity
 import com.moneytracker.data.local.TransactionEntity
 import com.moneytracker.di.AppContainer
+import com.moneytracker.domain.AccountAlert
 import com.moneytracker.domain.AccountSnapshot
 import com.moneytracker.domain.BalanceCalculator
 import com.moneytracker.domain.FunState
@@ -13,6 +14,7 @@ import com.moneytracker.domain.MonthReport
 import com.moneytracker.domain.PaydayStatus
 import com.moneytracker.domain.PlanCalculator
 import com.moneytracker.domain.SalaryChecklistItem
+import com.moneytracker.domain.TrippedAlert
 import com.moneytracker.domain.model.AccountType
 import com.moneytracker.domain.model.CategoryGroup
 import com.moneytracker.domain.model.TxKind
@@ -23,12 +25,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-
-data class CardLimitAlert(
-    val accountName: String,
-    val owedMinor: Long,
-    val limitMinor: Long,
-)
 
 data class HomeState(
     val report: MonthReport? = null,
@@ -45,7 +41,8 @@ data class HomeState(
     val paydayStatus: PaydayStatus? = null,
     val projectedSpendBeforeSalary: Long? = null,
     val salaryChecklist: List<SalaryChecklistItem> = emptyList(),
-    val cardLimitAlerts: List<CardLimitAlert> = emptyList(),
+    /** Accounts that have crossed a line their owner drew. */
+    val alerts: List<TrippedAlert> = emptyList(),
     val hasPlan: Boolean = false,
     val hasAccounts: Boolean = false,
 )
@@ -123,13 +120,19 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             emptyList()
         }
 
-        val cardAlerts = accounts
-            .filter { it.type == AccountType.CARD && it.creditLimitMinor != null && it.creditLimitMinor > 0 }
-            .mapNotNull { card ->
-                val owed = balanceMap[card.id] ?: card.openingMinor
-                val limit = card.creditLimitMinor!!
-                if (owed >= limit) CardLimitAlert(card.name, owed, limit) else null
-            }
+        // Any account, not just a card: the rule belongs to whoever set it.
+        val alerts = accounts.mapNotNull { account ->
+            val line = account.alertAtMinor ?: return@mapNotNull null
+            val balance = balanceMap[account.id] ?: account.openingMinor
+            if (!AccountAlert.tripped(balance, line, account.alertWhenAbove)) return@mapNotNull null
+            TrippedAlert(
+                accountId = account.id,
+                accountName = account.name,
+                balanceMinor = balance,
+                alertAtMinor = line,
+                whenAbove = account.alertWhenAbove,
+            )
+        }
 
         HomeState(
             report = report,
@@ -148,7 +151,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             paydayStatus = payday,
             projectedSpendBeforeSalary = projectedSpend,
             salaryChecklist = checklist,
-            cardLimitAlerts = cardAlerts,
+            alerts = alerts,
             hasPlan = plan.funPerMonthMinor > 0 || plan.dayTypes.isNotEmpty() || plan.bills.isNotEmpty(),
             hasAccounts = accounts.isNotEmpty(),
         )

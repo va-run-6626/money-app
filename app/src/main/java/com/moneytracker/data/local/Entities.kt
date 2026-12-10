@@ -27,8 +27,16 @@ data class AccountEntity(
     /** For CARD this is the opening amount owed. */
     val openingMinor: Long = 0,
     val openingAt: Long,
-    /** Optional alert cap for CARD accounts (e.g. ₹3,500). */
+    /** The real credit limit a card was issued with. Nothing alerts on this. */
     val creditLimitMinor: Long? = null,
+    /**
+     * A line you drew yourself, and the only one the app will nag about. On a card that means
+     * "tell me once I owe more than this"; on an account you spend from it means "tell me once
+     * it drops below this". Null means you set no rule, and the app stays quiet.
+     */
+    val alertAtMinor: Long? = null,
+    /** True for "above this", false for "below this". */
+    val alertWhenAbove: Boolean = true,
     val archived: Boolean = false,
     val sortOrder: Int = 0,
 )

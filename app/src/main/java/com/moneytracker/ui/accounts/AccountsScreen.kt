@@ -215,8 +215,19 @@ fun AccountsScreen(onReconcile: () -> Unit, onCardBill: () -> Unit = {}) {
             initialSenders = if (dialogFor != null) senders else "",
             onDismiss = { editing = null; adding = false },
             onDelete = { account -> viewModel.delete(account); editing = null },
-            onSave = { id, name, accountType, hint, opening, openingAt, limit, sources ->
-                viewModel.saveWithSources(id, name, accountType, hint, opening, openingAt, limit, sources)
+            onSave = { id, name, accountType, hint, opening, openingAt, limit, alertAt, alertAbove, sources ->
+                viewModel.saveWithSources(
+                    id = id,
+                    name = name,
+                    type = accountType,
+                    identifierHint = hint,
+                    openingMinor = opening,
+                    openingAt = openingAt,
+                    creditLimitMinor = limit,
+                    alertAtMinor = alertAt,
+                    alertWhenAbove = alertAbove,
+                    sources = sources,
+                )
                 editing = null
                 adding = false
             },

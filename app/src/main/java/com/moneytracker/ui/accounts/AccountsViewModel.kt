@@ -42,9 +42,14 @@ class AccountsViewModel(private val container: AppContainer) : ViewModel() {
         openingMinor: Long,
         openingAt: Long,
         creditLimitMinor: Long?,
+        alertAtMinor: Long? = null,
+        alertWhenAbove: Boolean = true,
         sources: String,
     ) = viewModelScope.launch {
-        val savedId = saveAndGetId(id, name, type, identifierHint, openingMinor, openingAt, creditLimitMinor)
+        val savedId = saveAndGetId(
+            id, name, type, identifierHint, openingMinor, openingAt, creditLimitMinor,
+            alertAtMinor, alertWhenAbove,
+        )
         val accountId = if (savedId > 0) savedId else id
         setSendersNow(accountId, sources.split(',', ';', ' ').filter { it.isNotBlank() })
     }
@@ -70,6 +75,8 @@ class AccountsViewModel(private val container: AppContainer) : ViewModel() {
         openingMinor: Long,
         openingAt: Long,
         creditLimitMinor: Long? = null,
+        alertAtMinor: Long? = null,
+        alertWhenAbove: Boolean = true,
     ): Long = container.accounts.save(
         AccountEntity(
             id = id,
@@ -79,6 +86,8 @@ class AccountsViewModel(private val container: AppContainer) : ViewModel() {
             openingMinor = openingMinor,
             openingAt = openingAt,
             creditLimitMinor = if (type == com.moneytracker.domain.model.AccountType.CARD) creditLimitMinor else null,
+            alertAtMinor = alertAtMinor,
+            alertWhenAbove = alertWhenAbove,
             sortOrder = 0,
         ),
     )
