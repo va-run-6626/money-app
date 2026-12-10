@@ -32,6 +32,7 @@ import com.moneytracker.ui.month.MonthScreen
 import com.moneytracker.ui.onboarding.OnboardingFlow
 import com.moneytracker.ui.plan.PlanSettingsScreen
 import com.moneytracker.ui.quickadd.QuickAddScreen
+import com.moneytracker.ui.settings.HelpScreen
 import com.moneytracker.ui.settings.SettingsScreen
 import com.moneytracker.ui.trackers.CardBillScreen
 import kotlinx.coroutines.flow.map
@@ -111,6 +112,10 @@ private fun MainApp(openTxId: Long?) {
                     suggestedAccountId = null,
                     suggestedTime = null,
                     onClose = { nav.popBackStack() },
+                    onMore = {
+                        nav.popBackStack()
+                        nav.navigate(ENTRY_ROUTE)
+                    },
                 )
             }
             composable("accounts/reconcile") {
@@ -122,6 +127,7 @@ private fun MainApp(openTxId: Long?) {
                     onMerchantRules = { nav.navigate("settings/merchants") },
                     onPlan = { nav.navigate("settings/plan") },
                     onBackup = { nav.navigate("settings/backup") },
+                    onHelp = { nav.navigate("settings/help") },
                 )
             }
             composable("settings/merchants") {
@@ -132,6 +138,9 @@ private fun MainApp(openTxId: Long?) {
             }
             composable("settings/plan") {
                 PlanSettingsScreen(onBack = { nav.popBackStack() })
+            }
+            composable("settings/help") {
+                HelpScreen(onBack = { nav.popBackStack() })
             }
             composable("settings/permissions") {
                 PermissionsScreen(onBack = { nav.popBackStack() })

@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -73,6 +74,8 @@ fun QuickAddScreen(
     suggestedTime: Long?,
     onClose: () -> Unit,
     inflow: Boolean = false,
+    /** Opens the full form, for the entries quick add deliberately cannot express. */
+    onMore: (() -> Unit)? = null,
 ) {
     val appContainer = container()
     val scope = rememberCoroutineScope()
@@ -113,8 +116,10 @@ fun QuickAddScreen(
     var payee by remember { mutableStateOf<String?>(null) }
     var duplicate by remember { mutableStateOf<TransactionEntity?>(null) }
     var saving by remember { mutableStateOf(false) }
+    /** How many days back this entry is. Missing a day and catching up is the common case. */
+    var daysBack by remember { mutableIntStateOf(0) }
 
-    val occurredAt = suggestedTime ?: MoneyClock.now()
+    val occurredAt = suggestedTime ?: (MoneyClock.now() - daysBack * 86_400_000L)
     val minor = Money.parse(digits)
     val account = accounts.firstOrNull { it.id == accountId } ?: accounts.firstOrNull()
 
@@ -212,24 +217,31 @@ fun QuickAddScreen(
                 )
             }
             Spacer(Modifier.height(14.dp))
-            Row(
-                Modifier.clickable {
-                    val index = accounts.indexOfFirst { it.id == account?.id }
-                    if (accounts.isNotEmpty()) {
-                        accountId = accounts[(index + 1).mod(accounts.size)].id
-                    }
-                },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(account?.name ?: "No account", style = type.secondary, color = palette.muted)
-                Spacer(Modifier.width(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    account?.name ?: "No account",
+                    style = type.secondary,
+                    color = palette.muted,
+                    modifier = Modifier
+                        .clickable {
+                            val index = accounts.indexOfFirst { it.id == account?.id }
+                            if (accounts.isNotEmpty()) {
+                                accountId = accounts[(index + 1).mod(accounts.size)].id
+                            }
+                        }
+                        .padding(vertical = 6.dp),
+                )
+                Spacer(Modifier.width(10.dp))
                 Box(Modifier.width(1.dp).height(10.dp).background(palette.ink.copy(alpha = 0.14f)))
-                Spacer(Modifier.width(8.dp))
-                Text("today", style = type.secondary, color = palette.muted)
-                if (accounts.size > 1) {
-                    Spacer(Modifier.width(8.dp))
-                    Text("▾", style = type.footnote, color = palette.dim)
-                }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    whenLabel(daysBack, occurredAt),
+                    style = type.secondary,
+                    color = if (daysBack == 0) palette.muted else palette.accent,
+                    modifier = Modifier
+                        .clickable { daysBack = if (daysBack >= 6) 0 else daysBack + 1 }
+                        .padding(vertical = 6.dp),
+                )
             }
         }
 
@@ -321,6 +333,18 @@ fun QuickAddScreen(
                 PrimaryButton("Add it anyway", onClick = { duplicate = null; save(force = true) })
                 QuietButton("No, that is the same one", onClick = onClose)
             } else {
+                if (onMore != null) {
+                    Text(
+                        "Something else \u2014 a move, money in, an older date",
+                        style = type.footnote,
+                        color = palette.dim,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onMore)
+                            .padding(bottom = 14.dp),
+                    )
+                }
                 PrimaryButton(
                     label = when {
                         minor == null || minor <= 0 -> "Enter an amount"
@@ -341,6 +365,14 @@ fun QuickAddScreen(
             }
         }
     }
+}
+
+/** Today, yesterday, or the day itself. Tapping walks back a week and then comes home. */
+private fun whenLabel(daysBack: Int, occurredAt: Long): String = when (daysBack) {
+    0 -> "today"
+    1 -> "yesterday"
+    else -> MoneyClock.dateOf(occurredAt)
+        .format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM"))
 }
 
 /** Keys with no boxes: the digits are the buttons. */

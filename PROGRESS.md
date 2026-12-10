@@ -946,3 +946,34 @@ the card's own line has tripped.
 A copy of the database as it was before the import is in the session scratchpad.
 
 184 unit tests, no failures.
+
+---
+
+## 10 December 2026 — the four things needed before real entries start
+
+**Backdating.** Quick add was today-only, and the `+` button no longer reached the full form, so
+a missed day could not be entered at all. The day word on the quick-add screen is now tappable:
+today, yesterday, then the day itself, walking back a week and coming home. The account name
+beside it cycles accounts, as before. A quiet line under the keypad — "something else, a move,
+money in, an older date" — hands over to the full form for anything quick add deliberately
+cannot express.
+
+**Deleting.** This already worked and was simply invisible: tapping any row in Activity opens
+the full form, which has a bin in its top bar and a date picker. The help screen now says so.
+
+**Teaching.** A "How this works" screen in Settings: the three ways a payment gets in, how to
+fix one, what the app does on its own, what it needs from you, and what it cannot do. Written
+for somebody handed the app with no idea why it keeps asking them things.
+
+**Starting fresh.** Settings gains "Start fresh", which empties every account, payment, plan and
+tracker, behind a confirmation that says it cannot be undone and suggests backing up first.
+`BackupService.startFresh` is the one caller of `clearAllTables` outside restore.
+
+### The honest state of it
+
+Quick add's own save path has still not been exercised end to end on the phone. Twice I set it
+up to press the button and twice the device intervened — the first time my taps landed in
+another app, the second a message arrived mid-tap. Everything around it is verified: the screen
+renders, the amount and account and date bind, the button enables, and the 147 imported
+transactions prove the write path and every screen that reads them. But nobody has watched a
+payment go in through that button.

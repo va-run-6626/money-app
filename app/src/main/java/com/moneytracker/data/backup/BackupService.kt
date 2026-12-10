@@ -148,6 +148,17 @@ class BackupService(
         }
     }
 
+    /**
+     * Empties the ledger: every account, payment, plan and tracker. The categories come back
+     * on the next launch because the seeder puts them there; nothing else does.
+     *
+     * There is no undo, so the only caller asks twice. Take a backup first — the export button
+     * is right above it.
+     */
+    suspend fun startFresh() = withContext(Dispatchers.IO) {
+        db.withTransaction { db.clearAllTables() }
+    }
+
     private fun write(folder: DocumentFile, name: String, mime: String, content: String) {
         folder.findFile(name)?.delete()
         val file = folder.createFile(mime, name)

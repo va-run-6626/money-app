@@ -14,8 +14,15 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -29,12 +36,15 @@ fun SettingsScreen(
     onMerchantRules: () -> Unit,
     onPlan: () -> Unit,
     onBackup: () -> Unit,
+    onHelp: () -> Unit,
 ) {
     val appContainer = container()
     val reviewCount by produceState(initialValue = 0) {
         appContainer.capture.openReviewCount.collect { value = it }
     }
     val uncategorised by appContainer.transactions.needsCategoryCount.collectAsState(initial = 0)
+    val scope = rememberCoroutineScope()
+    var confirmWipe by remember { mutableStateOf(false) }
 
     Scaffold(topBar = { TopAppBar(title = { Text("Settings") }) }) { padding ->
         Column(
@@ -63,6 +73,16 @@ fun SettingsScreen(
                 subtitle = "Daily JSON + CSV export to a folder you pick, or restore",
                 onClick = onBackup,
             )
+            SettingsRow(
+                title = "How this works",
+                subtitle = "What the app expects of you, and what it does on its own",
+                onClick = onHelp,
+            )
+            SettingsRow(
+                title = "Start fresh",
+                subtitle = "Delete every account, payment, plan and tracker on this phone",
+                onClick = { confirmWipe = true },
+            )
             if (uncategorised > 0) {
                 Text(
                     "$uncategorised captured payment(s) still need a category — see Activity.",
@@ -72,6 +92,29 @@ fun SettingsScreen(
                 )
             }
         }
+    }
+
+    if (confirmWipe) {
+        AlertDialog(
+            onDismissRequest = { confirmWipe = false },
+            title = { Text("Delete everything?") },
+            text = {
+                Text(
+                    "Every account, payment, plan and tracker on this phone goes. It cannot be " +
+                        "undone, and the app starts again at the first setup screen. If you want " +
+                        "a copy, back up first.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmWipe = false
+                    scope.launch { appContainer.backup.startFresh() }
+                }) { Text("Delete everything") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmWipe = false }) { Text("Keep it") }
+            },
+        )
     }
 }
 
