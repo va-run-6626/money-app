@@ -199,7 +199,7 @@ private fun CycleLine(state: CardBillState) {
     val cycle = state.cycle ?: return
     val total = java.time.temporal.ChronoUnit.DAYS.between(cycle.start, cycle.due).toFloat()
     val elapsed = java.time.temporal.ChronoUnit.DAYS.between(cycle.start, state.today).toFloat()
-    val toStatement = java.time.temporal.ChronoUnit.DAYS.between(cycle.start, cycle.statement).toFloat()
+    val toStatement = java.time.temporal.ChronoUnit.DAYS.between(cycle.start, cycle.statementOn).toFloat()
 
     Column(Modifier.gutter()) {
         Canvas(Modifier.fillMaxWidth().height(14.dp)) {
@@ -234,7 +234,7 @@ private fun CycleLine(state: CardBillState) {
                 modifier = Modifier.weight(1f),
             )
             Text(
-                "cut " + cycle.statement.format(dayMonth),
+                "cut " + cycle.statementOn.format(dayMonth),
                 style = type.caption,
                 color = palette.faint,
                 modifier = Modifier.weight(1f),

@@ -122,7 +122,7 @@ class CardBillViewModel(private val container: AppContainer) : ViewModel() {
     ): List<PastBill> = (1..6).map { back ->
         val cycle = CardCycle.cycleFor(current.start.minusMonths(back.toLong()), statementDay, dueDay)
         PastBill(
-            statement = cycle.statement,
+            statement = cycle.statementOn,
             amountMinor = onCard
                 .filter { cycle.contains(MoneyClock.dateOf(it.occurredAt)) }
                 .sumOf { it.amountMinor },

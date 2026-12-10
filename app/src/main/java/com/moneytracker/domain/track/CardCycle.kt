@@ -7,32 +7,35 @@ import java.time.temporal.ChronoUnit
 
 /** One statement period of a credit card, and when its bill has to be paid. */
 data class BillingCycle(
-    /** First day the spending counts towards this bill. */
+    /** First day whose spending lands on this bill. */
     val start: LocalDate,
-    /** The day the bill is cut. Spending on this day is still on this bill. */
-    val statement: LocalDate,
+    /** Last day whose spending lands on this bill. */
+    val end: LocalDate,
+    /** The day the bill is generated — the day *after* [end]. */
+    val statementOn: LocalDate,
     /** The day the money has to have left your account. */
     val due: LocalDate,
 ) {
     fun daysUntilStatement(today: LocalDate): Long =
-        ChronoUnit.DAYS.between(today, statement).coerceAtLeast(0)
+        ChronoUnit.DAYS.between(today, statementOn).coerceAtLeast(0)
 
     fun daysUntilDue(today: LocalDate): Long =
         ChronoUnit.DAYS.between(today, due).coerceAtLeast(0)
 
-    fun contains(date: LocalDate): Boolean = !date.isBefore(start) && !date.isAfter(statement)
+    fun contains(date: LocalDate): Boolean = !date.isBefore(start) && !date.isAfter(end)
 }
 
 /**
  * Where a credit card is in its month.
  *
- * A card has two dates that matter and they are not the same one: the statement day, when the
- * bill is cut, and the due day, when it has to be paid. Everything spent between one statement
- * and the next lands on one bill, which is why "this month's spending" and "this month's bill"
- * are different figures and the app must not confuse them.
+ * The statement day is the day the bill is **generated**, and the period it covers ends the day
+ * before. Slice states this plainly on its own screen: with a statement day of the 13th, the
+ * cycle reads "13 Nov – 12 Dec" and the statement is "available on 13 Dec". The first version of
+ * this file had the period running to the 13th inclusive and starting on the 14th — a day out at
+ * both ends, which would have put a payment on the wrong bill roughly one day in thirty.
  *
- * Days are clamped to the length of their month, so a card cut on the 31st is cut on the 28th
- * in February rather than silently rolling into March.
+ * Days clamp to the length of their month, so a card generated on the 31st is generated on the
+ * 28th in February rather than rolling into March.
  */
 object CardCycle {
 
@@ -40,29 +43,30 @@ object CardCycle {
         val day = statementDay.coerceIn(1, 31)
         val thisMonth = MoneyClock.clampDay(YearMonth.from(today), day)
 
-        // The bill being built is the next one to be cut, today included.
-        val statement = if (!today.isAfter(thisMonth)) {
+        // The open cycle began on the most recent statement day, today included.
+        val start = if (!today.isBefore(thisMonth)) {
             thisMonth
         } else {
-            MoneyClock.clampDay(YearMonth.from(today).plusMonths(1), day)
+            MoneyClock.clampDay(YearMonth.from(today).minusMonths(1), day)
         }
 
-        val previous = MoneyClock.clampDay(YearMonth.from(statement).minusMonths(1), day)
+        val statementOn = MoneyClock.clampDay(YearMonth.from(start).plusMonths(1), day)
         return BillingCycle(
-            start = previous.plusDays(1),
-            statement = statement,
-            due = dueAfter(statement, dueDay),
+            start = start,
+            end = statementOn.minusDays(1),
+            statementOn = statementOn,
+            due = dueAfter(statementOn, dueDay),
         )
     }
 
-    /** The first [dueDay] strictly after the bill is cut — usually in the following month. */
-    fun dueAfter(statement: LocalDate, dueDay: Int): LocalDate {
+    /** The first [dueDay] on or after the bill is generated. */
+    fun dueAfter(statementOn: LocalDate, dueDay: Int): LocalDate {
         val day = dueDay.coerceIn(1, 31)
-        val sameMonth = MoneyClock.clampDay(YearMonth.from(statement), day)
-        return if (sameMonth.isAfter(statement)) {
+        val sameMonth = MoneyClock.clampDay(YearMonth.from(statementOn), day)
+        return if (!sameMonth.isBefore(statementOn)) {
             sameMonth
         } else {
-            MoneyClock.clampDay(YearMonth.from(statement).plusMonths(1), day)
+            MoneyClock.clampDay(YearMonth.from(statementOn).plusMonths(1), day)
         }
     }
 }

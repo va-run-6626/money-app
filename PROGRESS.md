@@ -867,3 +867,36 @@ editors to create a loan or a SIP in the first place.
 The card bill screen itself has only been seen in its empty state — there is no credit card in
 the ledger on this phone, and inventing one to take a screenshot would have put a fake account
 in a real ledger.
+
+---
+
+## 10 December 2026 — the billing cycle was a day out at both ends
+
+A screenshot of the Slice app settled it. For a card with a statement day of the 13th, Slice
+shows the period as **13 Nov – 12 Dec** and the statement as "available on 13 Dec".
+
+`CardCycle` had the period running *to* the 13th and starting on the 14th. The statement day is
+the day the bill is **generated**; the period it covers ends the day before. A day out at both
+ends puts a payment on the wrong bill roughly one day in thirty — and it would have been
+invisible until a bill arrived that did not match.
+
+`BillingCycle` now carries `start`, `end` and `statementOn` separately rather than conflating
+the last covered day with the day the bill is cut. The tests are pinned against what the card's
+own app displays.
+
+### Still open, from reading the sheet
+
+- **Two numbers are called "limit".** The real credit limit on the Slice card is ₹1,50,000; the
+  sheet's "Card limit (red at or above) ₹3,500" is an alert threshold, and the app's
+  `creditLimitMinor` was built as the latter. The card bill screen uses it as the former, so with
+  ₹3,500 in the field and ₹17,500 owed it would report 500% used. Both numbers need to exist.
+- **"Is the money there?" is the wrong test for this user.** The card is paid when salary lands,
+  not out of today's balance. Cash on hand is a few hundred rupees in each account; the useful question
+  is whether the salary will cover the bill, not whether the current balance does.
+- **The salary window is unsettled**: the sheet says "lands between the 10th and 20th, planned on
+  the 17th" and November's did land on the 17th; the user said "any day between the 1st and 20th".
+
+### The sheet is already behind
+
+On 10 December the sheet says the card owes ₹17,500. The card itself says ₹18,660.00. That gap
+is a day or two of unentered spending, which is the entire reason this app exists.
