@@ -146,6 +146,25 @@ object PlanCalculator {
      * Returns an empty list when there is nothing to measure against, because a curve with no
      * line to beat says nothing at all.
      */
+    /**
+     * What each day of a month cost, one entry per day of the month in order, zero for days
+     * with nothing on them. This is what the month screen's bars are drawn from.
+     *
+     * Uncategorised spending is in here too: the money left the account, and a bar that left
+     * it out would disagree with the figure above it.
+     */
+    fun dailySpend(month: YearMonth, monthTransactions: List<TxLine>): List<Long> {
+        val days = month.lengthOfMonth()
+        val perDay = LongArray(days)
+        for (tx in monthTransactions) {
+            if (tx.kind != TxKind.SPENDING) continue
+            if (MoneyClock.monthOf(tx.occurredAt) != month) continue
+            val day = MoneyClock.dayOfMonth(tx.occurredAt)
+            if (day in 1..days) perDay[day - 1] += tx.amountMinor
+        }
+        return perDay.toList()
+    }
+
     fun spendCurve(
         throughDay: Int,
         monthTransactions: List<TxLine>,

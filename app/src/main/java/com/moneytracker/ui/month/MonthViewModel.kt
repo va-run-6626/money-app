@@ -24,7 +24,17 @@ data class MonthState(
     val month: YearMonth = MoneyClock.monthOf(MoneyClock.now()),
     val toDate: Boolean = true,
     val isCurrentMonth: Boolean = true,
-)
+    /** What each day of the month cost, one entry per day. */
+    val dailySpend: List<Long> = emptyList(),
+    /** Days that have actually happened; the rest of the bars draw faint. */
+    val elapsed: Int = 0,
+    /** The whole month's plan, which is what "a day left" is measured against. */
+    val wholeMonthPlanMinor: Long = 0,
+    /** Last month, whole, so each group can say which way it moved. */
+    val previous: MonthReport? = null,
+) {
+    val hasPlan: Boolean get() = wholeMonthPlanMinor > 0
+}
 
 class MonthViewModel(container: AppContainer) : ViewModel() {
 
@@ -85,14 +95,45 @@ class MonthViewModel(container: AppContainer) : ViewModel() {
         val funState = chain[month]
             ?: FunState(0, plan.funPerMonthMinor, plan.funPerMonthMinor, 0, plan.funPerMonthMinor)
 
+        val rows = byMonth[month].orEmpty()
         val report = PlanCalculator.report(
             month = month,
             throughDay = throughDay,
             plan = plan,
-            monthTransactions = byMonth[month].orEmpty(),
+            monthTransactions = rows,
             funState = funState,
         )
-        return MonthState(report, month, toDateOnly, isCurrent)
+
+        // The whole month's plan, whichever tab is showing: "left to spend" and the bars'
+        // dashed line are both about the month, not about the part of it that has happened.
+        val wholePlan = PlanCalculator.report(
+            month = month,
+            throughDay = month.lengthOfMonth(),
+            plan = plan,
+            monthTransactions = rows,
+            funState = funState,
+        ).total.plan
+
+        val previousMonth = month.minusMonths(1)
+        val previous = PlanCalculator.report(
+            month = previousMonth,
+            throughDay = previousMonth.lengthOfMonth(),
+            plan = plan,
+            monthTransactions = byMonth[previousMonth].orEmpty(),
+            funState = chain[previousMonth]
+                ?: FunState(0, plan.funPerMonthMinor, plan.funPerMonthMinor, 0, plan.funPerMonthMinor),
+        ).takeIf { byMonth[previousMonth].orEmpty().isNotEmpty() }
+
+        return MonthState(
+            report = report,
+            month = month,
+            toDate = toDateOnly,
+            isCurrentMonth = isCurrent,
+            dailySpend = PlanCalculator.dailySpend(month, rows),
+            elapsed = if (isCurrent) MoneyClock.dayOfMonth(now) else month.lengthOfMonth(),
+            wholeMonthPlanMinor = wholePlan,
+            previous = previous,
+        )
     }
 }
 

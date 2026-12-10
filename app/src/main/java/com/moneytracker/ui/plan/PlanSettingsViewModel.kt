@@ -10,7 +10,11 @@ import com.moneytracker.data.local.PlannedMoveEntity
 import com.moneytracker.data.local.WeekdayMapEntity
 import com.moneytracker.di.AppContainer
 import kotlinx.coroutines.flow.SharingStarted
+import com.moneytracker.domain.FunState
+import com.moneytracker.domain.MoneyClock
+import com.moneytracker.domain.PlanCalculator
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -33,6 +37,22 @@ class PlanSettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     val accounts: StateFlow<List<AccountEntity>> = container.accounts.active
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /**
+     * What the plan commits this month to, before a rupee is spent: the day types across the
+     * real calendar, the bills that fall in it, and the fun pot. Computed by the same code the
+     * month screen uses, so the two can never disagree.
+     */
+    val plannedThisMonthMinor: StateFlow<Long> = container.plan.planInput.map { plan ->
+        val month = MoneyClock.monthOf(MoneyClock.now())
+        PlanCalculator.report(
+            month = month,
+            throughDay = month.lengthOfMonth(),
+            plan = plan,
+            monthTransactions = emptyList(),
+            funState = FunState(0, plan.funPerMonthMinor, plan.funPerMonthMinor, 0, plan.funPerMonthMinor),
+        ).total.plan
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
 
     fun saveSettings(
         netSalaryMinor: Long,

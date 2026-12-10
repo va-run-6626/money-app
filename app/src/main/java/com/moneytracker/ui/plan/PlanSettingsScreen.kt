@@ -1,72 +1,65 @@
 package com.moneytracker.ui.plan
 
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.moneytracker.data.local.BillEntity
 import com.moneytracker.data.local.DayTypeEntity
 import com.moneytracker.data.local.PlannedMoveEntity
 import com.moneytracker.domain.Money
-import com.moneytracker.domain.MoneyClock
-import com.moneytracker.domain.model.BillSchedule
-import com.moneytracker.domain.model.MoveAnchor
-import com.moneytracker.domain.model.MoveKind
 import com.moneytracker.domain.model.SalaryMode
-import com.moneytracker.ui.common.SectionTitle
 import com.moneytracker.ui.common.container
 import com.moneytracker.ui.common.factoryOf
-import com.moneytracker.ui.common.label
-import java.time.DayOfWeek
-import java.time.format.TextStyle
-import java.util.Locale
+import com.moneytracker.ui.design.Caption
+import com.moneytracker.ui.design.LocalMoney
+import com.moneytracker.ui.design.LocalMoneyType
+import com.moneytracker.ui.design.MoneyScreen
+import com.moneytracker.ui.design.Rule
+import com.moneytracker.ui.design.SerifInput
+import com.moneytracker.ui.design.TextTabs
+import com.moneytracker.ui.design.gutter
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * The plan: what a day costs, what repeats, and what always moves. It is read far more often
+ * than it is changed, so it reads as a statement of how your month works rather than a form —
+ * every line is editable, but nothing looks like a field until you touch it.
+ */
 @Composable
 fun PlanSettingsScreen(onBack: () -> Unit) {
     val appContainer = container()
-    val vm: PlanSettingsViewModel =
-        viewModel(factory = factoryOf { PlanSettingsViewModel(appContainer) })
-    val settings by vm.settings.collectAsState()
-    val dayTypes by vm.dayTypes.collectAsState()
-    val weekdays by vm.weekdays.collectAsState()
-    val bills by vm.bills.collectAsState()
-    val moves by vm.moves.collectAsState()
-    val accounts by vm.accounts.collectAsState()
+    val vm: PlanSettingsViewModel = viewModel(factory = factoryOf { PlanSettingsViewModel(appContainer) })
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val dayTypes by vm.dayTypes.collectAsStateWithLifecycle()
+    val weekdays by vm.weekdays.collectAsStateWithLifecycle()
+    val bills by vm.bills.collectAsStateWithLifecycle()
+    val moves by vm.moves.collectAsStateWithLifecycle()
+    val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val planned by vm.plannedThisMonthMinor.collectAsStateWithLifecycle()
+    val palette = LocalMoney.current
+    val type = LocalMoneyType.current
 
     var salary by remember { mutableStateOf("") }
     var salaryMode by remember { mutableStateOf(SalaryMode.FIXED) }
@@ -74,7 +67,6 @@ fun PlanSettingsScreen(onBack: () -> Unit) {
     var windowStart by remember { mutableStateOf("") }
     var windowEnd by remember { mutableStateOf("") }
     var funPerMonth by remember { mutableStateOf("") }
-    var saved by remember { mutableStateOf(false) }
 
     LaunchedEffect(settings) {
         settings?.let {
@@ -87,6 +79,17 @@ fun PlanSettingsScreen(onBack: () -> Unit) {
         }
     }
 
+    fun persist() {
+        vm.saveSettings(
+            netSalaryMinor = Money.parse(salary) ?: 0L,
+            salaryDay = salaryDay.toIntOrNull() ?: 1,
+            salaryMode = salaryMode,
+            salaryWindowStart = windowStart.toIntOrNull() ?: 1,
+            salaryWindowEnd = windowEnd.toIntOrNull() ?: 1,
+            funPerMonthMinor = Money.parse(funPerMonth) ?: 0L,
+        )
+    }
+
     var editingDayType by remember { mutableStateOf<DayTypeEntity?>(null) }
     var newDayType by remember { mutableStateOf(false) }
     var editingBill by remember { mutableStateOf<BillEntity?>(null) }
@@ -94,584 +97,371 @@ fun PlanSettingsScreen(onBack: () -> Unit) {
     var editingMove by remember { mutableStateOf<PlannedMoveEntity?>(null) }
     var newMove by remember { mutableStateOf(false) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Plan") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-        ) {
-            SectionTitle("Salary and fun")
-            OutlinedTextField(
-                value = salary,
-                onValueChange = { salary = it; saved = false },
-                label = { Text("Net salary (₹)") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                modifier = Modifier.fillMaxWidth(),
-            )
+    MoneyScreen(washAtX = 0.2f) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.fillMaxWidth().gutter().padding(top = 22.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                FilterChip(
-                    selected = salaryMode == SalaryMode.FIXED,
-                    onClick = { salaryMode = SalaryMode.FIXED; saved = false },
-                    label = { Text("Fixed day") },
+                Text(
+                    "Settings",
+                    style = type.secondary,
+                    color = palette.dim,
+                    modifier = Modifier.weight(1f).clickable(onClick = onBack),
                 )
-                FilterChip(
-                    selected = salaryMode == SalaryMode.WINDOW,
-                    onClick = { salaryMode = SalaryMode.WINDOW; saved = false },
-                    label = { Text("Flexible window") },
+                Caption("The plan")
+                Spacer(Modifier.weight(1f))
+            }
+
+            Spacer(Modifier.height(22.dp))
+            Caption("Planned to go out this month", Modifier.gutter())
+            Spacer(Modifier.height(7.dp))
+            Text(
+                Money.format(planned),
+                style = type.figure,
+                color = palette.ink,
+                modifier = Modifier.gutter(),
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "day types, bills and the fun pot, across the real calendar",
+                style = type.footnote,
+                color = palette.faint,
+                modifier = Modifier.gutter(),
+            )
+
+            Spacer(Modifier.height(20.dp))
+            Rule()
+
+            /* ------------------------------------------------------- the month */
+            Caption("The month", Modifier.gutter().padding(top = 16.dp))
+            EditRow("What you are paid") {
+                SerifInput(
+                    value = salary,
+                    onValueChange = { salary = it; persist() },
+                    placeholder = "0",
+                    style = type.row,
+                )
+            }
+            Rule(faint = true)
+            Row(Modifier.gutter().padding(top = 14.dp)) {
+                TextTabs(
+                    labels = listOf("A fixed day", "A window of days"),
+                    selected = if (salaryMode == SalaryMode.FIXED) 0 else 1,
+                    onSelect = {
+                        salaryMode = if (it == 0) SalaryMode.FIXED else SalaryMode.WINDOW
+                        persist()
+                    },
                 )
             }
             if (salaryMode == SalaryMode.FIXED) {
-                OutlinedTextField(
-                    value = salaryDay,
-                    onValueChange = { salaryDay = it.filter(Char::isDigit); saved = false },
-                    label = { Text("Salary day of month (e.g. 1 or 30)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                )
+                EditRow("Salary lands on") {
+                    SerifInput(
+                        value = salaryDay,
+                        onValueChange = { salaryDay = it; persist() },
+                        placeholder = "1",
+                        prefix = null,
+                        style = type.row,
+                    )
+                }
             } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedTextField(
-                        value = windowStart,
-                        onValueChange = { windowStart = it.filter(Char::isDigit); saved = false },
-                        label = { Text("Earliest day") },
-                        placeholder = { Text("13") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f),
-                    )
-                    OutlinedTextField(
-                        value = windowEnd,
-                        onValueChange = { windowEnd = it.filter(Char::isDigit); saved = false },
-                        label = { Text("Latest day") },
-                        placeholder = { Text("20") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f),
-                    )
+                EditRow("Somewhere between") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SerifInput(
+                            value = windowStart,
+                            onValueChange = { windowStart = it; persist() },
+                            placeholder = "1",
+                            prefix = null,
+                            style = type.row,
+                        )
+                        Text(
+                            "  and  ",
+                            style = type.secondary,
+                            color = palette.faint,
+                        )
+                        SerifInput(
+                            value = windowEnd,
+                            onValueChange = { windowEnd = it; persist() },
+                            placeholder = "7",
+                            prefix = null,
+                            style = type.row,
+                        )
+                    }
                 }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Rule()
+
+            /* -------------------------------------------- what a day costs */
+            Caption("What a day costs", Modifier.gutter().padding(top = 16.dp))
+            dayTypes.forEach { dayType ->
+                Rule(faint = true)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { editingDayType = dayType }
+                        .gutter()
+                        .padding(vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .width(14.dp)
+                            .height(2.dp)
+                            .background(dayTypeColour(dayType, dayTypes, palette)),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(dayType.name, style = type.row, color = palette.ink, modifier = Modifier.weight(1f))
+                    Text(Money.format(dayType.amountMinor), style = type.row, color = palette.muted)
+                    Remove { vm.deleteDayType(dayType) }
+                }
+            }
+            if (dayTypes.isEmpty()) {
                 Text(
-                    "Spend runway projects conservatively to the latest day until salary lands.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
+                    "No day types yet — without them the app has no line to measure you against.",
+                    style = type.footnote,
+                    color = palette.faint,
+                    modifier = Modifier.gutter().padding(top = 12.dp),
                 )
             }
-            OutlinedTextField(
-                value = funPerMonth,
-                onValueChange = { funPerMonth = it; saved = false },
-                label = { Text("Fun per month (₹)") },
-                supportingText = { Text("One pot. What is left rolls over; an overspend reduces next month.") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            )
-            Button(
-                onClick = {
-                    val fixedDay = salaryDay.toIntOrNull() ?: 1
-                    val wStart = windowStart.toIntOrNull() ?: fixedDay
-                    val wEnd = windowEnd.toIntOrNull() ?: fixedDay
-                    vm.saveSettings(
-                        netSalaryMinor = Money.parse(salary) ?: 0,
-                        salaryDay = if (salaryMode == SalaryMode.FIXED) fixedDay else (wStart + wEnd) / 2,
-                        salaryMode = salaryMode,
-                        salaryWindowStart = wStart,
-                        salaryWindowEnd = wEnd,
-                        funPerMonthMinor = Money.parse(funPerMonth) ?: 0,
-                    )
-                    saved = true
-                },
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            ) { Text(if (saved) "Saved" else "Save") }
-
-            SectionTitle("Day types")
             Text(
-                "A daily budget per kind of day — near office, far office, Sunday, whatever fits.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                "+  Add a kind of day",
+                style = type.secondary,
+                color = palette.accent,
+                modifier = Modifier.gutter().clickable { newDayType = true }.padding(top = 16.dp),
             )
-            dayTypes.forEach { dayType ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "${dayType.name} · ${Money.format(dayType.amountMinor)}",
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = { editingDayType = dayType }) { Text("Edit") }
-                    TextButton(onClick = { vm.deleteDayType(dayType) }) { Text("Delete") }
-                }
-            }
-            TextButton(onClick = { newDayType = true }) { Text("Add day type") }
 
-            SectionTitle("Which day is which")
-            DayOfWeek.entries.forEach { weekday ->
-                val mapped = weekdays.firstOrNull { it.weekday == weekday.value }?.dayTypeId
-                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    Text(
-                        weekday.getDisplayName(TextStyle.FULL, Locale.getDefault()),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        FilterChip(
-                            selected = mapped == null,
-                            onClick = { vm.mapWeekday(weekday.value, null) },
-                            label = { Text("None") },
-                        )
-                        dayTypes.forEach { dayType ->
-                            FilterChip(
-                                selected = mapped == dayType.id,
-                                onClick = { vm.mapWeekday(weekday.value, dayType.id) },
-                                label = { Text(dayType.name) },
-                            )
-                        }
-                    }
-                }
+            if (dayTypes.isNotEmpty()) {
+                Spacer(Modifier.height(20.dp))
+                WeekdayStrip(
+                    dayTypes = dayTypes,
+                    mapping = weekdays.associate { it.weekday to it.dayTypeId },
+                    onCycle = { weekday, next -> vm.mapWeekday(weekday, next) },
+                )
             }
 
-            SectionTitle("Recurring bills")
+            Spacer(Modifier.height(20.dp))
+            Rule()
+
+            /* ----------------------------------------------------------- pots */
+            Caption("Pots", Modifier.gutter().padding(top = 16.dp))
+            EditRow("Fun, each month") {
+                SerifInput(
+                    value = funPerMonth,
+                    onValueChange = { funPerMonth = it; persist() },
+                    placeholder = "0",
+                    style = type.row,
+                )
+            }
+            Text(
+                "whatever is left of it rolls into next month",
+                style = type.footnote,
+                color = palette.faint,
+                modifier = Modifier.gutter().padding(top = 2.dp),
+            )
+
+            Spacer(Modifier.height(18.dp))
+            Rule()
+
+            /* ---------------------------------------------------------- bills */
+            Caption("Bills that repeat", Modifier.gutter().padding(top = 16.dp))
             bills.forEach { bill ->
+                Rule(faint = true)
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { editingBill = bill }
+                        .gutter()
+                        .padding(vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("${bill.name} · ${Money.format(bill.amountMinor)}")
+                    Column(Modifier.weight(1f)) {
                         Text(
-                            billSummary(bill),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            bill.name,
+                            style = type.row,
+                            color = if (bill.enabled) palette.ink else palette.faint,
                         )
+                        Text(billSummary(bill), style = type.footnote, color = palette.faint)
                     }
-                    TextButton(onClick = { editingBill = bill }) { Text("Edit") }
-                    TextButton(onClick = { vm.deleteBill(bill) }) { Text("Delete") }
+                    Text(
+                        Money.format(bill.amountMinor),
+                        style = type.row,
+                        color = if (bill.enabled) palette.muted else palette.faint,
+                    )
+                    Remove { vm.deleteBill(bill) }
                 }
-                HorizontalDivider()
             }
-            TextButton(onClick = { newBill = true }) { Text("Add bill") }
-
-            SectionTitle("Planned moves")
             Text(
-                "Hub to spend on salary day, full card bill on salary day, SIP, emergency fund, loan.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                "+  Add a bill",
+                style = type.secondary,
+                color = palette.accent,
+                modifier = Modifier.gutter().clickable { newBill = true }.padding(top = 16.dp),
             )
+
+            Spacer(Modifier.height(18.dp))
+            Rule()
+
+            /* ---------------------------------------------------------- moves */
+            Caption("Moves you always make", Modifier.gutter().padding(top = 16.dp))
             moves.forEach { move ->
+                Rule(faint = true)
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { editingMove = move }
+                        .gutter()
+                        .padding(vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        val amtLabel = if (move.useFullCardOwed) "Full card owed" else Money.format(move.amountMinor)
-                        Text("${move.label} · $amtLabel")
+                    Column(Modifier.weight(1f)) {
                         Text(
-                            moveSummary(move),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            move.label,
+                            style = type.row,
+                            color = if (move.enabled) palette.ink else palette.faint,
                         )
+                        Text(moveSummary(move), style = type.footnote, color = palette.faint)
                     }
-                    TextButton(onClick = { editingMove = move }) { Text("Edit") }
-                    TextButton(onClick = { vm.deleteMove(move) }) { Text("Delete") }
+                    Text(
+                        Money.format(move.amountMinor),
+                        style = type.row,
+                        color = if (move.enabled) palette.muted else palette.faint,
+                    )
+                    Remove { vm.deleteMove(move) }
                 }
-                HorizontalDivider()
             }
-            TextButton(onClick = { newMove = true }) { Text("Add planned move") }
-            Text("", modifier = Modifier.padding(bottom = 32.dp))
+            Text(
+                "+  Add a move",
+                style = type.secondary,
+                color = palette.accent,
+                modifier = Modifier.gutter().clickable { newMove = true }.padding(top = 16.dp),
+            )
+
+            Spacer(Modifier.height(40.dp))
         }
     }
 
-    if (newDayType || editingDayType != null) {
+    if (editingDayType != null || newDayType) {
         DayTypeDialog(
             dayType = editingDayType,
-            onDismiss = { newDayType = false; editingDayType = null },
-            onSave = { entity ->
-                vm.saveDayType(entity)
-                newDayType = false
-                editingDayType = null
-            },
+            onDismiss = { editingDayType = null; newDayType = false },
+            onSave = { vm.saveDayType(it); editingDayType = null; newDayType = false },
         )
     }
-
-    if (newBill || editingBill != null) {
+    if (editingBill != null || newBill) {
         BillDialog(
             bill = editingBill,
-            onDismiss = { newBill = false; editingBill = null },
-            onSave = { entity ->
-                vm.saveBill(entity)
-                newBill = false
-                editingBill = null
-            },
+            onDismiss = { editingBill = null; newBill = false },
+            onSave = { vm.saveBill(it); editingBill = null; newBill = false },
         )
     }
-
-    if (newMove || editingMove != null) {
+    if (editingMove != null || newMove) {
         MoveDialog(
             move = editingMove,
             accountNames = accounts.associate { it.id to it.name },
             accountIds = accounts.map { it.id },
-            onDismiss = { newMove = false; editingMove = null },
-            onSave = { entity ->
-                vm.saveMove(entity)
-                newMove = false
-                editingMove = null
-            },
+            onDismiss = { editingMove = null; newMove = false },
+            onSave = { vm.saveMove(it); editingMove = null; newMove = false },
         )
     }
 }
 
-private fun plainAmount(minor: Long): String =
-    if (minor == 0L) "" else Money.format(minor, withSymbol = false).replace(",", "")
-
-private fun billSummary(bill: BillEntity): String = buildString {
-    when (bill.schedule) {
-        BillSchedule.DAY_OF_MONTH -> append("day ${bill.dayOfMonth ?: 1} of each month")
-        BillSchedule.EVERY_N_DAYS -> append("every ${bill.everyNDays ?: 0} days")
-    }
-    if (!bill.peakMonths.isNullOrBlank() && bill.peakAmountMinor != null) {
-        append(" · ${Money.format(bill.peakAmountMinor)} in months ${bill.peakMonths}")
-    }
-    if (!bill.enabled) append(" · off")
+/** Quiet enough not to invite a mis-tap, present enough that nothing is a one-way door. */
+@Composable
+private fun Remove(onClick: () -> Unit) {
+    val palette = LocalMoney.current
+    Text(
+        "Remove",
+        style = LocalMoneyType.current.footnote,
+        color = palette.faint,
+        modifier = Modifier.clickable(onClick = onClick).padding(start = 14.dp, top = 4.dp, bottom = 4.dp),
+    )
 }
 
-private fun moveSummary(move: PlannedMoveEntity): String = buildString {
-    append(move.moveKind.label())
-    append(" · ")
-    when (move.anchor) {
-        MoveAnchor.FIXED_DAY -> {
-            append("day ${move.dayOfMonth}")
-            if (move.shiftSundayToMonday) append(" (Mon if Sun)")
+/** A label on the left, something you can type into on the right. */
+@Composable
+private fun EditRow(label: String, field: @Composable () -> Unit) {
+    val palette = LocalMoney.current
+    val type = LocalMoneyType.current
+    Row(
+        Modifier.fillMaxWidth().gutter().padding(vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = type.secondary, color = palette.dim, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(12.dp))
+        field()
+    }
+}
+
+/**
+ * The week, as seven marks. Tapping a day moves it to the next kind of day and round to none,
+ * which is quicker than any menu and shows the whole shape of a week at once.
+ */
+@Composable
+private fun WeekdayStrip(
+    dayTypes: List<DayTypeEntity>,
+    mapping: Map<Int, Long?>,
+    onCycle: (weekday: Int, next: Long?) -> Unit,
+) {
+    val palette = LocalMoney.current
+    val type = LocalMoneyType.current
+    val letters = listOf("M", "T", "W", "T", "F", "S", "S")
+    Column(Modifier.gutter()) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            letters.forEachIndexed { index, letter ->
+                val weekday = index + 1
+                val current = mapping[weekday]
+                val dayType = dayTypes.firstOrNull { it.id == current }
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clickable { onCycle(weekday, nextDayType(current, dayTypes)) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(letter, style = type.caption, color = palette.faint)
+                    Spacer(Modifier.height(6.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .background(
+                                if (dayType != null) {
+                                    dayTypeColour(dayType, dayTypes, palette)
+                                } else {
+                                    palette.trackBase
+                                },
+                            ),
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        dayType?.let { Money.format(it.amountMinor, withSymbol = false) } ?: "—",
+                        style = type.caption,
+                        color = palette.faint,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
         }
-        MoveAnchor.ON_SALARY_DAY -> append("on salary day")
-        MoveAnchor.SALARY_PLUS_DAYS -> append("salary + ${move.offsetDays}d")
+        Text(
+            "tap a day to change what it costs · a day with no mark plans nothing",
+            style = type.footnote,
+            color = palette.faint,
+            modifier = Modifier.padding(top = 12.dp),
+        )
     }
 }
 
-@Composable
-private fun DayTypeDialog(
-    dayType: DayTypeEntity?,
-    onDismiss: () -> Unit,
-    onSave: (DayTypeEntity) -> Unit,
-) {
-    var name by remember { mutableStateOf(dayType?.name.orEmpty()) }
-    var amount by remember { mutableStateOf(dayType?.let { plainAmount(it.amountMinor) }.orEmpty()) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (dayType == null) "New day type" else "Edit day type") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Name") },
-                    singleLine = true,
-                )
-                OutlinedTextField(
-                    value = amount,
-                    onValueChange = { amount = it },
-                    label = { Text("Daily budget (₹)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                val minor = Money.parse(amount) ?: 0
-                if (name.isNotBlank()) {
-                    onSave(DayTypeEntity(id = dayType?.id ?: 0, name = name.trim(), amountMinor = minor))
-                }
-            }) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+private fun nextDayType(current: Long?, dayTypes: List<DayTypeEntity>): Long? {
+    if (dayTypes.isEmpty()) return null
+    val index = dayTypes.indexOfFirst { it.id == current }
+    return if (index + 1 >= dayTypes.size) null else dayTypes[index + 1].id
 }
 
+/** Gold marks the dearest kind of day; the rest are ink, so the week reads at a glance. */
 @Composable
-private fun BillDialog(bill: BillEntity?, onDismiss: () -> Unit, onSave: (BillEntity) -> Unit) {
-    var name by remember { mutableStateOf(bill?.name.orEmpty()) }
-    var amount by remember { mutableStateOf(bill?.let { plainAmount(it.amountMinor) }.orEmpty()) }
-    var schedule by remember { mutableStateOf(bill?.schedule ?: BillSchedule.DAY_OF_MONTH) }
-    var day by remember { mutableStateOf(bill?.dayOfMonth?.toString().orEmpty()) }
-    var everyN by remember { mutableStateOf(bill?.everyNDays?.toString().orEmpty()) }
-    var peakAmount by remember {
-        mutableStateOf(bill?.peakAmountMinor?.let { plainAmount(it) }.orEmpty())
-    }
-    var peakMonths by remember { mutableStateOf(bill?.peakMonths.orEmpty()) }
-    var enabled by remember { mutableStateOf(bill?.enabled ?: true) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (bill == null) "New bill" else "Edit bill") },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-            ) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Name") },
-                    singleLine = true,
-                )
-                OutlinedTextField(
-                    value = amount,
-                    onValueChange = { amount = it },
-                    label = { Text("Amount (₹)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = schedule == BillSchedule.DAY_OF_MONTH,
-                        onClick = { schedule = BillSchedule.DAY_OF_MONTH },
-                        label = { Text("Day of month") },
-                    )
-                    FilterChip(
-                        selected = schedule == BillSchedule.EVERY_N_DAYS,
-                        onClick = { schedule = BillSchedule.EVERY_N_DAYS },
-                        label = { Text("Every N days") },
-                    )
-                }
-                if (schedule == BillSchedule.DAY_OF_MONTH) {
-                    OutlinedTextField(
-                        value = day,
-                        onValueChange = { day = it.filter(Char::isDigit) },
-                        label = { Text("Day of month (31 means last)") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    )
-                } else {
-                    OutlinedTextField(
-                        value = everyN,
-                        onValueChange = { everyN = it.filter(Char::isDigit) },
-                        label = { Text("Every how many days") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    )
-                }
-                OutlinedTextField(
-                    value = peakAmount,
-                    onValueChange = { peakAmount = it },
-                    label = { Text("Peak month amount (₹, optional)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                )
-                OutlinedTextField(
-                    value = peakMonths,
-                    onValueChange = { peakMonths = it },
-                    label = { Text("Peak months, e.g. 4,5,6") },
-                    singleLine = true,
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Active", modifier = Modifier.weight(1f))
-                    Switch(checked = enabled, onCheckedChange = { enabled = it })
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                if (name.isBlank()) return@TextButton
-                onSave(
-                    BillEntity(
-                        id = bill?.id ?: 0,
-                        name = name.trim(),
-                        amountMinor = Money.parse(amount) ?: 0,
-                        accountId = bill?.accountId,
-                        schedule = schedule,
-                        dayOfMonth = day.toIntOrNull(),
-                        everyNDays = everyN.toIntOrNull(),
-                        anchorAt = bill?.anchorAt ?: MoneyClock.now(),
-                        peakAmountMinor = Money.parse(peakAmount),
-                        peakMonths = peakMonths.trim().ifEmpty { null },
-                        enabled = enabled,
-                    ),
-                )
-            }) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}
-
-@Composable
-private fun MoveDialog(
-    move: PlannedMoveEntity?,
-    accountNames: Map<Long, String>,
-    accountIds: List<Long>,
-    onDismiss: () -> Unit,
-    onSave: (PlannedMoveEntity) -> Unit,
-) {
-    var label by remember { mutableStateOf(move?.label.orEmpty()) }
-    var amount by remember { mutableStateOf(move?.let { plainAmount(it.amountMinor) }.orEmpty()) }
-    var kind by remember { mutableStateOf(move?.moveKind ?: MoveKind.HUB_TO_SPEND) }
-    var anchor by remember { mutableStateOf(move?.anchor ?: MoveAnchor.ON_SALARY_DAY) }
-    var day by remember { mutableStateOf(move?.dayOfMonth?.toString() ?: "1") }
-    var offset by remember { mutableStateOf(move?.offsetDays?.toString() ?: "0") }
-    var useFullCardOwed by remember { mutableStateOf(move?.useFullCardOwed ?: false) }
-    var shiftSunday by remember { mutableStateOf(move?.shiftSundayToMonday ?: false) }
-    var from by remember { mutableStateOf(move?.fromAccountId) }
-    var to by remember { mutableStateOf(move?.toAccountId) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (move == null) "New planned move" else "Edit planned move") },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-            ) {
-                OutlinedTextField(
-                    value = label,
-                    onValueChange = { label = it },
-                    label = { Text("Name, e.g. Pay card bill or SIP") },
-                    singleLine = true,
-                )
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    MoveKind.entries.forEach { option ->
-                        FilterChip(
-                            selected = option == kind,
-                            onClick = { kind = option },
-                            label = { Text(option.label()) },
-                        )
-                    }
-                }
-                if (kind == MoveKind.CARD_PAYMENT) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Pay full current card owed", modifier = Modifier.weight(1f))
-                        Switch(checked = useFullCardOwed, onCheckedChange = { useFullCardOwed = it })
-                    }
-                }
-                if (!useFullCardOwed || kind != MoveKind.CARD_PAYMENT) {
-                    OutlinedTextField(
-                        value = amount,
-                        onValueChange = { amount = it },
-                        label = { Text("Amount (₹)") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    )
-                }
-                Text("When", style = MaterialTheme.typography.labelMedium)
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    FilterChip(
-                        selected = anchor == MoveAnchor.ON_SALARY_DAY,
-                        onClick = { anchor = MoveAnchor.ON_SALARY_DAY },
-                        label = { Text("On salary day") },
-                    )
-                    FilterChip(
-                        selected = anchor == MoveAnchor.FIXED_DAY,
-                        onClick = { anchor = MoveAnchor.FIXED_DAY },
-                        label = { Text("Fixed day") },
-                    )
-                    FilterChip(
-                        selected = anchor == MoveAnchor.SALARY_PLUS_DAYS,
-                        onClick = { anchor = MoveAnchor.SALARY_PLUS_DAYS },
-                        label = { Text("Salary + N days") },
-                    )
-                }
-                when (anchor) {
-                    MoveAnchor.FIXED_DAY -> {
-                        OutlinedTextField(
-                            value = day,
-                            onValueChange = { day = it.filter(Char::isDigit) },
-                            label = { Text("Day of month") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Shift Sunday to Monday", modifier = Modifier.weight(1f))
-                            Switch(checked = shiftSunday, onCheckedChange = { shiftSunday = it })
-                        }
-                    }
-                    MoveAnchor.SALARY_PLUS_DAYS -> {
-                        OutlinedTextField(
-                            value = offset,
-                            onValueChange = { offset = it.filter(Char::isDigit) },
-                            label = { Text("Days after salary") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        )
-                    }
-                    MoveAnchor.ON_SALARY_DAY -> Unit
-                }
-                Text("From", style = MaterialTheme.typography.labelMedium)
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    accountIds.forEach { id ->
-                        FilterChip(
-                            selected = from == id,
-                            onClick = { from = id },
-                            label = { Text(accountNames[id].orEmpty()) },
-                        )
-                    }
-                }
-                Text("To", style = MaterialTheme.typography.labelMedium)
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    accountIds.forEach { id ->
-                        FilterChip(
-                            selected = to == id,
-                            onClick = { to = id },
-                            label = { Text(accountNames[id].orEmpty()) },
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                if (label.isBlank()) return@TextButton
-                onSave(
-                    PlannedMoveEntity(
-                        id = move?.id ?: 0,
-                        label = label.trim(),
-                        moveKind = kind,
-                        amountMinor = Money.parse(amount) ?: 0,
-                        dayOfMonth = day.toIntOrNull()?.coerceIn(1, 31) ?: 1,
-                        anchor = anchor,
-                        offsetDays = offset.toIntOrNull()?.coerceIn(0, 28) ?: 0,
-                        useFullCardOwed = kind == MoveKind.CARD_PAYMENT && useFullCardOwed,
-                        shiftSundayToMonday = anchor == MoveAnchor.FIXED_DAY && shiftSunday,
-                        fromAccountId = from,
-                        toAccountId = to,
-                        enabled = true,
-                    ),
-                )
-            }) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}
+private fun dayTypeColour(
+    dayType: DayTypeEntity,
+    all: List<DayTypeEntity>,
+    palette: com.moneytracker.ui.design.MoneyPalette,
+) = if (all.maxByOrNull { it.amountMinor }?.id == dayType.id) palette.accent else palette.inkSoft

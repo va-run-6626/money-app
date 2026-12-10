@@ -757,3 +757,59 @@ Phase A is done bar the screen that has no data behind it yet. Phase B next: Mon
 and Reconcile rebuilt on the design system, then the plan screen. The quick-add save path is
 exercised by hand but has no test around it, because the save lives in the composable — worth
 lifting into a view model when Month lands.
+
+---
+
+## 10 December 2026 — Phase B: Month, Accounts, Reconcile and the plan
+
+### The screens
+
+**Month.** The month stepper as text, "To date / Whole month" when it is the current month, the
+figure, how far over or under, and what is left per remaining day. `DayBars` is now in use: one
+thin bar per day of the month, days still to come left faint, with the month's average day as a
+dashed line. Groups carry a "% vs last month" where last month had something to compare with,
+and uncategorised spending gets its own line rather than hiding. Then the fun pot with its
+carry-in, and what you paid for other people.
+
+**Accounts.** Spendable first, then what you owe with the card's limit as a 2dp meter, then what
+is parked. Each row opens the editor. The reconcile prompt is a gold-dotted row at the bottom.
+
+**Reconcile.** One account per screen, as designed: progress hairlines, what the app thinks,
+what the bank says in the serif, the difference, and what an adjustment means. Cards are asked
+about in their own words ("what the card says you owe"). It ends on a plain "that is all of
+them" rather than dropping you back mid-list.
+
+**The plan.** The biggest form in the app, rebuilt as a statement of how your month works:
+what it plans to spend, the month's salary rhythm, what each kind of day costs, the week as
+seven marks you tap to change, the fun pot, bills, and the moves you always make. Everything
+saves as you type — there is no Save button to forget.
+
+### Two pieces of domain work
+
+`PlanCalculator.dailySpend` returns what each day of a month cost, one entry per day, with
+`DailySpendTest` pinning it — including that the bars add up to exactly what the report calls
+the month's total, and that uncategorised spending is in them because the money still left.
+
+`MonthViewModel` now also builds last month's report (for the comparisons) and the whole
+month's plan, so "a day left" and the dashed line are both about the month rather than the part
+of it that has happened.
+
+### What still wears Material
+
+The three plan dialogs (day type, bill, planned move) and the account editor were extracted to
+`PlanDialogs.kt` and `AccountEditorDialog.kt` and left as they are. They are the deepest forms
+in the app and rebuilding them properly is its own piece of work. Everything around them is on
+the design system.
+
+### Verified, and not
+
+156 unit tests, no failures, and the debug APK builds and installs. The four screens were
+**not** checked on the phone: it was at 5% battery and in use, so driving it with input taps
+would have been rude and unreliable. They compile and the data they read is the same data the
+already-verified screens read, but nobody has looked at them on glass yet.
+
+### Resume point
+
+Look at Month, Accounts, Reconcile and the plan on a charged phone before trusting them.
+After that: the trackers section (loan, card bill, SIP, EPF), which is Phase C, and Settings,
+which is the last screen still on the old layout.
