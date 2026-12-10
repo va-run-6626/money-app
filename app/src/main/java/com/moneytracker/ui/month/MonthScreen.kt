@@ -161,10 +161,15 @@ fun MonthScreen() {
                     Modifier.gutter().padding(top = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(15.dp),
                 ) {
-                    GroupLine("Daily", report.daily, state.previous?.daily, true)
-                    GroupLine("Fun", report.fun_, state.previous?.fun_, false)
-                    GroupLine("Bills", report.bills, state.previous?.bills, false)
-                    GroupLine("One-off", report.oneOff, state.previous?.oneOff, false)
+                    // Only a finished month can be compared with the one before it. The current
+                    // month has only partly happened whichever tab is showing, and ten days of
+                    // December against the whole of November made every group look like a
+                    // dramatic improvement.
+                    val before = state.previous.takeIf { !state.isCurrentMonth }
+                    GroupLine("Daily", report.daily, before?.daily, true)
+                    GroupLine("Fun", report.fun_, before?.fun_, false)
+                    GroupLine("Bills", report.bills, before?.bills, false)
+                    GroupLine("One-off", report.oneOff, before?.oneOff, false)
                     if (report.uncategorisedMinor > 0) {
                         GroupLine("Not yet attributed", GroupFigures(0, report.uncategorisedMinor), null, false)
                     }
@@ -327,5 +332,8 @@ private fun perDayLeft(state: MonthState): String {
     if (!state.isCurrentMonth) return ""
     val daysLeft = state.month.lengthOfMonth() - state.elapsed + 1
     if (daysLeft <= 0 || left <= 0) return "nothing left in the plan"
-    return Money.format(left / daysLeft) + " a day left"
+    // Whole rupees: nobody paces a month to the paisa, and "₹196.77 a day" reads as precision
+    // the figure does not have.
+    val perDay = (left / daysLeft) / 100 * 100
+    return Money.format(perDay) + " a day left"
 }
