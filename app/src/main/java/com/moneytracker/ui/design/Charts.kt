@@ -129,10 +129,15 @@ fun DayBars(
         )
 
         spent.forEachIndexed { day, fraction ->
+            val happened = day < elapsed
+            // A day you lived through and spent nothing on draws nothing: a row of stubs across
+            // an empty month reads as a dotted rule, not as data. Days still to come keep a
+            // faint stub, so the month's remaining shape is still there.
+            if (happened && fraction <= 0f) return@forEachIndexed
             val barHeight = (size.height * fraction.coerceIn(0f, 1f)).coerceAtLeast(minHeight)
             val left = day * (barWidth + gap)
             drawRoundRect(
-                color = if (day < elapsed) palette.accent else palette.ink.copy(alpha = 0.10f),
+                color = if (happened) palette.accent else palette.ink.copy(alpha = 0.10f),
                 topLeft = Offset(left, size.height - barHeight),
                 size = Size(barWidth, barHeight),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2),

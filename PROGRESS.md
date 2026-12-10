@@ -801,12 +801,15 @@ The three plan dialogs (day type, bill, planned move) and the account editor wer
 in the app and rebuilding them properly is its own piece of work. Everything around them is on
 the design system.
 
-### Verified, and not
+### Verified
 
-156 unit tests, no failures, and the debug APK builds and installs. The four screens were
-**not** checked on the phone: it was at 5% battery and in use, so driving it with input taps
-would have been rude and unreliable. They compile and the data they read is the same data the
-already-verified screens read, but nobody has looked at them on glass yet.
+156 unit tests, no failures, and all four were then checked on the phone once it was charging.
+Month, Accounts, Reconcile and the plan all render as designed against the real ledger.
+
+One thing only glass could show: `DayBars` drew a minimum stub for *every* day, so a month with
+one payment in it read as a dotted rule rather than as data. A day you have lived through and
+spent nothing on now draws nothing; days still to come keep their faint stub, so the shape of
+the rest of the month is still there.
 
 ### Resume point
 
