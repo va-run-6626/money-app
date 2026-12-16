@@ -13,6 +13,7 @@ APK="$ROOT/app/build/outputs/apk/release/app-release.apk"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
+. "$(dirname "$0")/system-dialogs.sh"
 echo "::group::release build"
 [ -f "$APK" ] || { echo "::error::No signed release APK at $APK"; echo "::endgroup::"; exit 1; }
 
@@ -27,6 +28,7 @@ cd "$WORK"
 for flow in "$ROOT"/.maestro/0[1-6]_*.yaml; do
   name="$(basename "$flow" .yaml)"
   echo "::group::release $name"
+  clear_system_dialogs
   if ! maestro test "$flow"; then
     echo "::error::Release build: flow $name failed"
     status=1

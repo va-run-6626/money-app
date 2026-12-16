@@ -14,6 +14,7 @@ PKG=com.moneytracker
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
+. "$(dirname "$0")/system-dialogs.sh"
 echo "::group::restore drill"
 
 fail() {
@@ -108,5 +109,6 @@ echo "Every row came back."
 adb shell run-as "$PKG" rm -f files/drill-a.json files/drill-b.json files/drill-seed.json files/drill-source.json || true
 
 cd "$WORK"
+clear_system_dialogs
 maestro test "$ROOT/.maestro/drill/restored.yaml" || fail "the restored ledger did not show in the app"
 echo "::endgroup::"
