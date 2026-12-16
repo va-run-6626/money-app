@@ -1000,3 +1000,8 @@ also settles the note above: quick add's save path is exercised end to end, twic
 - **The share entry** is parked: `ShareCaptureActivity` is no longer a share target. The screen
   and the receipt reader stay in the code for later.
 - **CI actions** are pinned to exact commits, each with its version beside it.
+- **After review:** the bell and the initial each get a 40dp touch area while still drawing at
+  26dp; the setup flow checks each balance shows grouped ("₹42,000"); a forced setup preview
+  no longer leaves the plan to open on the next launch.
+- **Still open from review:** no flow covers "Set it up now" yet, and leading zeros are grouped
+  as typed ("₹00,01,000"); both are cosmetic or coverage, not bugs.

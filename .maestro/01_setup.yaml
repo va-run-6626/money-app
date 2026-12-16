@@ -102,6 +102,8 @@ name: Setup
     index: 0
 - inputText: "42000"
 - hideKeyboard
+# The field groups the digits as they are typed.
+- assertVisible: "₹42,000"
 - scrollUntilVisible:
     element:
       text: "₹0"
@@ -110,6 +112,8 @@ name: Setup
     index: 0
 - inputText: "8500"
 - hideKeyboard
+# The field groups the digits as they are typed.
+- assertVisible: "₹8,500"
 - scrollUntilVisible:
     element:
       text: "₹0"
@@ -118,6 +122,8 @@ name: Setup
     index: 0
 - inputText: "1200"
 - hideKeyboard
+# The field groups the digits as they are typed.
+- assertVisible: "₹1,200"
 - scrollUntilVisible:
     element:
       text: "₹0"
@@ -126,6 +132,8 @@ name: Setup
     index: 0
 - inputText: "60000"
 - hideKeyboard
+# The field groups the digits as they are typed.
+- assertVisible: "₹60,000"
 - scrollUntilVisible:
     element:
       text: "₹0"
@@ -134,6 +142,8 @@ name: Setup
     index: 0
 - inputText: "6400"
 - hideKeyboard
+# The field groups the digits as they are typed.
+- assertVisible: "₹6,400"
 - takeScreenshot: screen-05-balances
 - tapOn: "These are right, continue"
 

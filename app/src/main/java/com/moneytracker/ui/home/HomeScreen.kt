@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -92,7 +93,7 @@ fun HomeScreen(
 
             // who and when
             Row(
-                Modifier.fillMaxWidth().gutter().padding(top = 22.dp, bottom = 26.dp),
+                Modifier.fillMaxWidth().gutter().padding(top = 15.dp, bottom = 19.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -102,30 +103,42 @@ fun HomeScreen(
                     modifier = Modifier.weight(1f),
                 )
                 // The bell opens reminders; your initial opens Settings.
+                // Each draws at 26dp inside a 40dp touch area. The 7dp each side
+                // makes the 14dp gap between them, the trimmed row padding keeps
+                // the header height, and the offset keeps the avatar on the gutter.
                 Box(
                     Modifier
-                        .size(26.dp)
+                        .offset(x = 7.dp)
+                        .size(40.dp)
                         .clickable(onClick = onReminders)
                         .semantics { contentDescription = "Reminders" },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Bell(palette.muted)
+                    Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) {
+                        Bell(palette.muted)
+                    }
                 }
-                Spacer(Modifier.width(14.dp))
                 Box(
                     Modifier
-                        .size(26.dp)
-                        .background(palette.raised, CircleShape)
-                        .border(1.dp, palette.ink.copy(alpha = 0.1f), CircleShape)
+                        .offset(x = 7.dp)
+                        .size(40.dp)
                         .clickable(onClick = onSettings)
                         .semantics { contentDescription = "Settings" },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        initialOf(name),
-                        style = type.footnote.copy(fontSize = 10.5.sp),
-                        color = palette.muted,
-                    )
+                    Box(
+                        Modifier
+                            .size(26.dp)
+                            .background(palette.raised, CircleShape)
+                            .border(1.dp, palette.ink.copy(alpha = 0.1f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            initialOf(name),
+                            style = type.footnote.copy(fontSize = 10.5.sp),
+                            color = palette.muted,
+                        )
+                    }
                 }
             }
 
