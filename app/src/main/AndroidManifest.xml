@@ -16,6 +16,15 @@
     <!-- Alarms do not survive a reboot, so the four-minute chain is started again on boot. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!--
+      The watcher behind "Fast nudges". Android offers no callback for leaving an app, and every
+      background scheduler is minutes-coarse, so the only way to ask about a payment within half a
+      minute is to keep looking. specialUse because none of the defined types fit: this is not
+      media, location, sync or a short service.
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
     <!-- Tells the app only that a payment app was open, never what was paid. -->
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
@@ -76,6 +85,17 @@
         <receiver
             android:name=".nudge.NudgeAnswerReceiver"
             android:exported="false" />
+
+        <service
+            android:name=".nudge.PaymentWatchService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Watches for a payment app closing so the user can be asked what they
+                    spent, about thirty seconds later. Reads only which app was open, never any
+                    amount, and sends nothing anywhere." />
+        </service>
 
         <!-- Looks for a finished payment-app visit every four minutes, and after a reboot. -->
         <receiver

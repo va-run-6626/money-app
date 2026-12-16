@@ -20,6 +20,13 @@ object StateKeys {
 
     /** Whether the end-of-day prompt is on. */
     const val NUDGE_END_OF_DAY = "nudge_end_of_day"
+
+    /**
+     * "Fast nudges": keep a foreground service watching, so the nudge arrives about half a minute
+     * after a payment app is closed instead of minutes later. Costs a permanent notification.
+     * Absent means on.
+     */
+    const val FAST_NUDGES = "fast_nudges"
     /** The date (yyyy-mm-dd) the end-of-day screen was last closed with the day done. */
     const val END_OF_DAY_DONE = "end_of_day_done"
 
