@@ -150,11 +150,12 @@ private fun MainApp(openTxId: Long?, openEndOfDay: String?) {
     val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route
 
     // A tab is a place, not a step: going to one keeps each tab's own history. The month opens
-    // over Home, so Home in the bar there means "back to Home", not "Home again".
+    // over Home but is not part of Home's history: leaving it for any tab drops it first, or
+    // the tab switch would save it under Home and tapping Home later would bring it back.
     fun goTab(destination: TopLevel) {
-        if (currentRoute != destination.route && TopLevel.tabFor(currentRoute) == destination) {
-            nav.popBackStack(destination.route, inclusive = false)
-            return
+        if (currentRoute == TopLevel.MONTH.route) {
+            nav.popBackStack(TopLevel.HOME.route, inclusive = false)
+            if (destination == TopLevel.HOME) return
         }
         nav.navigate(destination.route) {
             popUpTo(nav.graph.findStartDestination().id) { saveState = true }
