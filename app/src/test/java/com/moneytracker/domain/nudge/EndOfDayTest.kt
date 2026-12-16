@@ -10,6 +10,7 @@ class EndOfDayTest {
         assertEquals("out, across three payments", EndOfDay.acrossPayments(3))
         assertEquals("out, across one payment", EndOfDay.acrossPayments(1))
         assertEquals("out, across 12 payments", EndOfDay.acrossPayments(12))
+        assertEquals("nothing out today", EndOfDay.acrossPayments(0))
     }
 
     @Test

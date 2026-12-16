@@ -15,6 +15,8 @@ class TrackerRepository(private val dao: TrackerDao) {
     val holdings: Flow<List<HoldingEntity>> = dao.observeHoldings()
     val goals: Flow<List<GoalEntity>> = dao.observeGoals()
     val openLendings: Flow<List<LendingEntity>> = dao.observeOpenLendings()
+    /** Settled ones too, for the end of a day on which one was paid back in full. */
+    val lendings: Flow<List<LendingEntity>> = dao.observeLendings()
 
     suspend fun allLoans(): List<LoanEntity> = dao.allLoans()
     suspend fun allSips(): List<SipEntity> = dao.allSips()

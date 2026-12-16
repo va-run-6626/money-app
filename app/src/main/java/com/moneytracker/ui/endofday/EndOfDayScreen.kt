@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -77,7 +78,10 @@ fun EndOfDayScreen(
     // Opened, from the notification or not: the ask has been seen.
     LaunchedEffect(Unit) { Notifier.cancelEndOfDay(context) }
 
-    val done = { viewModel.markDone { onClose() } }
+    // Both buttons, and Close, leave once: a second tap must not pop the screen under this one.
+    var leaving by remember { mutableStateOf(false) }
+    val close = { if (!leaving) { leaving = true; onClose() } }
+    val done = { if (!leaving) { leaving = true; viewModel.markDone { onClose() } } }
 
     MoneyScreen(washAtX = 0.18f) {
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
@@ -89,7 +93,7 @@ fun EndOfDayScreen(
                     style = type.secondary,
                     color = palette.dim,
                     textAlign = TextAlign.End,
-                    modifier = Modifier.weight(1f).clickable(onClick = onClose),
+                    modifier = Modifier.weight(1f).clickable(onClick = close),
                 )
             }
 
@@ -106,87 +110,88 @@ fun EndOfDayScreen(
                 modifier = Modifier.gutter().padding(top = 14.dp),
             )
 
-            TextTabs(
-                labels = listOf("Someone paid me back", "Other money in"),
-                selected = tab,
-                onSelect = { tab = it },
-                modifier = Modifier.gutter().padding(top = 24.dp, bottom = 12.dp),
-            )
-            Rule()
-
-            if (tab == 0) {
-                state.owed.forEach { owed ->
-                    val back = owed.backTodayMinor
-                    LedgerRow(
-                        name = owed.line.lending.person,
-                        sub = Money.format(roundRupee(owed.line.standing.outstandingMinor)) + " still out",
-                        amount = if (back > 0) "+" + Money.format(back) else "Add",
-                        amountColor = if (back > 0) palette.accent else palette.dim,
-                        flagged = back > 0,
-                        onClick = { onLending(owed.line.lending.id) },
-                    )
-                    Rule(faint = true)
-                }
-                LedgerRow(
-                    name = "Someone else",
-                    nameColor = palette.muted,
-                    amount = "Add",
-                    amountColor = palette.dim,
-                    onClick = onMoneyIn,
+            if (state.loaded) {
+                TextTabs(
+                    labels = listOf("Someone paid me back", "Other money in"),
+                    selected = tab,
+                    onSelect = { tab = it },
+                    modifier = Modifier.gutter().padding(top = 24.dp, bottom = 12.dp),
                 )
-            } else {
-                state.otherIn.forEach { tx ->
-                    LedgerRow(
-                        name = txTitle(tx),
-                        sub = tx.incomeKind?.label() ?: "Money in",
-                        amount = txAmount(tx),
-                        amountColor = txAmountColor(tx),
-                        onClick = { onOpenTransaction(tx.id) },
-                    )
-                    Rule(faint = true)
-                }
-                LedgerRow(
-                    name = if (state.otherIn.isEmpty()) "Cash, a refund, anything else" else "Something else",
-                    nameColor = palette.muted,
-                    amount = "Add",
-                    amountColor = palette.dim,
-                    onClick = onMoneyIn,
-                )
-            }
+                Rule()
 
-            Rule(Modifier.padding(top = 18.dp))
-            Caption("What today looks like so far", Modifier.gutter().padding(top = 22.dp))
-            Row(Modifier.fillMaxWidth().gutter().padding(top = 12.dp), verticalAlignment = Alignment.Bottom) {
-                Column(Modifier.weight(1f)) {
-                    Text(Money.format(state.spentMinor), style = type.figure, color = palette.ink)
-                    Text(EndOfDay.acrossPayments(state.spending.size), style = type.footnote, color = palette.dim)
-                }
-                val plan = state.todayPlanMinor
-                if (plan != null) {
-                    Column(horizontalAlignment = Alignment.End) {
-                        val left = EndOfDay.underBy(state.spentMinor, plan)
-                        Text(
-                            if (left >= 0) {
-                                Money.format(left) + " under today's " + Money.format(plan)
-                            } else {
-                                Money.format(-left) + " over today's " + Money.format(plan)
-                            },
-                            style = type.secondary,
-                            color = if (left >= 0) palette.good else palette.owed,
+                if (tab == 0) {
+                    state.owed.forEach { owed ->
+                        val back = owed.backTodayMinor
+                        LedgerRow(
+                            name = owed.line.lending.person,
+                            sub = Money.format(roundRupee(owed.line.standing.outstandingMinor)) + " still out",
+                            amount = if (back > 0) "+" + Money.format(back) else "Add",
+                            amountColor = if (back > 0) palette.accent else palette.dim,
+                            flagged = back > 0,
+                            onClick = { onLending(owed.line.lending.id) },
                         )
-                        state.dayTypeName?.let { name ->
-                            Text(dayTypeLine(name), style = type.footnote, color = palette.dim)
+                        Rule(faint = true)
+                    }
+                    LedgerRow(
+                        name = "Someone else",
+                        nameColor = palette.muted,
+                        amount = "Add",
+                        amountColor = palette.dim,
+                        onClick = onMoneyIn,
+                    )
+                } else {
+                    state.otherIn.forEach { tx ->
+                        LedgerRow(
+                            name = txTitle(tx),
+                            sub = tx.incomeKind?.label() ?: "Money in",
+                            amount = txAmount(tx),
+                            amountColor = txAmountColor(tx),
+                            onClick = { onOpenTransaction(tx.id) },
+                        )
+                        Rule(faint = true)
+                    }
+                    LedgerRow(
+                        name = if (state.otherIn.isEmpty()) "Cash, a refund, anything else" else "Something else",
+                        nameColor = palette.muted,
+                        amount = "Add",
+                        amountColor = palette.dim,
+                        onClick = onMoneyIn,
+                    )
+                }
+
+                Rule(Modifier.padding(top = 18.dp))
+                Caption("What today looks like so far", Modifier.gutter().padding(top = 22.dp))
+                Row(Modifier.fillMaxWidth().gutter().padding(top = 12.dp), verticalAlignment = Alignment.Bottom) {
+                    Column(Modifier.weight(1f)) {
+                        Text(Money.format(state.spentMinor), style = type.figure, color = palette.ink)
+                        Text(EndOfDay.acrossPayments(state.spending.size), style = type.footnote, color = palette.dim)
+                    }
+                    val plan = state.todayPlanMinor
+                    if (plan != null) {
+                        Column(horizontalAlignment = Alignment.End) {
+                            val left = EndOfDay.underBy(state.dailySpentMinor, plan)
+                            Text(
+                                if (left >= 0) {
+                                    Money.format(left) + " under today's " + Money.format(plan)
+                                } else {
+                                    Money.format(-left) + " over today's " + Money.format(plan)
+                                },
+                                style = type.secondary,
+                                color = if (left >= 0) palette.good else palette.owed,
+                            )
+                            state.dayTypeName?.let { name ->
+                                Text(dayTypeLine(name), style = type.footnote, color = palette.dim)
+                            }
                         }
                     }
                 }
-            }
 
-            Spacer(Modifier.height(14.dp))
-            state.spending.forEach { tx ->
-                Rule(faint = true)
-                SpendRow(tx, onClick = { onOpenTransaction(tx.id) })
+                Spacer(Modifier.height(14.dp))
+                state.spending.forEach { tx ->
+                    Rule(faint = true)
+                    SpendRow(tx, onClick = { onOpenTransaction(tx.id) })
+                }
             }
-
             Spacer(Modifier.height(20.dp))
         }
         // Kept in reach at the bottom, however long the day was.

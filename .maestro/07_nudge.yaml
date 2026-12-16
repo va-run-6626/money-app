@@ -31,11 +31,16 @@ name: Nudge and end of day
     timeout: 10000
 - assertVisible: "₹[0-9,]+"
 - takeScreenshot: screen-35-nudge
-- tapOn: "₹[0-9,]+"
+# Flow 02 paid ₹425 and ₹185 once each, so the smaller, ₹185, is the first button.
+- tapOn: "₹185"
+- extendedWaitUntil:
+    notVisible: "Spend anything just now\\?"
+    timeout: 10000
 - pressKey: Home
 
-# The tapped amount is in Activity, from Slice, waiting for a category.
-- launchApp
+# The tapped amount is in Activity, from Slice: a second ₹185 beside flow 02's.
+- launchApp:
+    stopApp: false
 - extendedWaitUntil:
     visible: "(?i)spent this month"
     timeout: 30000
@@ -43,7 +48,9 @@ name: Nudge and end of day
 - extendedWaitUntil:
     visible: "Slice"
     timeout: 10000
-- assertVisible: "(?i).*needs a category.*"
+- assertVisible:
+    text: "−₹185"
+    index: 1
 
 # What the 21:30 notification opens.
 - launchApp:

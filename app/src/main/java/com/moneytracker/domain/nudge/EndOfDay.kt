@@ -7,6 +7,7 @@ object EndOfDay {
 
     /** "out, across three payments": the count in words up to ten, then in figures. */
     fun acrossPayments(count: Int): String {
+        if (count <= 0) return "nothing out today"
         val n = if (count in WORDS.indices) WORDS[count] else count.toString()
         return "out, across $n " + if (count == 1) "payment" else "payments"
     }

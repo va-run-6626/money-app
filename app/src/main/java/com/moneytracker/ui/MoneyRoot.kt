@@ -6,8 +6,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -74,7 +77,12 @@ private const val GOAL_EDIT_ROUTE = "trackers/goal-edit"
  * screen stays the page colour rather than flashing one state and then the other.
  */
 @Composable
-fun MoneyRoot(openTxId: Long? = null, forceSetup: Boolean = false, openEndOfDay: Boolean = false) {
+fun MoneyRoot(
+    openTxId: Long? = null,
+    forceSetup: Boolean = false,
+    /** Set when the 21:30 notification was tapped; one value per tap. */
+    openEndOfDay: String? = null,
+) {
     val container = container()
     val setUp: Boolean? by remember(container) {
         container.state.observe(StateKeys.SETUP_DONE).map { it == "1" }
@@ -94,15 +102,28 @@ fun MoneyRoot(openTxId: Long? = null, forceSetup: Boolean = false, openEndOfDay:
 }
 
 @Composable
-private fun MainApp(openTxId: Long?, openEndOfDay: Boolean) {
+private fun MainApp(openTxId: Long?, openEndOfDay: String?) {
     val nav = rememberNavController()
 
+    // What a notification asked to open is opened once. The activity is rebuilt on rotation and
+    // on a restore with the same intent, and the back stack comes back by itself then.
+    var openedTx by rememberSaveable { mutableStateOf<Long?>(null) }
+    var openedEndOfDay by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(openTxId) {
-        if (openTxId != null) nav.navigate("$ENTRY_ROUTE?id=$openTxId")
+        if (openTxId != null && openTxId != openedTx) {
+            openedTx = openTxId
+            nav.navigate("$ENTRY_ROUTE?id=$openTxId")
+        }
     }
     // The 21:30 notification opens the end-of-day screen over Home, so Close lands on Home.
     LaunchedEffect(openEndOfDay) {
-        if (openEndOfDay) nav.navigate(END_OF_DAY_ROUTE)
+        if (openEndOfDay != null && openEndOfDay != openedEndOfDay) {
+            openedEndOfDay = openEndOfDay
+            nav.navigate(END_OF_DAY_ROUTE) {
+                popUpTo(nav.graph.findStartDestination().id)
+                launchSingleTop = true
+            }
+        }
     }
 
     // Setup ended on "Set it up now": open the plan once, over Home, so Back lands on Home.

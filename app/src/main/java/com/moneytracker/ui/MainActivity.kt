@@ -36,10 +36,15 @@ class MainActivity : ComponentActivity() {
         // Debug only: post the nudge for a Slice visit that just ended, as if the app had seen
         // one, so the notification can be looked at without waiting for a real visit.
         //   adb shell am start -n com.moneytracker/.ui.MainActivity --es preview_nudge true
-        if (BuildConfig.DEBUG && extraFlag(EXTRA_PREVIEW_NUDGE)) previewNudge()
+        if (BuildConfig.DEBUG && savedInstanceState == null && extraFlag(EXTRA_PREVIEW_NUDGE)) previewNudge()
 
         val previewSetup = BuildConfig.DEBUG && extraFlag(EXTRA_PREVIEW_SETUP)
-        val openEndOfDay = intent?.getStringExtra(Notifier.EXTRA_OPEN) == Notifier.OPEN_END_OF_DAY
+        // Which tap this is, so a rotation or a restore doesn't open the screen a second time.
+        val openEndOfDay = if (intent?.getStringExtra(Notifier.EXTRA_OPEN) == Notifier.OPEN_END_OF_DAY) {
+            Notifier.OPEN_END_OF_DAY + ":" + intent.getLongExtra(Notifier.EXTRA_OPEN_AT, 0L)
+        } else {
+            null
+        }
         setContent {
             MoneyTheme {
                 MoneyRoot(openTxId = openTxId, forceSetup = previewSetup, openEndOfDay = openEndOfDay)

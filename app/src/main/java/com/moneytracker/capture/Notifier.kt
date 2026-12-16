@@ -29,6 +29,8 @@ object Notifier {
     /** Which screen MainActivity opens on: [OPEN_END_OF_DAY]. */
     const val EXTRA_OPEN = "open"
     const val OPEN_END_OF_DAY = "end_of_day"
+    /** When the notification was posted, so the screen it opens is opened once per tap. */
+    const val EXTRA_OPEN_AT = "open_at"
     private const val NUDGE_ID = 424_242
     private const val NUDGE_REQUEST = 424_243
     private const val END_OF_DAY_ID = 424_245
@@ -119,7 +121,7 @@ object Notifier {
                 if (offered.isEmpty()) {
                     "Nothing was recorded after $appLabel. Tap to add it."
                 } else {
-                    "Tap an amount and it is logged. Tap nothing and I will not ask again."
+                    "Tap an amount to log it, or swipe this away."
                 },
             )
             .setAutoCancel(true)
@@ -163,6 +165,7 @@ object Notifier {
         val intent = Intent(context, MainActivity::class.java)
             .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(EXTRA_OPEN, OPEN_END_OF_DAY)
+            .putExtra(EXTRA_OPEN_AT, System.currentTimeMillis())
         val open = PendingIntent.getActivity(
             context,
             END_OF_DAY_REQUEST,
