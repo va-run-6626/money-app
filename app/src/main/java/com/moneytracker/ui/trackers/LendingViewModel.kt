@@ -2,6 +2,7 @@ package com.moneytracker.ui.trackers
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
 import com.moneytracker.data.local.AccountEntity
 import com.moneytracker.data.local.LendingEntity
 import com.moneytracker.data.local.TransactionEntity
@@ -13,6 +14,7 @@ import com.moneytracker.domain.model.TxKind
 import com.moneytracker.domain.model.TxSource
 import com.moneytracker.domain.model.isSpendable
 import com.moneytracker.domain.track.Lending
+import com.moneytracker.domain.track.LendingEntry
 import com.moneytracker.domain.track.LendingStanding
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -21,6 +23,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class LendingState(
     val owedToYou: List<LendingLine> = emptyList(),
@@ -69,12 +73,12 @@ class LendingViewModel(private val container: AppContainer) : ViewModel() {
         container.trackers.loans,
     ) { lendings, transactions, accounts, loans ->
         val lines = lendingLines(lendings, transactions)
-        val owed = lines.filter { it.lending.theyOwe && !it.standing.cleared }
+        val owed = lines.filter { it.lending.theyOwe }
         val today = MoneyClock.dateOf(MoneyClock.now())
         val balances = balancesOf(accounts, transactions)
         LendingState(
             owedToYou = owed,
-            youOwe = lines.filter { !it.lending.theyOwe && !it.standing.cleared },
+            youOwe = lines.filter { !it.lending.theyOwe },
             outMinor = owed.sumOf { it.standing.outstandingMinor },
             oldestDays = Lending.oldestDays(owed.map { MoneyClock.dateOf(it.lending.startedAt) }, today),
             cardOwes = accounts.any { it.type == AccountType.CARD && (balances[it.id] ?: 0) > 0 },
@@ -85,20 +89,37 @@ class LendingViewModel(private val container: AppContainer) : ViewModel() {
 
     /** The rest came back (or you paid the rest): log it, and close the lending. */
     fun settle(line: LendingLine) {
-        viewModelScope.launch { settleLending(container, line.lending, line.standing) }
+        viewModelScope.launch { settleLending(container, line.lending.id) }
     }
 }
 
+/**
+ * Every write that logs money against a lending goes through this lock, and reads the lending
+ * fresh from the database first, so a second tap before the screen updates logs nothing twice.
+ */
+private val lendingWrites = Mutex()
+
+private suspend fun standingNow(container: AppContainer, lending: LendingEntity): LendingStanding =
+    Lending.standing(
+        amountMinor = lending.amountMinor,
+        theyOwe = lending.theyOwe,
+        entries = container.transactions.byLending(lending.id).map { LendingEntry(it.inflow, it.amountMinor) },
+    )
+
 /** Logs whatever is still out as having come back, then marks the lending settled. */
-internal suspend fun settleLending(container: AppContainer, lending: LendingEntity, standing: LendingStanding) {
+internal suspend fun settleLending(container: AppContainer, lendingId: Long) = lendingWrites.withLock {
+    val lending = container.trackers.lending(lendingId)?.takeIf { it.settledAt == null } ?: return@withLock
+    val standing = standingNow(container, lending)
     val now = MoneyClock.now()
     val account = lendingAccount(lending, container.accounts.activeNow())
-    if (standing.outstandingMinor > 0 && account != null) {
-        container.transactions.save(
-            lendingEntry(lending, account.id, standing.outstandingMinor, inflow = lending.theyOwe, at = now),
-        )
+    container.db.withTransaction {
+        if (standing.outstandingMinor > 0 && account != null) {
+            container.transactions.save(
+                lendingEntry(lending, account.id, standing.outstandingMinor, inflow = lending.theyOwe, at = now),
+            )
+        }
+        container.trackers.save(lending.copy(settledAt = now))
     }
-    container.trackers.save(lending.copy(settledAt = now))
 }
 
 /** The message a nudge offers to send, in the user's own share sheet. */
@@ -169,7 +190,8 @@ class LendingEditorViewModel(private val container: AppContainer, private val le
     }
 
     fun canSave(f: LendingForm): Boolean =
-        f.person.isNotBlank() && (Money.parse(f.amount) ?: 0) > 0 && (f.alreadyLogged || f.accountId != null || lendingId != null)
+        f.person.isNotBlank() && (Money.parse(f.amount) ?: 0) > 0 &&
+            if (lendingId != null) state.value.existing != null else (f.alreadyLogged || f.accountId != null)
 
     /** Saves the lending and, for a new one, the payment that opened it. */
     fun save(onSaved: () -> Unit) {
@@ -209,27 +231,36 @@ class LendingEditorViewModel(private val container: AppContainer, private val le
         }
     }
 
-    /** Logs part of it coming back. When that clears it, the lending is closed too. */
-    fun logCameBack() {
-        val existing = state.value.existing ?: return
+    /**
+     * Logs part of it coming back. When that clears it, the lending is closed and [onSettled]
+     * leaves the editor, since a settled lending is no longer on the list.
+     */
+    fun logCameBack(onSettled: () -> Unit) {
+        val id = state.value.existing?.id ?: return
         val amount = Money.parse(form.value.cameBack)?.takeIf { it > 0 } ?: return
+        form.value = form.value.copy(cameBack = "")
         viewModelScope.launch {
-            val account = lendingAccount(existing, container.accounts.activeNow()) ?: return@launch
-            val now = MoneyClock.now()
-            container.transactions.save(lendingEntry(existing, account.id, amount, inflow = existing.theyOwe, at = now))
-            val standing = state.value.standing
-            if (standing != null && standing.backMinor + amount >= standing.amountMinor) {
-                container.trackers.save(existing.copy(settledAt = now))
+            val settled = lendingWrites.withLock {
+                val existing = container.trackers.lending(id)?.takeIf { it.settledAt == null } ?: return@withLock false
+                val account = lendingAccount(existing, container.accounts.activeNow()) ?: return@withLock false
+                val before = standingNow(container, existing)
+                val now = MoneyClock.now()
+                container.db.withTransaction {
+                    container.transactions.save(lendingEntry(existing, account.id, amount, inflow = existing.theyOwe, at = now))
+                    if (before.backMinor + amount >= before.amountMinor) {
+                        container.trackers.save(existing.copy(settledAt = now))
+                    }
+                }
+                before.backMinor + amount >= before.amountMinor
             }
-            form.value = form.value.copy(cameBack = "")
+            if (settled) onSettled()
         }
     }
 
     fun settle(onDone: () -> Unit) {
-        val existing = state.value.existing ?: return
-        val standing = state.value.standing ?: return
+        val id = state.value.existing?.id ?: return
         viewModelScope.launch {
-            settleLending(container, existing, standing)
+            settleLending(container, id)
             onDone()
         }
     }
@@ -238,8 +269,12 @@ class LendingEditorViewModel(private val container: AppContainer, private val le
     fun delete(onDone: () -> Unit) {
         val existing = state.value.existing ?: return
         viewModelScope.launch {
-            container.transactions.byLending(existing.id).forEach { container.transactions.delete(it) }
-            container.trackers.delete(existing)
+            lendingWrites.withLock {
+                container.db.withTransaction {
+                    container.transactions.byLending(existing.id).forEach { container.transactions.delete(it) }
+                    container.trackers.delete(existing)
+                }
+            }
             onDone()
         }
     }

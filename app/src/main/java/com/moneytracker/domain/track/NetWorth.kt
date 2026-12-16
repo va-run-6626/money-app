@@ -40,14 +40,15 @@ object NetWorth {
 
     /** Owned lines largest first, then what is owed, largest first. Zero lines are left out. */
     fun lines(parts: NetWorthParts): List<NetWorthLine> {
-        val owned = buildList {
+        val candidates = buildList {
             parts.holdings.forEach { (name, value) -> add(NetWorthLine(name, value)) }
             add(NetWorthLine("FD & sweep", parts.parkedMinor))
             add(NetWorthLine("Investments", parts.investmentsMinor))
             add(NetWorthLine("Spendable & cash", parts.spendableMinor, spendable = true))
             add(NetWorthLine("Lent to friends", parts.lentMinor))
             if (parts.cardOwedMinor < 0) add(NetWorthLine("Credit on the card", -parts.cardOwedMinor))
-        }.filter { it.amountMinor > 0 }.sortedByDescending { it.amountMinor }
+        }
+        val owned = candidates.filter { it.amountMinor > 0 }.sortedByDescending { it.amountMinor }
 
         val owed = buildList {
             if (parts.cardOwedMinor > 0) add(NetWorthLine("Owed on the card", -parts.cardOwedMinor))
@@ -55,13 +56,10 @@ object NetWorth {
             if (parts.borrowedMinor > 0) add(NetWorthLine("Owed to friends", -parts.borrowedMinor))
         }.sortedBy { it.amountMinor }
 
-        // A spendable balance below zero is still part of the total, so show it with what is owed.
-        val overdrawn = if (parts.spendableMinor < 0) {
-            listOf(NetWorthLine("Spendable & cash", parts.spendableMinor, spendable = true))
-        } else {
-            emptyList()
-        }
-        return owned + owed + overdrawn
+        // Anything owned that has gone below zero (an overdrawn account, a holding read as a loss)
+        // is still part of the total, so it shows with what is owed and the lines add up.
+        val belowZero = candidates.filter { it.amountMinor < 0 }.sortedBy { it.amountMinor }
+        return owned + owed + belowZero
     }
 
     fun total(parts: NetWorthParts): Long =

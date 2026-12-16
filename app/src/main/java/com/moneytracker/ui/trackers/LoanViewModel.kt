@@ -23,7 +23,10 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import androidx.room.withTransaction
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class LoanScreenState(
     val loan: LoanEntity? = null,
@@ -86,6 +89,8 @@ class LoanViewModel(private val container: AppContainer, private val loanId: Lon
         extra.value = (extra.value + if (up) STEP else -STEP).coerceIn(0, MAX_EXTRA)
     }
 
+    private val emiWrites = Mutex()
+
     /**
      * Logs this month's EMI: a loan-payment move out of the account it leaves from, which
      * lowers that balance without counting as spending, and one more payment on the loan.
@@ -96,21 +101,34 @@ class LoanViewModel(private val container: AppContainer, private val loanId: Lon
         val from = current.payFrom ?: return
         if (current.paidThisMonth || (current.standing?.paymentsLeft ?: 0) <= 0) return
         viewModelScope.launch {
-            val now = MoneyClock.now()
-            container.transactions.save(
-                TransactionEntity(
-                    kind = TxKind.MOVE,
-                    amountMinor = loan.emiMinor,
-                    accountId = from.id,
-                    moveKind = MoveKind.LOAN_PAYMENT,
-                    counterparty = loan.name,
-                    occurredAt = now,
-                    source = TxSource.MANUAL,
-                    createdAt = now,
-                ),
-            )
-            container.trackers.save(loan.copy(paymentsMade = (loan.paymentsMade + 1).coerceAtMost(loan.months)))
+            emiWrites.withLock {
+                // Read it again: a second tap can arrive before the screen shows the first one.
+                val now = MoneyClock.now()
+                val fresh = container.trackers.allLoans().firstOrNull { it.id == loan.id } ?: return@withLock
+                if (fresh.paymentsMade >= fresh.months) return@withLock
+                if (paidThisMonth(fresh, container.transactions.allNow(), now)) return@withLock
+                container.db.withTransaction {
+                    logEmiNow(fresh, from.id, now)
+                }
+            }
         }
+    }
+
+
+    private suspend fun logEmiNow(loan: LoanEntity, fromId: Long, now: Long) {
+        container.transactions.save(
+            TransactionEntity(
+                kind = TxKind.MOVE,
+                amountMinor = loan.emiMinor,
+                accountId = fromId,
+                moveKind = MoveKind.LOAN_PAYMENT,
+                counterparty = loan.name,
+                occurredAt = now,
+                source = TxSource.MANUAL,
+                createdAt = now,
+            ),
+        )
+        container.trackers.save(loan.copy(paymentsMade = (loan.paymentsMade + 1).coerceAtMost(loan.months)))
     }
 
     private fun payFrom(loan: LoanEntity, accounts: List<AccountEntity>): AccountEntity? =

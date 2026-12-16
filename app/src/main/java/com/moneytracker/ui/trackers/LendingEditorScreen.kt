@@ -10,6 +10,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -43,6 +47,14 @@ fun LendingEditorScreen(lendingId: Long?, onBack: () -> Unit, onDone: () -> Unit
         factory = factoryOf { LendingEditorViewModel(appContainer, lendingId) },
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // Several things can close this screen at once (a save, a settle, the lending leaving the
+    // open list); leave only once so the screen behind it stays.
+    var left by remember { mutableStateOf(false) }
+    val leave: () -> Unit = { if (!left) { left = true; onDone() } }
+    // A lending that was settled or removed elsewhere is no longer open: leave rather than show it as new.
+    LaunchedEffect(state.loaded, state.existing == null) {
+        if (lendingId != null && state.loaded && state.existing == null) leave()
+    }
     val form = state.form
     val palette = LocalMoney.current
     val type = LocalMoneyType.current
@@ -120,13 +132,13 @@ fun LendingEditorScreen(lendingId: Long?, onBack: () -> Unit, onDone: () -> Unit
                 Spacer(Modifier.height(12.dp))
                 PrimaryButton(
                     if (existing.theyOwe) "Log what came back" else "Log what I paid",
-                    onClick = { viewModel.logCameBack() },
+                    onClick = { viewModel.logCameBack(leave) },
                     enabled = (Money.parse(form.cameBack) ?: 0) > 0,
                     modifier = Modifier.gutter(),
                 )
                 QuietButton(
                     if (existing.theyOwe) "All of it came back" else "I paid all of it back",
-                    onClick = { viewModel.settle(onDone) },
+                    onClick = { viewModel.settle(leave) },
                     modifier = Modifier.gutter(),
                 )
                 Text(
@@ -142,7 +154,7 @@ fun LendingEditorScreen(lendingId: Long?, onBack: () -> Unit, onDone: () -> Unit
             val ready = viewModel.canSave(form)
             PrimaryButton(
                 if (existing == null) "Save it" else "Save the changes",
-                onClick = { viewModel.save(onDone) },
+                onClick = { viewModel.save(leave) },
                 enabled = ready,
                 modifier = Modifier.gutter(),
             )
@@ -158,7 +170,7 @@ fun LendingEditorScreen(lendingId: Long?, onBack: () -> Unit, onDone: () -> Unit
             if (existing != null) {
                 QuietButton(
                     "Remove it, and the payments it logged",
-                    onClick = { viewModel.delete(onDone) },
+                    onClick = { viewModel.delete(leave) },
                     modifier = Modifier.gutter(),
                 )
             }

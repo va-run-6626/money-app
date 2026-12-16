@@ -24,12 +24,11 @@ import com.moneytracker.domain.track.Lending
 import com.moneytracker.domain.track.NetWorth
 import com.moneytracker.ui.month.toLine
 import java.time.YearMonth
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
 /** One loan as the trackers list shows it. */
 data class LoanLine(
@@ -85,16 +84,9 @@ internal fun standingOf(loan: LoanEntity): LoanStanding = LoanCalculator.standin
  */
 class TrackersViewModel(private val container: AppContainer) : ViewModel() {
 
-    /** The card's statement and due days, as the card bill screen saved them. */
-    private val cardDays = MutableStateFlow<Map<String, String>>(emptyMap())
-
-    init {
-        viewModelScope.launch {
-            val card = container.accounts.activeNow().firstOrNull { it.type == AccountType.CARD } ?: return@launch
-            val keys = listOf(StateKeys.cardStatementDay(card.id), StateKeys.cardDueDay(card.id))
-            cardDays.value = keys.mapNotNull { key -> container.state.get(key)?.let { key to it } }.toMap()
-        }
-    }
+    /** The cards' statement and due days, as the card bill screen saved them, kept current. */
+    private val cardDays = container.state.observeWithPrefix("card_")
+        .map { rows -> rows.associate { it.key to it.value } }
 
     private val base = combine(
         container.trackers.loans,

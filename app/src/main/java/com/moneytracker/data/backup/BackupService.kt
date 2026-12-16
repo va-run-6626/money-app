@@ -125,7 +125,11 @@ class BackupService(
             }
 
             db.withTransaction {
+                // This phone's own settings (setup done, the backup folder, the card's days) stay;
+                // only the net worth history comes from the file.
+                val phoneSettings = db.state().withPrefix("").filterNot { it.key.startsWith(StateKeys.NET_WORTH_PREFIX) }
                 db.clearAllTables()
+                phoneSettings.forEach { db.state().put(it) }
                 backup.accounts.forEach { db.accounts().upsert(it) }
                 backup.smsSenders.forEach { db.accounts().addSender(it) }
                 backup.categories.forEach { db.categories().upsert(it) }

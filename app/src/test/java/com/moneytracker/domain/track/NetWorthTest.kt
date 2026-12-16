@@ -53,6 +53,18 @@ class NetWorthTest {
     }
 
     @Test
+    fun `the lines add up to the total, even with parts below zero`() {
+        val mixed = parts.copy(
+            spendableMinor = -20000,
+            holdings = listOf("EPF" to 6240000, "Shares" to -150000),
+            loans = listOf("Bike loan" to 500000),
+        )
+        val lines = NetWorth.lines(mixed)
+        assertEquals(NetWorth.total(mixed), lines.sumOf { it.amountMinor })
+        assertEquals(listOf("Shares", "Spendable & cash"), lines.takeLast(2).map { it.label })
+    }
+
+    @Test
     fun `change this month needs last month on record`() {
         val dec = YearMonth.of(2026, 12)
         assertNull(NetWorth.changeThisMonth(emptyMap(), dec, 100))
