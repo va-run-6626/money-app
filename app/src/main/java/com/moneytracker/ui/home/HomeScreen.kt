@@ -181,7 +181,7 @@ fun HomeScreen(
                 )
             }
             // The drift line carries its own 14dp above and below, so the tap target is a full
-            // row tall while the line still sits where the board puts it.
+            // row tall (the board does the same: 14px padding on its "days left" link).
             DriftLine(report, hasPlan, state.daysInMonth - state.throughDay, tab, onPlan, onMonth)
 
             // you against the plan
