@@ -151,7 +151,11 @@ fun HomeScreen(
             // name rather than go quietly negative.
             val spent = report?.total?.actual ?: 0L
             val planned = report?.total?.plan ?: 0L
-            val left = planned - spent
+            // What is left is the whole month's plan less what has gone so far. On the first tab
+            // `report` runs only to today, so its plan is the plan to date, and subtracting from
+            // that gives how far under the line you are, which the drift line already says.
+            val monthPlan = state.wholeMonth?.total?.plan ?: planned
+            val left = monthPlan - spent
             val headline = when {
                 tab != 0 -> "Planned for this month"
                 !hasPlan -> "Spent this month"
