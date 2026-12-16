@@ -9,11 +9,11 @@ import org.junit.Test
 class EndOfDayTest {
 
     @Test
-    fun `the count reads as words up to ten`() {
-        assertEquals("out, across three payments", EndOfDay.acrossPayments(3))
-        assertEquals("out, across one payment", EndOfDay.acrossPayments(1))
-        assertEquals("out, across 12 payments", EndOfDay.acrossPayments(12))
-        assertEquals("nothing out today", EndOfDay.acrossPayments(0))
+    fun `the day reads as under, over or no plan`() {
+        assertEquals("₹131 under", EndOfDay.planLine(719_00L, 850_00L))
+        assertEquals("₹50 over", EndOfDay.planLine(900_00L, 850_00L))
+        assertEquals("₹0 under", EndOfDay.planLine(850_00L, 850_00L))
+        assertEquals("no plan yet", EndOfDay.planLine(719_00L, null))
     }
 
     @Test

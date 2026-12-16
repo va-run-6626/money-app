@@ -1104,5 +1104,17 @@ also settles the note above: quick add's save path is exercised end to end, twic
   category) against the day type's amount, since bills, fun and one-offs have their own plans;
   a friend who paid back in full today stays on the list as "paid back in full", and the row
   opens that payback; the screen opens once per tap, over Home, not again on rotation.
+- **Rebuilt to the agreed design** (Dec 16 redesign, boards Nudge and End of day): the nudge
+  reads "Spent something after Slice?" / "Tap an amount to log it." with three actions, the
+  amounts and "Other amount" (Quick add with Slice as the payee); swiping it away is the
+  "nothing" answer, it has its own "Payment nudges" channel and times out after two hours. The
+  end of day is now a bottom sheet over Home (ModalBottomSheet, open at full height, 76dp below
+  the top): grabber, "TODAY · 21:30" and Close, the question, the two tabs, 48dp rows held
+  together by space, one rule, then the day as one line ("Spent today ₹719", "₹131 under",
+  or "no plan yet"), "Done for today" and "Nothing came in". The day's payment list, the big
+  figure and the day-type line are gone, as the board has them. The sheet hides while a lending
+  or Quick add it opened is on screen, and is back on return to Home. Two palette values from
+  the redesign, `label` (#85857F) and `sheet` (#121214), are used by these screens only, until
+  the redesign's foundations move every screen onto them.
 - Not checked yet: the nudge's timing on a real phone (four to seven minutes after leaving the
   app). That needs one real-phone check.

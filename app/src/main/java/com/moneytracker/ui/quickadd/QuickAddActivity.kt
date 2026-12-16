@@ -21,6 +21,8 @@ class QuickAddActivity : ComponentActivity() {
         val accountId = intent?.getLongExtra(Notifier.EXTRA_ACCOUNT_ID, -1L)?.takeIf { it > 0 }
         val occurredAt = intent?.getLongExtra(Notifier.EXTRA_WHEN, 0L)?.takeIf { it > 0 }
         val inflow = intent?.getBooleanExtra(Notifier.EXTRA_INFLOW, false) == true
+        // From the nudge's "Other amount": the payment app it asked about is the payee.
+        val payee = intent?.getStringExtra(Notifier.EXTRA_LABEL)?.takeIf { it.isNotBlank() }
 
         setContent {
             MoneyTheme {
@@ -29,6 +31,7 @@ class QuickAddActivity : ComponentActivity() {
                     suggestedTime = occurredAt,
                     onClose = { finish() },
                     inflow = inflow,
+                    suggestedPayee = payee,
                 )
             }
         }

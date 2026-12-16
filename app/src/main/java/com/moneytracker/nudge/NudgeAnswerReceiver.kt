@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** The nudge's buttons: an amount logs that payment; "Nothing" only puts the nudge away. */
+/** The nudge's buttons: an amount logs that payment; a swipe (amount 0) only puts the nudge away. */
 class NudgeAnswerReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {

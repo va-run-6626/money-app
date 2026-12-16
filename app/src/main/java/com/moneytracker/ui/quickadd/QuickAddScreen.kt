@@ -76,6 +76,8 @@ fun QuickAddScreen(
     inflow: Boolean = false,
     /** Opens the full form, for the entries quick add deliberately cannot express. */
     onMore: (() -> Unit)? = null,
+    /** Who was paid, when the caller already knows: the app the nudge asked about. */
+    suggestedPayee: String? = null,
 ) {
     val appContainer = container()
     val scope = rememberCoroutineScope()
@@ -113,7 +115,7 @@ fun QuickAddScreen(
     var digits by remember { mutableStateOf("") }
     var accountId by remember { mutableStateOf(suggestedAccountId) }
     var group by remember { mutableStateOf(CategoryGroup.DAILY) }
-    var payee by remember { mutableStateOf<String?>(null) }
+    var payee by remember { mutableStateOf(suggestedPayee) }
     var duplicate by remember { mutableStateOf<TransactionEntity?>(null) }
     var saving by remember { mutableStateOf(false) }
     /** How many days back this entry is. Missing a day and catching up is the common case. */

@@ -33,14 +33,12 @@ data class EndOfDayState(
     val owed: List<OwedToday> = emptyList(),
     /** Money in today that is not a lending coming back. */
     val otherIn: List<TransactionEntity> = emptyList(),
-    val spending: List<TransactionEntity> = emptyList(),
+    /** Everything spent today, bills included. */
     val spentMinor: Long = 0,
     /** Today's spending that the day type's budget covers. */
     val dailySpentMinor: Long = 0,
     /** Today's share of the plan, or null when the plan gives today nothing. */
     val todayPlanMinor: Long? = null,
-    /** The name of today's day type, as the plan has it. */
-    val dayTypeName: String? = null,
 )
 
 /**
@@ -71,22 +69,18 @@ class EndOfDayViewModel(private val container: AppContainer) : ViewModel() {
             .filter {
                 EndOfDay.showsLending(it.line.lending.settledAt != null, it.line.standing.cleared, it.backTodayMinor)
             }
-        val spending = todays.filter { it.kind == TxKind.SPENDING }.sortedByDescending { it.occurredAt }
+        val spending = todays.filter { it.kind == TxKind.SPENDING }
         val otherIn = todays
             .filter { it.kind == TxKind.MONEY_IN && it.inflow && it.lendingId == null }
             .sortedByDescending { it.occurredAt }
 
-        val dayTypeId = plan.weekdays[today.dayOfWeek.value]
-        val dayType = plan.dayTypes.firstOrNull { it.id == dayTypeId }
         EndOfDayState(
             loaded = true,
             owed = owed,
             otherIn = otherIn,
-            spending = spending,
             spentMinor = spending.sumOf { it.amountMinor },
             dailySpentMinor = EndOfDay.dailySpent(spending.map { it.categoryGroup to it.amountMinor }),
             todayPlanMinor = PlanCalculator.dailyPlanRange(today, today, plan).takeIf { it > 0 },
-            dayTypeName = dayType?.name,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EndOfDayState())
 

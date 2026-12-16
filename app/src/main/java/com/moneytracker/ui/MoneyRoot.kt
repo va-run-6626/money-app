@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -31,7 +32,7 @@ import com.moneytracker.ui.capture.MerchantRulesScreen
 import com.moneytracker.ui.capture.PermissionsScreen
 import com.moneytracker.ui.common.container
 import com.moneytracker.ui.design.LocalMoney
-import com.moneytracker.ui.endofday.EndOfDayScreen
+import com.moneytracker.ui.endofday.EndOfDaySheet
 import com.moneytracker.ui.home.HomeScreen
 import com.moneytracker.ui.month.MonthScreen
 import com.moneytracker.ui.onboarding.OnboardingFlow
@@ -57,7 +58,6 @@ import kotlinx.coroutines.launch
 
 private const val ENTRY_ROUTE = "entry"
 private const val QUICK_ADD_ROUTE = "quickadd"
-private const val END_OF_DAY_ROUTE = "endofday"
 private const val CARD_BILL_ROUTE = "trackers/card"
 private const val TRACKERS_ROUTE = "trackers"
 private const val LOAN_ROUTE = "trackers/loan"
@@ -115,14 +115,19 @@ private fun MainApp(openTxId: Long?, openEndOfDay: String?) {
             nav.navigate("$ENTRY_ROUTE?id=$openTxId")
         }
     }
-    // The 21:30 notification opens the end-of-day screen over Home, so Close lands on Home.
+    // The 21:30 notification opens the end-of-day sheet over Home. It stays open, but out of
+    // sight, while a lending or Quick add it led to is on screen, and is back on return to Home.
+    var endOfDayOpen by rememberSaveable { mutableStateOf(false) }
+    var endOfDayTab by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(openEndOfDay) {
         if (openEndOfDay != null && openEndOfDay != openedEndOfDay) {
             openedEndOfDay = openEndOfDay
-            nav.navigate(END_OF_DAY_ROUTE) {
+            nav.navigate(TopLevel.HOME.route) {
                 popUpTo(nav.graph.findStartDestination().id)
                 launchSingleTop = true
             }
+            endOfDayTab = 0
+            endOfDayOpen = true
         }
     }
 
@@ -338,16 +343,6 @@ private fun MainApp(openTxId: Long?, openEndOfDay: String?) {
                     },
                 )
             }
-            composable(END_OF_DAY_ROUTE) {
-                EndOfDayScreen(
-                    // Only this screen: a Back pressed while the day is being saved has already
-                    // left it, and Home must stay.
-                    onClose = { nav.popBackStack(END_OF_DAY_ROUTE, inclusive = true) },
-                    onLending = { id -> nav.navigate("$LENDING_EDIT_ROUTE?id=$id") },
-                    onMoneyIn = { nav.navigate("$QUICK_ADD_ROUTE?inflow=true") },
-                    onOpenTransaction = { id -> nav.navigate("$ENTRY_ROUTE?id=$id") },
-                )
-            }
             composable("accounts/reconcile") {
                 ReconcileScreen(onBack = { nav.popBackStack() })
             }
@@ -389,6 +384,17 @@ private fun MainApp(openTxId: Long?, openEndOfDay: String?) {
                 },
                 onAdd = { nav.navigate(QUICK_ADD_ROUTE) },
                 modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+
+        if (endOfDayOpen && currentRoute == TopLevel.HOME.route) {
+            EndOfDaySheet(
+                onDismiss = { endOfDayOpen = false },
+                tab = endOfDayTab,
+                onTab = { endOfDayTab = it },
+                onLending = { id -> nav.navigate("$LENDING_EDIT_ROUTE?id=$id") },
+                onMoneyIn = { nav.navigate("$QUICK_ADD_ROUTE?inflow=true") },
+                onOpenTransaction = { id -> nav.navigate("$ENTRY_ROUTE?id=$id") },
             )
         }
     }

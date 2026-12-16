@@ -1,4 +1,4 @@
-# The nudge and the end-of-day screen. Runs after 06_saving on the same demo data, so today
+# The nudge and the end-of-day sheet. Runs after 06_saving on the same demo data, so today
 # already holds the made-up quick-add payments from 02 and the money back from 05's demo friend.
 appId: com.moneytracker
 name: Nudge and end of day
@@ -13,11 +13,11 @@ name: Nudge and end of day
 # Let the nudge arrive, and its banner at the top go, before pulling the shade down: a pull
 # that starts on the banner can leave the shade open without it.
 - extendedWaitUntil:
-    visible: "Spend anything just now\\?"
+    visible: "Spent something after Slice\\?"
     timeout: 10000
     optional: true
 - extendedWaitUntil:
-    notVisible: "Spend anything just now\\?"
+    notVisible: "Spent something after Slice\\?"
     timeout: 15000
     optional: true
 - swipe:
@@ -26,7 +26,7 @@ name: Nudge and end of day
     duration: 500
 - runFlow:
     when:
-      notVisible: "Spend anything just now\\?"
+      notVisible: "Spent something after Slice\\?"
     commands:
       - pressKey: Back
       - waitForAnimationToEnd
@@ -35,26 +35,26 @@ name: Nudge and end of day
           end: 50%, 70%
           duration: 500
 - extendedWaitUntil:
-    visible: "Spend anything just now\\?"
+    visible: "Spent something after Slice\\?"
     timeout: 15000
 # A notification lower in the shade is collapsed; pulling it down shows its buttons.
 - runFlow:
     when:
-      notVisible: "Other"
+      notVisible: "Other amount"
     commands:
       - swipe:
           from:
-            text: "Spend anything just now\\?"
+            text: "Spent something after Slice\\?"
           direction: DOWN
 - extendedWaitUntil:
-    visible: "Other"
+    visible: "Other amount"
     timeout: 10000
 - assertVisible: "₹[0-9,]+"
 - takeScreenshot: screen-35-nudge
 # Flow 02 paid ₹425 and ₹185 once each, so the smaller, ₹185, is the first button.
 - tapOn: "₹185"
 - extendedWaitUntil:
-    notVisible: "Spend anything just now\\?"
+    notVisible: "Spent something after Slice\\?"
     timeout: 10000
 - pressKey: Home
 
@@ -72,26 +72,29 @@ name: Nudge and end of day
     text: "−₹185"
     index: 1
 
-# What the 21:30 notification opens.
+# What the 21:30 notification opens: a bottom sheet over Home.
 - launchApp:
     arguments:
       open: "end_of_day"
 - extendedWaitUntil:
     visible: "Anything come in today\\?"
     timeout: 30000
+- waitForAnimationToEnd
 - assertVisible: "Someone paid me back"
 - assertVisible: "Demo friend"
-- assertVisible: "\\+₹1,000"
+- assertVisible: "\\+ ₹1,000"
 - assertVisible: "Someone else"
-- assertVisible: "(?i)what today looks like so far"
-- assertVisible: "out, across .* payments?"
+- assertVisible: "Spent today ₹[0-9,]+"
+- assertVisible: "Done for today"
 - takeScreenshot: screen-36-end-of-day
 - tapOn: "Other money in"
 - extendedWaitUntil:
     visible: "Cash, a refund, anything else"
     timeout: 10000
 - tapOn: "Someone paid me back"
-- tapOn: "That is the day, done"
+- tapOn: "Done for today"
+# The sheet slides away and Home, which was behind it all along, is what is left.
 - extendedWaitUntil:
-    visible: "(?i)spent this month"
+    notVisible: "Done for today"
     timeout: 10000
+- assertVisible: "(?i)spent this month"

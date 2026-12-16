@@ -18,6 +18,7 @@ import com.moneytracker.ui.quickadd.QuickAddActivity
 object Notifier {
 
     const val CHANNEL_ID = "capture"
+    const val NUDGE_CHANNEL_ID = "nudge"
     const val EXTRA_TX_ID = "tx_id"
     const val EXTRA_CATEGORY_ID = "category_id"
     const val EXTRA_GROUP = "category_group"
@@ -35,6 +36,7 @@ object Notifier {
     private const val NUDGE_REQUEST = 424_243
     private const val END_OF_DAY_ID = 424_245
     private const val END_OF_DAY_REQUEST = 424_246
+    private const val NUDGE_TIMEOUT_MS = 2 * 60 * 60 * 1000L
 
     fun ensureChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -94,17 +96,20 @@ object Notifier {
     /**
      * The nudge: a payment app was open and nothing was recorded around that time. The system
      * can't say how much, so it offers what you usually pay right after that app as one-tap
-     * answers, "Other" to type it, and "Nothing" when there's room (Android shows three buttons).
+     * answers and "Other amount" to type it: three actions, Android's limit. Swiping it away
+     * means nothing was spent, so there is no button for that.
      */
     fun askIfYouPaid(context: Context, appLabel: String, at: Long, accountId: Long?, amounts: List<Long>) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
-        ensureChannel(context)
+        ensureNudgeChannel(context)
 
+        // "Other amount": Quick add with the keypad up and the app filled in as the payee.
         val intent = Intent(context, QuickAddActivity::class.java)
             .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(EXTRA_ACCOUNT_ID, accountId ?: -1L)
             .putExtra(EXTRA_WHEN, at)
+            .putExtra(EXTRA_LABEL, appLabel)
         val open = PendingIntent.getActivity(
             context,
             NUDGE_REQUEST,
@@ -113,32 +118,39 @@ object Notifier {
         )
 
         val offered = amounts.take(2)
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, NUDGE_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setSubText(appLabel)
-            .setContentTitle("Spend anything just now?")
-            .setContentText(
-                if (offered.isEmpty()) {
-                    "Nothing was recorded after $appLabel. Tap to add it."
-                } else {
-                    "Tap an amount to log it, or swipe this away."
-                },
-            )
+            .setContentTitle("Spent something after $appLabel?")
+            .setContentText(if (offered.isEmpty()) "Tap to add what you spent." else "Tap an amount to log it.")
             .setAutoCancel(true)
             .setContentIntent(open)
+            // A swipe is an answer: nothing was spent. The receiver only puts the nudge away.
+            .setDeleteIntent(logIntent(context, 0, 0L, at, accountId, appLabel))
+            // Two hours on, the question no longer means anything.
+            .setTimeoutAfter(NUDGE_TIMEOUT_MS)
 
         offered.forEachIndexed { index, amount ->
             builder.addAction(0, Money.format(amount), logIntent(context, index + 1, amount, at, accountId, appLabel))
         }
-        builder.addAction(0, "Other", open)
-        if (offered.size < 2) {
-            builder.addAction(0, "Nothing", logIntent(context, 0, 0L, at, accountId, appLabel))
-        }
+        builder.addAction(0, "Other amount", open)
 
         runCatching { manager.notify(NUDGE_ID, builder.build()) }
     }
 
-    /** One of the nudge's buttons: log [amount], or with 0, just put the nudge away. */
+    /** The nudge has a channel of its own, so it can be turned off without losing the others. */
+    private fun ensureNudgeChannel(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (manager.getNotificationChannel(NUDGE_CHANNEL_ID) != null) return
+        manager.createNotificationChannel(
+            NotificationChannel(
+                NUDGE_CHANNEL_ID,
+                "Payment nudges",
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply { description = "Asks what you spent after you leave a payment app" },
+        )
+    }
+
+    /** One of the nudge's buttons: log [amount], or with 0 (a swipe), just put the nudge away. */
     private fun logIntent(context: Context, slot: Int, amount: Long, at: Long, accountId: Long?, label: String): PendingIntent {
         val intent = Intent(context, NudgeAnswerReceiver::class.java)
             .putExtra(EXTRA_AMOUNT, amount)

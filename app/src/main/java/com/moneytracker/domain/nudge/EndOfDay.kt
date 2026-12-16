@@ -1,21 +1,23 @@
 package com.moneytracker.domain.nudge
 
+import com.moneytracker.domain.Money
 import com.moneytracker.domain.model.CategoryGroup
 
-/** The figures under "What today looks like so far" on the end-of-day screen. */
+/** The rules behind the end-of-day sheet: who is listed, and the one line about the day. */
 object EndOfDay {
-
-    private val WORDS = listOf("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
-
-    /** "out, across three payments": the count in words up to ten, then in figures. */
-    fun acrossPayments(count: Int): String {
-        if (count <= 0) return "nothing out today"
-        val n = if (count in WORDS.indices) WORDS[count] else count.toString()
-        return "out, across $n " + if (count == 1) "payment" else "payments"
-    }
 
     /** Positive when today stayed under its share of the plan, negative when it went over. */
     fun underBy(spentMinor: Long, todayPlanMinor: Long): Long = todayPlanMinor - spentMinor
+
+    /**
+     * The right-hand side of "Spent today": "₹131 under" or "₹50 over" today's share of the
+     * plan, measured on [dailySpentMinor]; "no plan yet" when the plan gives today nothing.
+     */
+    fun planLine(dailySpentMinor: Long, todayPlanMinor: Long?): String {
+        if (todayPlanMinor == null) return "no plan yet"
+        val left = underBy(dailySpentMinor, todayPlanMinor)
+        return if (left >= 0) Money.format(left) + " under" else Money.format(-left) + " over"
+    }
 
     /**
      * What today's day-type budget is measured against: daily spending, plus payments still
