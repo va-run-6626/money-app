@@ -17,6 +17,7 @@ import com.moneytracker.domain.model.IncomeKind
 import com.moneytracker.domain.model.MoveKind
 import com.moneytracker.domain.model.TxKind
 import com.moneytracker.domain.model.TxSource
+import com.moneytracker.ui.trackers.writeKeepingSipsInStep
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -55,6 +56,12 @@ class ManualEntryViewModel(
 
     val editing: Boolean get() = editId != null
 
+    /**
+     * The kind of move the row being changed was, when it left to nowhere the app holds (a SIP
+     * instalment or a loan EMI). Only such a row may stay without a destination.
+     */
+    private var openMoveKind: MoveKind? = null
+
     val accounts: StateFlow<List<AccountEntity>> = container.accounts.active
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -65,6 +72,11 @@ class ManualEntryViewModel(
         viewModelScope.launch {
             val existing = editId?.let { container.transactions.byId(it) }
             form = if (existing != null) {
+                if (existing.kind == TxKind.MOVE && existing.counterAccountId == null &&
+                    existing.moveKind in setOf(MoveKind.SAVED, MoveKind.LOAN_PAYMENT)
+                ) {
+                    openMoveKind = existing.moveKind
+                }
                 existing.toForm()
             } else {
                 val accounts = container.accounts.activeNow()
@@ -92,7 +104,10 @@ class ManualEntryViewModel(
                 error = "Pick an account"
                 return
             }
-            form.kind == TxKind.MOVE && form.counterAccountId == null -> {
+            // A SIP instalment or a loan EMI leaves to nowhere the app holds; editing one keeps it so,
+            // but no other row can be turned into money leaving to nowhere.
+            form.kind == TxKind.MOVE && form.counterAccountId == null &&
+                !(openMoveKind != null && form.moveKind == openMoveKind) -> {
                 error = "Pick where the money goes"
                 return
             }
@@ -131,7 +146,7 @@ class ManualEntryViewModel(
                 // An entry made from a lending stays tied to it while it is still pass-through.
                 lendingId = base?.lendingId?.takeIf { form.kind == TxKind.PASS_THROUGH },
             )
-            container.transactions.save(tx)
+            writeKeepingSipsInStep(container, before = base, after = tx)
             if (form.rememberMerchant && tx.counterparty != null &&
                 (tx.kind == TxKind.SPENDING || tx.kind == TxKind.MONEY_IN || tx.kind == TxKind.PASS_THROUGH)
             ) {
@@ -150,7 +165,7 @@ class ManualEntryViewModel(
     fun deleteExisting() {
         val id = editId ?: return
         viewModelScope.launch {
-            container.transactions.byId(id)?.let { container.transactions.delete(it) }
+            container.transactions.byId(id)?.let { writeKeepingSipsInStep(container, before = it, after = null) }
             finished = true
         }
     }

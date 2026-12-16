@@ -2,7 +2,10 @@ package com.moneytracker.ui.trackers
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.moneytracker.data.local.GoalEntity
+import com.moneytracker.data.local.HoldingEntity
 import com.moneytracker.data.local.LoanEntity
+import com.moneytracker.data.local.SipEntity
 import com.moneytracker.data.local.TransactionEntity
 import com.moneytracker.data.repo.StateKeys
 import com.moneytracker.di.AppContainer
@@ -22,8 +25,11 @@ import com.moneytracker.domain.track.LoanSchedule
 import com.moneytracker.domain.track.LoanStanding
 import com.moneytracker.domain.track.Lending
 import com.moneytracker.domain.track.NetWorth
+import com.moneytracker.domain.track.Passbook
+import com.moneytracker.domain.track.Sip
 import com.moneytracker.ui.month.toLine
 import java.time.YearMonth
+import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -52,12 +58,26 @@ data class NetWorthLineSummary(val totalMinor: Long, val changeThisMonthMinor: L
 /** Lending as the trackers list shows it. */
 data class LentSummary(val outMinor: Long, val people: Int, val oldestDays: Long?)
 
+/** A SIP as the trackers list shows it: the figures, any months missed, and whether its value is old. */
+data class SipSummary(val sip: SipEntity, val missedMonths: Int, val valueDaysOld: Long?)
+
+/** A passbook balance as the trackers list shows it, and whether it's time to copy it again. */
+data class HoldingSummary(val holding: HoldingEntity, val due: Boolean)
+
+/** How a typed-in SIP value can get before the list asks for a new one. */
+internal const val SIP_VALUE_STALE_DAYS = 30L
+
 data class TrackersState(
     val committedMinor: Long = 0,
+    /** Whether the plan already moves money to savings, so SIP trackers are not counted again. */
+    val planSavesMoney: Boolean = false,
     val loans: List<LoanLine> = emptyList(),
     val card: CardLine? = null,
     val netWorth: NetWorthLineSummary? = null,
     val lent: LentSummary = LentSummary(0, 0, null),
+    val sips: List<SipSummary> = emptyList(),
+    val holdings: List<HoldingSummary> = emptyList(),
+    val goals: List<GoalEntity> = emptyList(),
     val loaded: Boolean = false,
 )
 
@@ -158,7 +178,13 @@ class TrackersViewModel(private val container: AppContainer) : ViewModel() {
             )
         }
 
-        TrackersState(committedMinor = committed, loans = loanLines, card = card, loaded = true)
+        TrackersState(
+            committedMinor = committed,
+            planSavesMoney = enabledMoves.any { it.moveKind == MoveKind.SAVED },
+            loans = loanLines,
+            card = card,
+            loaded = true,
+        )
     }
 
     private val lent = combine(container.trackers.openLendings, container.transactions.all) { lendings, transactions ->
@@ -173,9 +199,48 @@ class TrackersViewModel(private val container: AppContainer) : ViewModel() {
         )
     }
 
-    val state: StateFlow<TrackersState> = combine(base, netWorthFlow(container), lent) { s, (parts, history), lentSummary ->
+    private val saving = combine(
+        container.trackers.sips,
+        container.trackers.holdings,
+        container.trackers.goals,
+        container.transactions.all,
+    ) { sips, holdings, goals, transactions ->
+        val now = MoneyClock.now()
+        val today = MoneyClock.dateOf(now)
+        val month = MoneyClock.monthOf(now)
+        Triple(
+            sips.map { sip ->
+                SipSummary(
+                    sip = sip,
+                    missedMonths = Sip.missed(sipPayments(sip, transactions), month, sip.monthsLeft).size,
+                    valueDaysOld = sip.valueUpdatedAt.takeIf { it > 0 }
+                        ?.let { ChronoUnit.DAYS.between(MoneyClock.dateOf(it), today) },
+                )
+            },
+            holdings.map { h ->
+                HoldingSummary(h, due = h.updatedAt <= 0 || Passbook.due(MoneyClock.dateOf(h.updatedAt), today))
+            },
+            goals,
+        )
+    }
+
+    val state: StateFlow<TrackersState> = combine(
+        base,
+        netWorthFlow(container),
+        lent,
+        saving,
+    ) { s, (parts, history), lentSummary, (sips, holdings, goals) ->
         val total = NetWorth.total(parts)
         s.copy(
+            // A SIP the plan doesn't already move money for still leaves every month.
+            committedMinor = s.committedMinor + if (s.planSavesMoney) {
+                0L
+            } else {
+                sips.filter { !it.sip.archived && it.sip.monthsLeft > 0 }.sumOf { it.sip.monthlyMinor }
+            },
+            sips = sips,
+            holdings = holdings,
+            goals = goals,
             netWorth = NetWorthLineSummary(
                 totalMinor = total,
                 changeThisMonthMinor = NetWorth.changeThisMonth(history, MoneyClock.monthOf(MoneyClock.now()), total),

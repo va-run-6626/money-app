@@ -23,7 +23,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.moneytracker.domain.Money
+import com.moneytracker.domain.track.Goals
 import com.moneytracker.domain.track.Lending
+import com.moneytracker.domain.track.Passbook
+import com.moneytracker.domain.track.Sip
 import com.moneytracker.ui.common.container
 import com.moneytracker.ui.common.factoryOf
 import com.moneytracker.ui.design.Caption
@@ -40,7 +43,7 @@ private val monthYear = DateTimeFormatter.ofPattern("MMMM yyyy")
 
 /**
  * Everything that runs on its own clock rather than the month's: the loan, the card bill and,
- * as they arrive, the SIP, EPF and goals. The figure at the top is what all of it takes out
+ * the SIP, EPF and goals. The figure at the top is what all of it takes out
  * of each month before a rupee is spent.
  */
 @Composable
@@ -51,6 +54,11 @@ fun TrackersScreen(
     onCardBill: () -> Unit,
     onNetWorth: () -> Unit,
     onLending: () -> Unit,
+    onSip: (Long) -> Unit,
+    onAddSip: () -> Unit,
+    onHolding: (Long) -> Unit,
+    onAddHolding: () -> Unit,
+    onGoals: () -> Unit,
 ) {
     val appContainer = container()
     val viewModel: TrackersViewModel = viewModel(factory = factoryOf { TrackersViewModel(appContainer) })
@@ -119,6 +127,58 @@ fun TrackersScreen(
                 onClick = onAddLoan,
             )
 
+            state.sips.forEach { line ->
+                val sip = line.sip
+                Rule(faint = true)
+                val percent = Sip.gainPercent(sip.investedMinor, sip.valueMinor)
+                FigureRow(
+                    name = sip.name,
+                    sub = buildString {
+                        append("${whole(sip.investedMinor)} in of ${whole(sip.monthlyMinor * sip.monthsPlanned)} planned")
+                        when {
+                            line.missedMonths == 1 -> append(" · one month missed")
+                            line.missedMonths > 1 -> append(" · ${line.missedMonths} months missed")
+                        }
+                        val old = line.valueDaysOld
+                        if (old == null || old > SIP_VALUE_STALE_DAYS) append(" · time to update what it is worth")
+                    },
+                    amount = whole(sip.valueMinor),
+                    change = percent?.let { signedPercent(it) },
+                    changeColor = if ((percent ?: 0.0) >= 0) palette.good else palette.owed,
+                    onClick = { onSip(sip.id) },
+                )
+            }
+            Rule(faint = true)
+            LedgerRow(
+                name = if (state.sips.isEmpty()) "Add a SIP" else "Add another SIP",
+                sub = "what goes in each month, against what you said",
+                onClick = onAddSip,
+            )
+
+            state.holdings.forEach { line ->
+                val holding = line.holding
+                val added = Passbook.addedThisYear(holding.yourShareMinor, holding.employerShareMinor, holding.interestMinor)
+                Rule(faint = true)
+                FigureRow(
+                    name = holding.name,
+                    sub = if (line.due) {
+                        "time to copy the balance in from the passbook again"
+                    } else {
+                        "${whole(added)} added this year · yours, theirs and interest"
+                    },
+                    amount = whole(holding.balanceMinor),
+                    onClick = { onHolding(holding.id) },
+                )
+            }
+            if (state.holdings.isEmpty() && state.loaded) {
+                Rule(faint = true)
+                LedgerRow(
+                    name = "Add your EPF",
+                    sub = "the balance from the passbook, asked for every three months",
+                    onClick = onAddHolding,
+                )
+            }
+
             state.netWorth?.let { worth ->
                 Rule(faint = true)
                 FigureRow(
@@ -143,10 +203,24 @@ fun TrackersScreen(
                 onClick = onLending,
             )
 
+            Rule(faint = true)
+            val firstGoal = state.goals.firstOrNull()
+            FigureRow(
+                name = "Goals",
+                sub = if (firstGoal == null) {
+                    "nothing you’re saving towards yet"
+                } else {
+                    val count = if (state.goals.size == 1) "one goal" else "${state.goals.size} goals"
+                    "$count · ${firstGoal.name} is ${Goals.percent(firstGoal.currentMinor, firstGoal.targetMinor)}% there"
+                },
+                amount = firstGoal?.let { "${Goals.percent(it.currentMinor, it.targetMinor)}%" } ?: "",
+                onClick = onGoals,
+            )
+
             Rule()
             Caption("Not built yet", Modifier.gutter().padding(top = 16.dp))
             Text(
-                "SIP · EPF · goals · FD and RD maturity ladder · insurance premiums · " +
+                "FD and RD maturity ladder · insurance premiums · " +
                     "subscriptions that renew · tax saving against the 80C limit",
                 style = type.footnote,
                 color = palette.faint,

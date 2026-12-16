@@ -36,11 +36,17 @@ import com.moneytracker.ui.quickadd.QuickAddScreen
 import com.moneytracker.ui.settings.HelpScreen
 import com.moneytracker.ui.settings.SettingsScreen
 import com.moneytracker.ui.trackers.CardBillScreen
+import com.moneytracker.ui.trackers.GoalEditorScreen
+import com.moneytracker.ui.trackers.GoalsScreen
+import com.moneytracker.ui.trackers.HoldingEditorScreen
+import com.moneytracker.ui.trackers.HoldingScreen
 import com.moneytracker.ui.trackers.LendingEditorScreen
 import com.moneytracker.ui.trackers.LendingScreen
 import com.moneytracker.ui.trackers.LoanEditorScreen
 import com.moneytracker.ui.trackers.LoanScreen
 import com.moneytracker.ui.trackers.NetWorthScreen
+import com.moneytracker.ui.trackers.SipEditorScreen
+import com.moneytracker.ui.trackers.SipScreen
 import com.moneytracker.ui.trackers.TrackersScreen
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -54,6 +60,12 @@ private const val LOAN_EDIT_ROUTE = "trackers/loan-edit"
 private const val NET_WORTH_ROUTE = "trackers/net-worth"
 private const val LENDING_ROUTE = "trackers/lending"
 private const val LENDING_EDIT_ROUTE = "trackers/lending-edit"
+private const val SIP_ROUTE = "trackers/sip"
+private const val SIP_EDIT_ROUTE = "trackers/sip-edit"
+private const val HOLDING_ROUTE = "trackers/holding"
+private const val HOLDING_EDIT_ROUTE = "trackers/holding-edit"
+private const val GOALS_ROUTE = "trackers/goals"
+private const val GOAL_EDIT_ROUTE = "trackers/goal-edit"
 
 /**
  * Setup runs before anything else, and only once. While the flag is still being read the
@@ -133,7 +145,92 @@ private fun MainApp(openTxId: Long?) {
                     onCardBill = { nav.navigate(CARD_BILL_ROUTE) },
                     onNetWorth = { nav.navigate(NET_WORTH_ROUTE) },
                     onLending = { nav.navigate(LENDING_ROUTE) },
+                    onSip = { id -> nav.navigate("$SIP_ROUTE/$id") },
+                    onAddSip = { nav.navigate(SIP_EDIT_ROUTE) },
+                    onHolding = { id -> nav.navigate("$HOLDING_ROUTE/$id") },
+                    onAddHolding = { nav.navigate(HOLDING_EDIT_ROUTE) },
+                    onGoals = { nav.navigate(GOALS_ROUTE) },
                 )
+            }
+            composable(
+                "$SIP_ROUTE/{id}",
+                arguments = listOf(navArgument("id") { type = NavType.LongType }),
+            ) { entry ->
+                val id = entry.arguments?.getLong("id") ?: -1L
+                SipScreen(
+                    sipId = id,
+                    onBack = { nav.popBackStack() },
+                    onEdit = { nav.navigate("$SIP_EDIT_ROUTE?id=$id") },
+                )
+            }
+            composable(
+                "$SIP_EDIT_ROUTE?id={id}",
+                arguments = listOf(navArgument("id") { type = NavType.LongType; defaultValue = -1L }),
+            ) { entry ->
+                val id = (entry.arguments?.getLong("id") ?: -1L).takeIf { it > 0 }
+                // Leave only while this editor is still on top, so a save that lands after back
+                // was pressed doesn't close the screen behind it too.
+                val onTop = { nav.currentBackStackEntry?.id == entry.id }
+                SipEditorScreen(
+                    sipId = id,
+                    onBack = { if (onTop()) nav.popBackStack() },
+                    // A new SIP opens on its own screen; an edit goes back to the one it came from.
+                    onSaved = { savedId ->
+                        if (onTop()) {
+                            nav.popBackStack()
+                            if (id == null) nav.navigate("$SIP_ROUTE/$savedId")
+                        }
+                    },
+                    onDeleted = { if (onTop()) nav.popBackStack(TRACKERS_ROUTE, inclusive = false) },
+                )
+            }
+            composable(
+                "$HOLDING_ROUTE/{id}",
+                arguments = listOf(navArgument("id") { type = NavType.LongType }),
+            ) { entry ->
+                val id = entry.arguments?.getLong("id") ?: -1L
+                HoldingScreen(
+                    holdingId = id,
+                    onBack = { nav.popBackStack() },
+                    onUpdate = { nav.navigate("$HOLDING_EDIT_ROUTE?id=$id") },
+                )
+            }
+            composable(
+                "$HOLDING_EDIT_ROUTE?id={id}",
+                arguments = listOf(navArgument("id") { type = NavType.LongType; defaultValue = -1L }),
+            ) { entry ->
+                val id = (entry.arguments?.getLong("id") ?: -1L).takeIf { it > 0 }
+                val onTop = { nav.currentBackStackEntry?.id == entry.id }
+                HoldingEditorScreen(
+                    holdingId = id,
+                    onBack = { if (onTop()) nav.popBackStack() },
+                    onSaved = { savedId ->
+                        if (onTop()) {
+                            nav.popBackStack()
+                            if (id == null) nav.navigate("$HOLDING_ROUTE/$savedId")
+                        }
+                    },
+                    onDeleted = { if (onTop()) nav.popBackStack(TRACKERS_ROUTE, inclusive = false) },
+                )
+            }
+            composable(
+                "$GOALS_ROUTE?from={from}",
+                arguments = listOf(navArgument("from") { type = NavType.StringType; defaultValue = "" }),
+            ) { entry ->
+                GoalsScreen(
+                    back = if (entry.arguments?.getString("from") == "lending") "Lending" else "Trackers",
+                    onBack = { nav.popBackStack() },
+                    onOpen = { id -> nav.navigate("$GOAL_EDIT_ROUTE?id=$id") },
+                    onAdd = { nav.navigate(GOAL_EDIT_ROUTE) },
+                )
+            }
+            composable(
+                "$GOAL_EDIT_ROUTE?id={id}",
+                arguments = listOf(navArgument("id") { type = NavType.LongType; defaultValue = -1L }),
+            ) { entry ->
+                val id = (entry.arguments?.getLong("id") ?: -1L).takeIf { it > 0 }
+                val leave: () -> Unit = { if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack() }
+                GoalEditorScreen(goalId = id, onBack = leave, onDone = leave)
             }
             composable(NET_WORTH_ROUTE) {
                 NetWorthScreen(onBack = { nav.popBackStack() })
@@ -143,6 +240,7 @@ private fun MainApp(openTxId: Long?) {
                     onBack = { nav.popBackStack() },
                     onOpen = { id -> nav.navigate("$LENDING_EDIT_ROUTE?id=$id") },
                     onAdd = { nav.navigate(LENDING_EDIT_ROUTE) },
+                    onGoals = { nav.navigate("$GOALS_ROUTE?from=lending") },
                 )
             }
             composable(

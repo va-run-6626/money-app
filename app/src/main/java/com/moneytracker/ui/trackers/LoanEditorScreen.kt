@@ -193,7 +193,7 @@ internal fun InputRow(
 }
 
 @Composable
-private fun Stepper(label: String, value: String, description: String, onLess: () -> Unit, onMore: () -> Unit) {
+internal fun Stepper(label: String, value: String, description: String, onLess: () -> Unit, onMore: () -> Unit) {
     val palette = LocalMoney.current
     val type = LocalMoneyType.current
     Column {
