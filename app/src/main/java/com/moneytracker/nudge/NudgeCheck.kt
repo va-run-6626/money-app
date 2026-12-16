@@ -73,14 +73,15 @@ object NudgeCheck {
 
     /** Posts the nudge for a visit to [packageName] that ended at [endedAt]. */
     suspend fun ask(context: Context, container: AppContainer, packageName: String, endedAt: Long) {
-        val label = AppSource.presetFor(packageName)?.label ?: "a payment app"
+        val known = AppSource.presetFor(packageName)?.label
+        val label = known ?: "a payment app"
         val now = MoneyClock.now()
         val spending = container.transactions
             .monthWindow(now - AMOUNTS_LOOKBACK_MS, now)
             .filter { it.kind == TxKind.SPENDING }
             .map { it.occurredAt to it.amountMinor }
         val amounts = NudgeAmounts.usual(NudgeAmounts.parse(container.state.get(visitsKey(packageName))), spending)
-        Notifier.askIfYouPaid(context, label, endedAt, accountFor(container, packageName), amounts)
+        Notifier.askIfYouPaid(context, label, endedAt, accountFor(container, packageName), amounts, payee = known)
     }
 
     private fun visitsKey(packageName: String) = "usage_visits_$packageName"

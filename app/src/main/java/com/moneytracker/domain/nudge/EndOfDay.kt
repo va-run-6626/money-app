@@ -11,13 +11,17 @@ object EndOfDay {
 
     /**
      * The right-hand side of "Spent today": "₹131 under" or "₹50 over" today's share of the
-     * plan, measured on [dailySpentMinor]; "no plan yet" when the plan gives today nothing.
+     * plan, measured on [dailySpentMinor], to the rupee. "no plan yet" when the plan gives today
+     * nothing: a plan line at ₹0 reads as no plan, as the States board has it.
      */
     fun planLine(dailySpentMinor: Long, todayPlanMinor: Long?): String {
         if (todayPlanMinor == null) return "no plan yet"
-        val left = underBy(dailySpentMinor, todayPlanMinor)
+        val left = roundRupee(underBy(dailySpentMinor, todayPlanMinor))
         return if (left >= 0) Money.format(left) + " under" else Money.format(-left) + " over"
     }
+
+    /** To the nearest rupee: the sheet shows no paise. */
+    fun roundRupee(minor: Long): Long = Math.floorDiv(minor + 50, 100L) * 100
 
     /**
      * What today's day-type budget is measured against: daily spending, plus payments still

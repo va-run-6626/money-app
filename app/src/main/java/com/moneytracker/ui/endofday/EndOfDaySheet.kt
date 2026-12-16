@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -144,7 +145,11 @@ fun EndOfDaySheet(
     val close = { if (!leaving) { leaving = true; slideAway() } }
     val done = { if (!leaving) { leaving = true; viewModel.markDone { slideAway() } } }
 
-    val windowHeight: Dp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    val density = LocalDensity.current
+    val windowHeight: Dp = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
+    // On a short window the sheet still stops below the status bar.
+    val statusBar: Dp = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
+    val sheetHeight = windowHeight - maxOf(SHEET_TOP, statusBar)
 
     ModalBottomSheet(
         onDismissRequest = { if (!leaving) { leaving = true; onDismiss() } },
@@ -160,7 +165,7 @@ fun EndOfDaySheet(
         Box(
             Modifier
                 .fillMaxWidth()
-                .height((windowHeight - SHEET_TOP).coerceAtLeast(480.dp))
+                .height(sheetHeight)
                 .drawBehind {
                     // The wash, centred this time, and a hairline along the rounded top edge.
                     drawRect(
@@ -230,7 +235,7 @@ fun EndOfDaySheet(
                                     sub = if (owed.settled) {
                                         "paid back in full"
                                     } else {
-                                        Money.format(roundRupee(owed.line.standing.outstandingMinor)) + " still out"
+                                        Money.format(EndOfDay.roundRupee(owed.line.standing.outstandingMinor)) + " still out"
                                     },
                                     action = if (back > 0) "+ " + Money.format(back) else "Add",
                                     actionColor = if (back > 0) palette.accent else palette.label,
@@ -278,7 +283,7 @@ fun EndOfDaySheet(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                "Spent today " + Money.format(state.spentMinor),
+                                "Spent today " + Money.format(EndOfDay.roundRupee(state.spentMinor)),
                                 style = SheetType.day,
                                 color = palette.ink,
                                 modifier = Modifier.weight(1f),
@@ -395,6 +400,3 @@ private fun SheetRow(
         Tap(action, color = actionColor, onClick = onClick)
     }
 }
-
-/** What is still out, to the rupee, the way the lending screens show it. */
-private fun roundRupee(minor: Long): Long = Math.floorDiv(minor + 50, 100L) * 100

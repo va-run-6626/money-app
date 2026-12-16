@@ -14,6 +14,7 @@ class EndOfDayTest {
         assertEquals("₹50 over", EndOfDay.planLine(900_00L, 850_00L))
         assertEquals("₹0 under", EndOfDay.planLine(850_00L, 850_00L))
         assertEquals("no plan yet", EndOfDay.planLine(719_00L, null))
+        assertEquals("₹131 under", EndOfDay.planLine(719_40L, 850_00L))
     }
 
     @Test

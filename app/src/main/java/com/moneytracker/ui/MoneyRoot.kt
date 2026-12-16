@@ -23,6 +23,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.moneytracker.data.repo.StateKeys
+import com.moneytracker.domain.MoneyClock
 import com.moneytracker.ui.accounts.AccountsScreen
 import com.moneytracker.ui.accounts.ReconcileScreen
 import com.moneytracker.ui.activity.ActivityScreen
@@ -104,6 +105,7 @@ fun MoneyRoot(
 @Composable
 private fun MainApp(openTxId: Long?, openEndOfDay: String?) {
     val nav = rememberNavController()
+    val container = container()
 
     // What a notification asked to open is opened once. The activity is rebuilt on rotation and
     // on a restore with the same intent, and the back stack comes back by itself then.
@@ -117,8 +119,13 @@ private fun MainApp(openTxId: Long?, openEndOfDay: String?) {
     }
     // The 21:30 notification opens the end-of-day sheet over Home. It stays open, but out of
     // sight, while a lending or Quick add it led to is on screen, and is back on return to Home.
-    var endOfDayOpen by rememberSaveable { mutableStateOf(false) }
+    // Held as the day it was opened, so a sheet left out of sight never comes back on another day,
+    // and never once the day is marked done, even if the activity is rebuilt mid-answer.
+    var endOfDayOpenedOn by rememberSaveable { mutableStateOf<String?>(null) }
     var endOfDayTab by rememberSaveable { mutableIntStateOf(0) }
+    val endOfDayDone by remember(container) {
+        container.state.observe(StateKeys.END_OF_DAY_DONE)
+    }.collectAsStateWithLifecycle(initialValue = null)
     LaunchedEffect(openEndOfDay) {
         if (openEndOfDay != null && openEndOfDay != openedEndOfDay) {
             openedEndOfDay = openEndOfDay
@@ -127,12 +134,11 @@ private fun MainApp(openTxId: Long?, openEndOfDay: String?) {
                 launchSingleTop = true
             }
             endOfDayTab = 0
-            endOfDayOpen = true
+            endOfDayOpenedOn = MoneyClock.dateOf(MoneyClock.now()).toString()
         }
     }
 
     // Setup ended on "Set it up now": open the plan once, over Home, so Back lands on Home.
-    val container = container()
     LaunchedEffect(Unit) {
         if (container.state.get(StateKeys.OPEN_PLAN_ONCE) == "1") {
             container.state.remove(StateKeys.OPEN_PLAN_ONCE)
@@ -387,9 +393,11 @@ private fun MainApp(openTxId: Long?, openEndOfDay: String?) {
             )
         }
 
-        if (endOfDayOpen && currentRoute == TopLevel.HOME.route) {
+        val today = MoneyClock.dateOf(MoneyClock.now()).toString()
+        val endOfDayShows = endOfDayOpenedOn == today && endOfDayDone != today
+        if (endOfDayShows && currentRoute == TopLevel.HOME.route) {
             EndOfDaySheet(
-                onDismiss = { endOfDayOpen = false },
+                onDismiss = { endOfDayOpenedOn = null },
                 tab = endOfDayTab,
                 onTab = { endOfDayTab = it },
                 onLending = { id -> nav.navigate("$LENDING_EDIT_ROUTE?id=$id") },

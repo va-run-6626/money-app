@@ -99,7 +99,15 @@ object Notifier {
      * answers and "Other amount" to type it: three actions, Android's limit. Swiping it away
      * means nothing was spent, so there is no button for that.
      */
-    fun askIfYouPaid(context: Context, appLabel: String, at: Long, accountId: Long?, amounts: List<Long>) {
+    fun askIfYouPaid(
+        context: Context,
+        appLabel: String,
+        at: Long,
+        accountId: Long?,
+        amounts: List<Long>,
+        /** Who was paid, when the app is one we know by name; null leaves the payee empty. */
+        payee: String? = appLabel,
+    ) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
         ensureNudgeChannel(context)
@@ -109,7 +117,7 @@ object Notifier {
             .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(EXTRA_ACCOUNT_ID, accountId ?: -1L)
             .putExtra(EXTRA_WHEN, at)
-            .putExtra(EXTRA_LABEL, appLabel)
+            .apply { if (payee != null) putExtra(EXTRA_LABEL, payee) }
         val open = PendingIntent.getActivity(
             context,
             NUDGE_REQUEST,
@@ -125,12 +133,12 @@ object Notifier {
             .setAutoCancel(true)
             .setContentIntent(open)
             // A swipe is an answer: nothing was spent. The receiver only puts the nudge away.
-            .setDeleteIntent(logIntent(context, 0, 0L, at, accountId, appLabel))
+            .setDeleteIntent(logIntent(context, 0, 0L, at, accountId, payee))
             // Two hours on, the question no longer means anything.
             .setTimeoutAfter(NUDGE_TIMEOUT_MS)
 
         offered.forEachIndexed { index, amount ->
-            builder.addAction(0, Money.format(amount), logIntent(context, index + 1, amount, at, accountId, appLabel))
+            builder.addAction(0, Money.format(amount), logIntent(context, index + 1, amount, at, accountId, payee))
         }
         builder.addAction(0, "Other amount", open)
 
@@ -151,12 +159,12 @@ object Notifier {
     }
 
     /** One of the nudge's buttons: log [amount], or with 0 (a swipe), just put the nudge away. */
-    private fun logIntent(context: Context, slot: Int, amount: Long, at: Long, accountId: Long?, label: String): PendingIntent {
+    private fun logIntent(context: Context, slot: Int, amount: Long, at: Long, accountId: Long?, label: String?): PendingIntent {
         val intent = Intent(context, NudgeAnswerReceiver::class.java)
             .putExtra(EXTRA_AMOUNT, amount)
             .putExtra(EXTRA_WHEN, at)
             .putExtra(EXTRA_ACCOUNT_ID, accountId ?: -1L)
-            .putExtra(EXTRA_LABEL, label)
+            .apply { if (label != null) putExtra(EXTRA_LABEL, label) }
         return PendingIntent.getBroadcast(
             context,
             NUDGE_REQUEST + 10 + slot,
