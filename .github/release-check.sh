@@ -33,6 +33,7 @@ echo "::endgroup::"
 echo "::group::permissions in the release build"
 tools="$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/* | sort -V | tail -n 1)"
 perms="$("$tools/aapt2" dump permissions "$APK" | grep -oE "uses-permission[^:]*: name='[^']+'" | sed -E "s/.*name='([^']+)'/\1/" | sort -u)"
+[ -n "$perms" ] || { echo "::error::Could not read the release APK's permissions"; exit 1; }
 echo "$perms"
 allowed='^(android\.permission\.(INTERNET|ACCESS_NETWORK_STATE|POST_NOTIFICATIONS|RECEIVE_BOOT_COMPLETED|PACKAGE_USAGE_STATS|WAKE_LOCK|FOREGROUND_SERVICE|FOREGROUND_SERVICE_SPECIAL_USE)|com\.moneytracker\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION)$'
 extra="$(echo "$perms" | grep -vE "$allowed" || true)"

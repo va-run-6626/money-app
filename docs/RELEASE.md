@@ -38,7 +38,7 @@ left unsigned and will not install.
 
 1. Raise `versionCode` by one in `app/build.gradle.kts` (and `versionName` if you like).
    Android refuses to install a lower `versionCode` over a higher one.
-2. Export a backup from the app on the phone (Settings, Backup).
+2. Export a backup from the app on the phone (Settings, Backup & restore).
 3. `./gradlew assembleRelease`, then `adb install -r app/build/outputs/apk/release/app-release.apk`.
 
 ## Moving the phone from the debug build to the release build
@@ -49,7 +49,12 @@ cannot install over the debug one. Once:
 1. In the debug app, export a backup and check the file is in your backup folder.
 2. Uninstall the debug app.
 3. Install the release APK.
-4. Open it and restore the backup (Settings, Backup, Restore).
+4. Open it, go through setup with anything (it is about to be replaced), then restore the backup
+   from Settings, Backup & restore. Restore replaces everything, including what setup wrote.
+
+Google sign-in checks the key an app is signed with. When sign-in is switched on, add the release
+key's SHA-1 (`keytool -list -v -keystore ~/keys/money-release.jks -alias money`) to the OAuth
+client in Google Cloud, next to the debug key's.
 
 ## What CI checks on every push
 

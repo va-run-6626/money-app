@@ -14,7 +14,8 @@ val googleWebClientId: String = Properties().apply {
 /**
  * The release signing key stays on the owner's laptop, never in this repository. Its location and
  * passwords come from Gradle properties, set in ~/.gradle/gradle.properties (outside the repo) or
- * passed with -P. See docs/RELEASE.md. With none of them set, a release build is left unsigned.
+ * passed with -P. See docs/RELEASE.md. Unless all four are set, a release build is left unsigned,
+ * and setting only some of them is reported, since that is almost always a misspelt name.
  */
 val releaseSigning: Map<String, String>? = listOf(
     "moneyReleaseStoreFile",
@@ -24,6 +25,13 @@ val releaseSigning: Map<String, String>? = listOf(
 ).associateWith { (findProperty(it) as String?)?.takeIf(String::isNotBlank) }
     .takeIf { props -> props.values.all { it != null } }
     ?.mapValues { it.value!! }
+
+if (releaseSigning == null && listOf(
+        "moneyReleaseStoreFile", "moneyReleaseStorePassword", "moneyReleaseKeyAlias", "moneyReleaseKeyPassword",
+    ).any { findProperty(it) != null }
+) {
+    logger.warn("Release signing: only some of the four moneyRelease* properties are set, so the release APK will be unsigned.")
+}
 
 plugins {
     alias(libs.plugins.android.application)

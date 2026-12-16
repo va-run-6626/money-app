@@ -25,8 +25,8 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 
-# Workers, receivers and the watcher service are created by the system from the manifest or by
-# WorkManager from their class names; the libraries' own rules cover this, kept here to be sure.
+# Workers are created by WorkManager from their class names; its own rules cover this, kept
+# here to be sure.
 -keep class * extends androidx.work.ListenableWorker {
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }

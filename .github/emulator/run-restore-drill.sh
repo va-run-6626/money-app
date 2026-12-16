@@ -59,11 +59,17 @@ adb shell pm clear "$PKG" >/dev/null || fail "could not wipe the app"
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 adb push "$WORK/source.json" /data/local/tmp/drill-source.json >/dev/null || fail "push failed"
 adb shell chmod 644 /data/local/tmp/drill-source.json
-# Opening the app creates its files directory; the copy goes in as the app itself.
-adb shell am start -W -n "$PKG/.ui.MainActivity" >/dev/null
-sleep 3
+# Open the app once and wait until it has finished seeding its first-run rows (categories),
+# so nothing it seeds can land after the restore. The export also creates the files directory.
+seeded=""
+for _ in $(seq 1 10); do
+  if export_to drill-seed.json "$WORK/seed.json" && [ "$(jq '.categories | length' "$WORK/seed.json")" -gt 0 ]; then
+    seeded=yes; break
+  fi
+  sleep 2
+done
+[ -n "$seeded" ] || fail "the wiped app never finished its first start"
 adb shell am force-stop "$PKG"
-adb shell run-as "$PKG" mkdir -p files
 adb shell run-as "$PKG" cp /data/local/tmp/drill-source.json files/drill-source.json \
   || fail "could not hand the backup to the app"
 adb shell rm -f /data/local/tmp/drill-source.json
@@ -89,7 +95,7 @@ if ! diff <(normalise "$WORK/source.json") <(normalise "$WORK/b.json") > "$WORK/
   fail "the restored ledger is not the one that was backed up"
 fi
 echo "Every row came back."
-adb shell run-as "$PKG" rm -f files/drill-a.json files/drill-b.json files/drill-source.json || true
+adb shell run-as "$PKG" rm -f files/drill-a.json files/drill-b.json files/drill-seed.json files/drill-source.json || true
 
 cd "$WORK"
 maestro test "$ROOT/.maestro/drill/restored.yaml" || fail "the restored ledger did not show in the app"
