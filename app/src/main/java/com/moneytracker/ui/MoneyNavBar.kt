@@ -92,7 +92,7 @@ fun MoneyNavBar(
                 }
             }
         }
-        Tab(TopLevel.MONTH, current, onSelect, Modifier.weight(1f))
+        Tab(TopLevel.TRACKERS, current, onSelect, Modifier.weight(1f))
         Tab(TopLevel.ACCOUNTS, current, onSelect, Modifier.weight(1f))
     }
 }
@@ -105,7 +105,7 @@ private fun Tab(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalMoney.current
-    val chosen = current == destination.route
+    val chosen = TopLevel.tabFor(current) == destination
     val tint = if (chosen) palette.ink else palette.dim
     Column(
         modifier.clickable { onSelect(destination) },
@@ -164,6 +164,10 @@ private fun DrawScope.drawTabIcon(destination: TopLevel, tint: Color) {
                 style = stroke,
             )
             drawLine(tint, p(2.6f, 8f), p(15.4f, 8f), stroke.width)
+        }
+        TopLevel.TRACKERS -> {
+            drawCircle(tint, radius = 6.3f * unit, center = p(9f, 9f), style = stroke)
+            drawCircle(tint, radius = 2.6f * unit, center = p(9f, 9f), style = stroke)
         }
         TopLevel.SETTINGS -> {
             drawCircle(tint, radius = 2.4f * unit, center = p(9f, 9f), style = stroke)
