@@ -50,3 +50,9 @@ name: Tabs
     timeout: 10000
 - takeScreenshot: screen-15-reconcile
 - back
+# The month was left for Accounts above; Home must now show Home, not bring the month back.
+- tapOn: "Home"
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: "(?i)spent this month"
+    timeout: 10000
