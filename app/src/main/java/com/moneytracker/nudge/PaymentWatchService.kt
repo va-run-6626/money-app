@@ -52,11 +52,22 @@ class PaymentWatchService : Service() {
             return START_NOT_STICKY
         }
 
-        val notification = Notifier.watching(this)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(Notifier.WATCH_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(Notifier.WATCH_ID, notification)
+        // When Android restarts a sticky service on its own (a null intent), the app may be in
+        // the background, where Android 12 and later refuse a foreground start with an exception.
+        // That must stop the watcher, not crash the app: the alarm still covers nudges, and the
+        // next time the app is opened it starts the watcher again.
+        val started = runCatching {
+            val notification = Notifier.watching(this)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(Notifier.WATCH_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(Notifier.WATCH_ID, notification)
+            }
+        }
+        if (started.isFailure) {
+            Log.w(TAG, "could not start in the foreground; stopping", started.exceptionOrNull())
+            stopSelf()
+            return START_NOT_STICKY
         }
 
         if (job?.isActive != true) job = scope.launch { watch() }
@@ -83,11 +94,13 @@ class PaymentWatchService : Service() {
 
         while (scope.isActive) {
             runCatching {
-                if (app.container.state.get(StateKeys.FAST_NUDGES) == "0") {
+                // Nothing to watch for once fast nudges or nudges themselves are off, or usage
+                // access was taken back: a notification that says "watching" would then be false.
+                if (!wanted(app) || !watcher.hasAccess()) {
                     stopSelf()
                     return
                 }
-                if (watcher.hasAccess()) {
+                run {
                     val now = MoneyClock.now()
                     val settle = NudgeCheck.settleFor(app.container)
                     val ripe = watcher
@@ -121,8 +134,21 @@ class PaymentWatchService : Service() {
 
         const val ACTION_STOP = "com.moneytracker.STOP_WATCHING"
 
-        /** Starts the watcher when the setting allows it. Safe to call repeatedly. */
-        fun start(context: Context) {
+        /**
+         * Starts the watcher only when it has something to do: fast nudges on, nudges after a
+         * payment on, and usage access granted. Safe to call repeatedly.
+         */
+        suspend fun startIfWanted(app: MoneyApp) {
+            if (!wanted(app)) return
+            if (!UsageWatcher(app).hasAccess()) return
+            start(app)
+        }
+
+        private suspend fun wanted(app: MoneyApp): Boolean =
+            app.container.state.get(StateKeys.FAST_NUDGES) != "0" &&
+                app.container.state.get(StateKeys.NUDGE_AFTER_PAYMENT) != "0"
+
+        private fun start(context: Context) {
             val intent = Intent(context.applicationContext, PaymentWatchService::class.java)
             runCatching {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

@@ -124,7 +124,7 @@ fun PermissionsScreen(onBack: () -> Unit) {
                         val application = app ?: return@Switch
                         scope.launch {
                             application.container.state.put(StateKeys.FAST_NUDGES, if (on) "1" else "0")
-                            if (on) PaymentWatchService.start(application)
+                            if (on) PaymentWatchService.startIfWanted(application)
                             else PaymentWatchService.stop(application)
                         }
                     },

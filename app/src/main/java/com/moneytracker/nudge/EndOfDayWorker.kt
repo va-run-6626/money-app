@@ -42,18 +42,27 @@ class EndOfDayWorker(context: Context, params: WorkerParameters) :
             val request = PeriodicWorkRequestBuilder<EndOfDayWorker>(1, TimeUnit.DAYS)
                 .setInitialDelay(millisUntilNextAsk(MoneyClock.now()), TimeUnit.MILLISECONDS)
                 .build()
-            // UPDATE, not KEEP. KEEP discards the request when the work already exists, which
-            // means the delay computed just above — the one that aims at half past nine — was
-            // thrown away on every install that had ever scheduled this. The ask stayed pinned
-            // to whatever time the work was first enqueued, which is why it did not arrive at
-            // half past nine. UPDATE re-anchors it, and since millisUntilNextAsk always returns
-            // the time to the *next* 21:30, re-anchoring on launch cannot push the ask past it.
+            // KEEP on every launch, so a run that is about to fire is never pushed back. But KEEP
+            // also kept the first anchor forever: installs that scheduled this before the ask was
+            // aimed at half past nine stayed pinned to whenever it was first enqueued. UPDATE does
+            // not fix that, because WorkManager keeps the old enqueue time and period count and
+            // ignores the new initial delay once the work has run. So the work is cancelled and
+            // enqueued afresh exactly once per anchor, recorded below, and kept after that.
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val reanchor = prefs.getString(KEY_ANCHOR, null) != ANCHOR
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 NAME,
-                ExistingPeriodicWorkPolicy.UPDATE,
+                if (reanchor) ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE else ExistingPeriodicWorkPolicy.KEEP,
                 request,
             )
+            if (reanchor) prefs.edit().putString(KEY_ANCHOR, ANCHOR).apply()
         }
+
+        private const val PREFS = "scheduled_work"
+        private const val KEY_ANCHOR = "end_of_day_anchor"
+
+        /** Change this whenever [ASK_AT] changes, so existing installs move to the new time once. */
+        private val ANCHOR: String get() = "at-$ASK_AT"
 
         /** How long from [now] until the next 21:30; the rule itself lives in [EndOfDay]. */
         fun millisUntilNextAsk(now: Long): Long = EndOfDay.millisUntilNextAsk(now)

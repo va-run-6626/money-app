@@ -6,7 +6,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.moneytracker.MoneyApp
-import com.moneytracker.data.repo.StateKeys
 import com.moneytracker.domain.MoneyClock
 import com.moneytracker.domain.nudge.NudgeRules
 import kotlinx.coroutines.CoroutineScope
@@ -85,9 +84,7 @@ class NudgeAlarmReceiver : BroadcastReceiver() {
                 val pendingBoot = goAsync()
                 app.container.scope.launch {
                     try {
-                        if (app.container.state.get(StateKeys.FAST_NUDGES) != "0") {
-                            PaymentWatchService.start(app)
-                        }
+                        PaymentWatchService.startIfWanted(app)
                     } finally {
                         pendingBoot.finish()
                     }
@@ -97,10 +94,13 @@ class NudgeAlarmReceiver : BroadcastReceiver() {
         }
         val pending = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            var booked = false
             try {
-                NudgeCheck.runOnce(appContext)
+                // A run that finishes books its own next look, aimed at the moment the earliest
+                // pending visit qualifies. Booking a flat interval here as well would replace it.
+                booked = NudgeCheck.runOnce(appContext)
             } finally {
-                NudgeAlarm.schedule(appContext)
+                if (!booked) NudgeAlarm.schedule(appContext)
                 pending.finish()
             }
         }

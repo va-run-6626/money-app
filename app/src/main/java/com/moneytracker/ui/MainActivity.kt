@@ -11,7 +11,6 @@ import androidx.activity.enableEdgeToEdge
 import com.moneytracker.BuildConfig
 import com.moneytracker.capture.Notifier
 import com.moneytracker.MoneyApp
-import com.moneytracker.data.repo.StateKeys
 import com.moneytracker.nudge.NudgeCheck
 import com.moneytracker.nudge.PaymentWatchService
 import com.moneytracker.ui.theme.MoneyTheme
@@ -26,11 +25,7 @@ class MainActivity : ComponentActivity() {
         // Started here rather than in Application.onCreate: a process woken by a broadcast is in
         // the background, where starting a foreground service throws.
         val app = applicationContext as? MoneyApp
-        app?.container?.scope?.launch {
-            if (app.container.state.get(StateKeys.FAST_NUDGES) != "0") {
-                PaymentWatchService.start(app)
-            }
-        }
+        app?.container?.scope?.launch { PaymentWatchService.startIfWanted(app) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

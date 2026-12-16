@@ -28,12 +28,13 @@ class NudgeAnswerReceiver : BroadcastReceiver() {
         Notifier.cancelNudge(context)
         val amount = intent.getLongExtra(Notifier.EXTRA_AMOUNT, 0L)
         val visitEnd = intent.getLongExtra(Notifier.EXTRA_WHEN, 0L)
+        val visitStart = intent.getLongExtra(Notifier.EXTRA_VISIT_START, 0L)
         if (amount == Notifier.AMOUNT_NOT_YET) {
             val notYetApp = context.applicationContext as? MoneyApp ?: return
             val notYetPending = goAsync()
             notYetApp.container.scope.launch {
                 try {
-                    askAgainLater(notYetApp, visitEnd)
+                    askAgainLater(notYetApp, visitStart, visitEnd)
                 } finally {
                     notYetPending.finish()
                 }
@@ -63,16 +64,26 @@ class NudgeAnswerReceiver : BroadcastReceiver() {
  * Two things have to be undone for the same visit to be offered again: the quiet period, which
  * would hold the next ask for ten minutes, and the watermark, which the answered ask moved past
  * this visit. Both are wound back to just enough, so the question returns once and soon.
+ *
+ * The watermark goes back to just before the visit *began*: the usage log only rebuilds a visit
+ * whose opening falls after the watermark, so winding back to a minute before it ended loses
+ * any visit longer than a minute, which is most payments with a PIN.
  */
-private suspend fun askAgainLater(app: MoneyApp, visitEnd: Long) {
+private suspend fun askAgainLater(app: MoneyApp, visitStart: Long, visitEnd: Long) {
     val now = MoneyClock.now()
     app.container.state.put(
         NudgeCheck.KEY_LAST_NUDGE,
         (now - NudgeRules.QUIET_PERIOD_MS + RETRY_MS).toString(),
     )
-    if (visitEnd > 0) {
-        app.container.state.put(NudgeCheck.KEY_LAST_CHECK, (visitEnd - 60_000).toString())
+    val rewindTo = when {
+        visitStart > 0 -> visitStart - 1_000
+        visitEnd > 0 -> visitEnd - 60_000
+        else -> 0L
     }
+    if (rewindTo > 0) {
+        app.container.state.put(NudgeCheck.KEY_LAST_CHECK, rewindTo.toString())
+    }
+    app.container.state.put(NudgeCheck.KEY_RETRY_AT, (now + RETRY_MS).toString())
     NudgeAlarm.scheduleAt(app, now + RETRY_MS)
 }
 

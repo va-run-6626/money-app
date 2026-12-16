@@ -26,6 +26,8 @@ object Notifier {
     const val EXTRA_GROUP = "category_group"
     const val EXTRA_ACCOUNT_ID = "account_id"
     const val EXTRA_WHEN = "when_millis"
+    /** When the payment-app visit a nudge asks about began; "Not yet" rewinds to it. */
+    const val EXTRA_VISIT_START = "visit_start_millis"
     const val EXTRA_INFLOW = "inflow"
     const val EXTRA_AMOUNT = "amount_minor"
     const val EXTRA_LABEL = "app_label"
@@ -103,12 +105,6 @@ object Notifier {
     }
 
     /**
-     * The nudge: a payment app was open and nothing was recorded around that time. The system
-     * can't say how much, so it offers what you usually pay right after that app as one-tap
-     * answers and "Other amount" to type it: three actions, Android's limit. Swiping it away
-     * means nothing was spent, so there is no button for that.
-     */
-    /**
      * The watcher's own notification. Low importance and silent, but it cannot be hidden: Android
      * requires a foreground service to say it is running. The action turns the watcher off rather
      * than only dismissing the notification, because a notification you cannot remove and a
@@ -146,6 +142,12 @@ object Notifier {
             .build()
     }
 
+    /**
+     * The nudge: a payment app was open and nothing was recorded around that time. The system
+     * can't say how much, so it offers what you usually pay right after that app as one-tap
+     * answers and "Other amount" to type it: three actions, Android's limit. Swiping it away
+     * means nothing was spent, so there is no button for that.
+     */
     fun askIfYouPaid(
         context: Context,
         appLabel: String,
@@ -160,6 +162,8 @@ object Notifier {
          * amounts give up a slot rather than "Other amount" losing its place.
          */
         offerNotYet: Boolean = false,
+        /** When the visit began, so "Not yet" can wind the watermark back far enough to see it. */
+        visitStart: Long = 0L,
     ) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
@@ -186,15 +190,15 @@ object Notifier {
             .setAutoCancel(true)
             .setContentIntent(open)
             // A swipe is an answer: nothing was spent. The receiver only puts the nudge away.
-            .setDeleteIntent(logIntent(context, 0, 0L, at, accountId, payee))
+            .setDeleteIntent(logIntent(context, 0, 0L, at, accountId, payee, visitStart))
             // Two hours on, the question no longer means anything.
             .setTimeoutAfter(NUDGE_TIMEOUT_MS)
 
         offered.forEachIndexed { index, amount ->
-            builder.addAction(0, Money.format(amount), logIntent(context, index + 1, amount, at, accountId, payee))
+            builder.addAction(0, Money.format(amount), logIntent(context, index + 1, amount, at, accountId, payee, visitStart))
         }
         if (offerNotYet) {
-            builder.addAction(0, "Not yet", logIntent(context, -1, AMOUNT_NOT_YET, at, accountId, payee))
+            builder.addAction(0, "Not yet", logIntent(context, -1, AMOUNT_NOT_YET, at, accountId, payee, visitStart))
         }
         builder.addAction(0, "Other amount", open)
 
@@ -215,10 +219,19 @@ object Notifier {
     }
 
     /** One of the nudge's buttons: log [amount], or with 0 (a swipe), just put the nudge away. */
-    private fun logIntent(context: Context, slot: Int, amount: Long, at: Long, accountId: Long?, label: String?): PendingIntent {
+    private fun logIntent(
+        context: Context,
+        slot: Int,
+        amount: Long,
+        at: Long,
+        accountId: Long?,
+        label: String?,
+        visitStart: Long = 0L,
+    ): PendingIntent {
         val intent = Intent(context, NudgeAnswerReceiver::class.java)
             .putExtra(EXTRA_AMOUNT, amount)
             .putExtra(EXTRA_WHEN, at)
+            .putExtra(EXTRA_VISIT_START, visitStart)
             .putExtra(EXTRA_ACCOUNT_ID, accountId ?: -1L)
             .apply { if (label != null) putExtra(EXTRA_LABEL, label) }
         return PendingIntent.getBroadcast(
