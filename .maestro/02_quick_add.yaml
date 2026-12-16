@@ -38,6 +38,15 @@ name: Quick add
 - extendedWaitUntil:
     visible: "Enter an amount"
     timeout: 10000
+# The two payments above come back as "Again", newest first, and a tap fills one in.
+- extendedWaitUntil:
+    visible: "(?i)again"
+    timeout: 10000
+- assertVisible: "Daily ₹185"
+- assertVisible: "Daily ₹425"
+- takeScreenshot: screen-08c-quick-add-again
+- tapOn: "Daily ₹425"
+- assertVisible: "Add ₹425 to Daily"
 - tapOn: "Something else.*"
 - waitForAnimationToEnd
 - takeScreenshot: screen-09-entry

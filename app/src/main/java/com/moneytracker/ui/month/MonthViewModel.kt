@@ -6,6 +6,8 @@ import com.moneytracker.data.local.TransactionEntity
 import com.moneytracker.di.AppContainer
 import com.moneytracker.domain.FunState
 import com.moneytracker.domain.MoneyClock
+import com.moneytracker.domain.MonthComparison
+import com.moneytracker.domain.MonthSummary
 import com.moneytracker.domain.MonthReport
 import com.moneytracker.domain.PlanCalculator
 import com.moneytracker.domain.PlanInput
@@ -32,6 +34,8 @@ data class MonthState(
     val wholeMonthPlanMinor: Long = 0,
     /** Last month, whole, so each group can say which way it moved. */
     val previous: MonthReport? = null,
+    /** Each group this month next to last month, over the same days. */
+    val comparison: MonthComparison? = null,
 ) {
     val hasPlan: Boolean get() = wholeMonthPlanMinor > 0
 }
@@ -124,6 +128,17 @@ class MonthViewModel(container: AppContainer) : ViewModel() {
                 ?: FunState(0, plan.funPerMonthMinor, plan.funPerMonthMinor, 0, plan.funPerMonthMinor),
         ).takeIf { byMonth[previousMonth].orEmpty().isNotEmpty() }
 
+        // A month still under way is set against the same days of the one before; a finished
+        // month against the whole of the one before.
+        val compareThrough = if (isCurrent) MoneyClock.dayOfMonth(now) else month.lengthOfMonth()
+        val comparison = MonthSummary.compare(
+            month = month,
+            previous = previousMonth,
+            throughDay = compareThrough,
+            nowLines = MonthSummary.upToDay(rows, compareThrough),
+            beforeLines = MonthSummary.upToDay(byMonth[previousMonth].orEmpty(), compareThrough),
+        )
+
         return MonthState(
             report = report,
             month = month,
@@ -133,6 +148,7 @@ class MonthViewModel(container: AppContainer) : ViewModel() {
             elapsed = if (isCurrent) MoneyClock.dayOfMonth(now) else month.lengthOfMonth(),
             wholeMonthPlanMinor = wholePlan,
             previous = previous,
+            comparison = comparison,
         )
     }
 }

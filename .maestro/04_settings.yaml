@@ -1,4 +1,4 @@
-# Settings, reached from the top of Home, and each screen it opens.
+# Settings, reached from the top of Home, and every row on it that opens something.
 appId: com.moneytracker
 name: Settings
 ---
@@ -20,46 +20,120 @@ name: Settings
 - waitForAnimationToEnd
 # Fails here if the tap missed, rather than saving a picture of the wrong screen.
 - extendedWaitUntil:
-    visible: "Start fresh"
+    visible: "(?i)how payments get in"
     timeout: 10000
+- assertVisible: "Nudge me after a payment app"
+- assertVisible: "Ask at the end of the day"
+- assertVisible: "Home screen shortcut"
 - takeScreenshot: screen-16-settings
-- tapOn: "Plan"
+
+# How payments get in
+- tapOn: "Usage access"
 - waitForAnimationToEnd
-# Fails here if the tap missed, rather than saving a picture of the wrong screen.
-- extendedWaitUntil:
-    visible: "Planned to go out this month"
-    timeout: 10000
-- takeScreenshot: screen-17-plan
-- back
-- tapOn: "Capture & permissions"
-- waitForAnimationToEnd
-# Fails here if the tap missed, rather than saving a picture of the wrong screen.
 - extendedWaitUntil:
     visible: "Reminders & permissions"
     timeout: 10000
 - takeScreenshot: screen-18-permissions
 - back
-- tapOn: "Auto-categorize rules"
-- waitForAnimationToEnd
-# Fails here if the tap missed, rather than saving a picture of the wrong screen.
 - extendedWaitUntil:
-    visible: "No merchant rules yet"
+    visible: "(?i)how payments get in"
     timeout: 10000
-- takeScreenshot: screen-19-merchant-rules
-- back
-- tapOn: "Backup & restore"
+- tapOn: "Automatic capture"
 - waitForAnimationToEnd
-# Fails here if the tap missed, rather than saving a picture of the wrong screen.
+- extendedWaitUntil:
+    visible: "Three ways a payment gets in"
+    timeout: 10000
+- back
+
+# Your money
+- scrollUntilVisible:
+    element: "The plan"
+    centerElement: true
+- tapOn: "The plan"
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: "Planned to go out this month"
+    timeout: 10000
+- takeScreenshot: screen-17-plan
+- back
+- scrollUntilVisible:
+    element: "Accounts"
+    centerElement: true
+- tapOn: "Accounts"
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: "(?i)spendable right now"
+    timeout: 10000
+- back
+- scrollUntilVisible:
+    element: "Trackers"
+    centerElement: true
+- tapOn: "Trackers"
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: "(?i)committed every month"
+    timeout: 10000
+- back
+
+# Your data
+- scrollUntilVisible:
+    element: "Back up to a file"
+    centerElement: true
+- takeScreenshot: screen-16b-settings-lower
+- tapOn: "Back up to a file"
+- waitForAnimationToEnd
 - extendedWaitUntil:
     visible: "Backup folder"
     timeout: 10000
 - takeScreenshot: screen-20-backup
 - back
+- scrollUntilVisible:
+    element: "Restore from a file"
+    centerElement: true
+- tapOn: "Restore from a file"
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: "Backup folder"
+    timeout: 10000
+- back
+# Start fresh asks first; keeping it changes nothing.
+- scrollUntilVisible:
+    element: "Start fresh"
+    centerElement: true
+- tapOn: "Start fresh"
+- extendedWaitUntil:
+    visible: "Delete everything\\?"
+    timeout: 10000
+- tapOn: "Keep it"
+- extendedWaitUntil:
+    notVisible: "Delete everything\\?"
+    timeout: 10000
+
+# What leaves this phone, and the rest
+- scrollUntilVisible:
+    element: "Only your sign-in. Nothing else."
+    centerElement: true
+- scrollUntilVisible:
+    element: "Auto-categorize rules"
+    centerElement: true
+- tapOn: "Auto-categorize rules"
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: "No merchant rules yet"
+    timeout: 10000
+- takeScreenshot: screen-19-merchant-rules
+- back
+- scrollUntilVisible:
+    element: "How this works"
+    centerElement: true
 - tapOn: "How this works"
 - waitForAnimationToEnd
-# Fails here if the tap missed, rather than saving a picture of the wrong screen.
 - extendedWaitUntil:
     visible: "Three ways a payment gets in"
     timeout: 10000
 - takeScreenshot: screen-21-help
 - back
+- back
+- extendedWaitUntil:
+    visible: "(?i)spent this month"
+    timeout: 10000
