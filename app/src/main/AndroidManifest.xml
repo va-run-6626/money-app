@@ -53,27 +53,15 @@
         </activity>
 
 
-        <!-- Share a receipt — screenshot, text or PDF — from any app into Money. -->
+        <!-- Share a receipt — parked for the MVP (docs/MVP_PLAN.md). The screen and the receipt
+             reader stay in the code; to bring the entry back, restore exported="true" and the
+             SEND / SEND_MULTIPLE and PROCESS_TEXT intent filters from git history. -->
         <activity
             android:name=".share.ShareCaptureActivity"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/share_target_label"
             android:theme="@style/Theme.MoneyTracker"
-            android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <action android:name="android.intent.action.SEND_MULTIPLE" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
-                <data android:mimeType="image/*" />
-                <data android:mimeType="application/pdf" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.PROCESS_TEXT" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
-            </intent-filter>
-        </activity>
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".ui.quickadd.QuickAddActivity"

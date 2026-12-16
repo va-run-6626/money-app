@@ -6,18 +6,11 @@ name: Quick add
 - extendedWaitUntil:
     visible: "(?i)spent this month"
     timeout: 30000
-# The centre button has no label to find it by, so tap where it sits in the bar
-# (centre at about 808 of 844 dp in the full frame).
-- tapOn:
-    point: "50%,96%"
-- runFlow:
-    when:
-      notVisible: "(?i)quick add"
-    commands:
-      - tapOn:
-          point: "50%,95%"
+# The centre button is labelled "Quick add" for screen readers, which is how the flow finds it.
+# "Enter an amount" is the sheet's own button text before any digit is typed.
+- tapOn: "Quick add"
 - extendedWaitUntil:
-    visible: "(?i)quick add"
+    visible: "Enter an amount"
     timeout: 10000
 - takeScreenshot: screen-08-quick-add
 - tapOn: "4"
@@ -29,16 +22,9 @@ name: Quick add
 - extendedWaitUntil:
     visible: "(?i)spent this month"
     timeout: 10000
-- tapOn:
-    point: "50%,96%"
-- runFlow:
-    when:
-      notVisible: "(?i)quick add"
-    commands:
-      - tapOn:
-          point: "50%,95%"
+- tapOn: "Quick add"
 - extendedWaitUntil:
-    visible: "(?i)quick add"
+    visible: "Enter an amount"
     timeout: 10000
 - tapOn: "1"
 - tapOn: "8"
@@ -48,16 +34,9 @@ name: Quick add
 - extendedWaitUntil:
     visible: "(?i)spent this month"
     timeout: 10000
-- tapOn:
-    point: "50%,96%"
-- runFlow:
-    when:
-      notVisible: "(?i)quick add"
-    commands:
-      - tapOn:
-          point: "50%,95%"
+- tapOn: "Quick add"
 - extendedWaitUntil:
-    visible: "(?i)quick add"
+    visible: "Enter an amount"
     timeout: 10000
 - tapOn: "Something else.*"
 - waitForAnimationToEnd

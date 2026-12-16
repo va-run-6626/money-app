@@ -979,3 +979,24 @@ another app, the second a message arrived mid-tap. Everything around it is verif
 renders, the amount and account and date bind, the button enables, and the 147 imported
 transactions prove the write path and every screen that reads them. But nobody has watched a
 payment go in through that button.
+
+---
+
+## 16 December 2026 — Build plan Phase 1: loose ends and quick fixes
+
+The emulator flows in `.github/workflows/screens.yml` now walk every screen on each push, which
+also settles the note above: quick add's save path is exercised end to end, twice per run.
+
+- **Ready** gains the design's plan choice. "Set it up now" (the default) opens the plan once,
+  over Home, right after setup; "Later, just start logging" goes straight to Home.
+- **Opening balances** show each figure flush right with the rupee sign and Indian commas while
+  typing (`AmountGrouping`). The field still holds only the digits that were typed.
+- **`SerifInput`** used to force every figure to ink. It now keeps a colour the caller chose, so
+  the card's owed amount reads red and a deposit reads dim, as the design has them.
+- **Home** replaces the ∙∙∙ button with the design's bell (opens reminders) and an initial
+  (opens Settings).
+- **The + button** is labelled "Quick add" for screen readers, and the flows find it by that
+  label instead of a screen position.
+- **The share entry** is parked: `ShareCaptureActivity` is no longer a share target. The screen
+  and the receipt reader stay in the code for later.
+- **CI actions** are pinned to exact commits, each with its version beside it.
