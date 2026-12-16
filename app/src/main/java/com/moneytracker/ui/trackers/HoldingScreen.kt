@@ -101,8 +101,8 @@ fun HoldingScreen(holdingId: Long, onBack: () -> Unit, onUpdate: () -> Unit) {
                     endMonth = checked?.monthValue ?: MoneyClock.monthOf(MoneyClock.now()).monthValue,
                 )
                 Row(Modifier.fillMaxWidth().gutter().padding(top = 8.dp)) {
-                    Text("Jan", style = type.caption, color = palette.faint, modifier = Modifier.weight(1f))
-                    Text("Dec", style = type.caption, color = palette.faint, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                    Text("Apr", style = type.caption, color = palette.faint, modifier = Modifier.weight(1f))
+                    Text("Mar", style = type.caption, color = palette.faint, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
                 }
 
                 Spacer(Modifier.height(16.dp))
@@ -116,14 +116,14 @@ fun HoldingScreen(holdingId: Long, onBack: () -> Unit, onUpdate: () -> Unit) {
                 Rule()
                 Caption("The account", Modifier.gutter().padding(top = 16.dp, bottom = 2.dp))
                 FieldRow("Counts towards", "net worth, not spendable", divider = false)
-                FieldRow("Next reminder to check", checked?.let { Passbook.nextCheck(it).format(dayMonth) } ?: "now")
+                FieldRow("Trackers asks again on", checked?.let { Passbook.nextCheck(it).format(dayMonth) } ?: "now")
 
                 Spacer(Modifier.height(14.dp))
                 Rule()
                 Text(
                     "There is no EPFO feed a phone can read, so this is a number you copy from the passbook. " +
-                        "Every three months the trackers list asks you for it, and it is the only thing it asks " +
-                        "you to go and look up.",
+                        "Every three months the trackers list asks you for it again. The year here is the " +
+                        "passbook's, April to March.",
                     style = type.footnote,
                     color = palette.faint,
                     modifier = Modifier.gutter().padding(top = 17.dp, end = 8.dp),
@@ -143,7 +143,7 @@ fun HoldingScreen(holdingId: Long, onBack: () -> Unit, onUpdate: () -> Unit) {
     }
 }
 
-/** The balance through the year: where it began, a straight line to the last figure copied in. */
+/** The balance through the passbook year: where it began, a straight line to the last figure copied in. */
 @Composable
 private fun YearLine(startMinor: Long, endMinor: Long, endMonth: Int) {
     val palette = LocalMoney.current
@@ -163,7 +163,8 @@ private fun YearLine(startMinor: Long, endMinor: Long, endMonth: Int) {
         val startY = top + (bottom - top) * (if (rise > 0f) 0.75f else 0.5f)
         val endY = startY - (bottom - top) * rise
         val startX = 0f
-        val endX = size.width * ((endMonth - 1).coerceIn(0, 11) + 0.5f) / 12f
+        // The passbook's year runs April to March.
+        val endX = size.width * (Math.floorMod(endMonth - 4, 12) + 0.5f) / 12f
         val line = Path().apply {
             moveTo(startX, startY)
             lineTo(endX, endY)

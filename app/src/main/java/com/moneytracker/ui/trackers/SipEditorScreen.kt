@@ -137,7 +137,7 @@ fun SipEditorScreen(sipId: Long?, onBack: () -> Unit, onSaved: (Long) -> Unit, o
             }
             if (sipId != null) {
                 QuietButton(
-                    "Remove this SIP. What went in stays in your activity",
+                    "Remove this SIP. Its value leaves net worth, and what went in stays in activity",
                     onClick = { viewModel.delete(onDeleted) },
                     modifier = Modifier.gutter(),
                 )

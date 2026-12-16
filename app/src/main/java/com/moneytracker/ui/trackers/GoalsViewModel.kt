@@ -47,7 +47,8 @@ class GoalEditorViewModel(private val container: AppContainer, private val goalI
             val goal = goalId?.let { id -> goals.firstOrNull { it.id == id } }
             if (goal == null) {
                 // A new goal goes after the others, so the first one keeps the outer ring.
-                form.value = GoalForm(sortOrder = (goals.maxOfOrNull { it.sortOrder } ?: -1) + 1)
+                // Only the order: anything already typed stays.
+                update { it.copy(sortOrder = (goals.maxOfOrNull { g -> g.sortOrder } ?: -1) + 1) }
                 return@launch
             }
             existing = goal
@@ -80,13 +81,20 @@ class GoalEditorViewModel(private val container: AppContainer, private val goalI
 
     fun canSave(f: GoalForm): Boolean = f.name.isNotBlank() && (Money.parse(f.target) ?: 0) > 0
 
+    /** Set from the first tap on Save, so a second tap can't add the goal twice. */
+    private var saving = false
+
     fun save(onDone: () -> Unit) {
         val f = form.value
-        if (!canSave(f)) return
+        if (saving || !canSave(f)) return
         val target = Money.parse(f.target) ?: return
+        saving = true
         viewModelScope.launch {
             val before = existing?.let { e -> container.trackers.allGoals().firstOrNull { it.id == e.id } }
-            if (f.id != 0L && before == null) return@launch
+            if (f.id != 0L && before == null) {
+                saving = false
+                return@launch
+            }
             container.trackers.save(
                 (before ?: GoalEntity(name = f.name, targetMinor = target)).copy(
                     name = f.name.trim(),

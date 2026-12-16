@@ -55,10 +55,17 @@ class SipTest {
         assertTrue(year[7].missed)
         assertEquals(0L, year[7].paidMinor)
         assertEquals(3_000_00L, year[8].paidMinor)
-        assertTrue(year[9].missed)
+        assertFalse(year[9].missed)
         assertFalse(year[9].ahead)
         assertTrue(year[10].ahead)
         assertFalse(year[10].missed)
+    }
+
+    @Test
+    fun `a finished SIP misses nothing, and gaps stop at the months left in the plan`() {
+        val payments = paid(1, 4)
+        assertEquals(emptyList<YearMonth>(), Sip.missed(payments, dec, monthsLeft = 0))
+        assertEquals(listOf(YearMonth.of(2026, 2)), Sip.missed(payments, dec, monthsLeft = 1))
     }
 
     @Test

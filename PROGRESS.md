@@ -1056,12 +1056,16 @@ also settles the note above: quick add's save path is exercised end to end, twic
   named after the SIP. The balance drops, the month's spending doesn't, and the SIP's value rises
   by the same amount until a new value is typed. Catching up dates the instalment in the missed
   month, so the gap closes. Renaming a SIP renames its instalments; two SIPs can't share a name.
+  Removing a SIP leaves its instalments in activity as "<name> (SIP removed)", so a new SIP of the
+  same name starts afresh. Editing an instalment (or a loan EMI) in activity no longer asks where
+  the money went.
 - **Missed months** are counted from the first instalment the app logged up to last month. The
-  current month is never missed. Months paid before the app came along are typed in on the form.
+  current month is never missed, and a SIP can't miss more months than its plan has left, so a
+  finished one misses none. Months paid before the app came along are typed in on the form.
 - **EPF** (Trackers → "Add your EPF", then its own screen): the passbook balance and this year's
   split (your share, theirs, interest), the date it was last copied and when to copy it again
-  (every three months). The line runs from where the year began (balance less this year's
-  additions) to the latest figure. The trackers list says when it's time to copy it again, and
+  (every three months). The year is the passbook's, April to March. The line runs from where that
+  year began (balance less this year's additions) to the latest figure. The trackers list says when it's time to copy it again, and
   likewise when a SIP's value is more than a month old.
 - **Goals** (Trackers → "Goals", and from the foot of Lending): concentric rings, the first goal
   outermost and in the middle, each with a target, what's saved so far, a note and an optional
@@ -1071,3 +1075,4 @@ also settles the note above: quick add's save path is exercised end to end, twic
 - Not built here: reminders as phone notifications (the trackers list asks instead), the EPF
   monthly contribution row, the "interest credited" mark on the EPF line, goals that track a
   figure by themselves (net worth, a card paid in full streak), and "full by … at this rate".
+  A SIP's paid months and amounts are counters: deleting an instalment in activity doesn't lower them.

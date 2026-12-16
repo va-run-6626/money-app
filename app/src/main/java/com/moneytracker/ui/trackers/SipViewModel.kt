@@ -40,6 +40,12 @@ internal fun sipPayments(sip: SipEntity, transactions: List<TransactionEntity>):
     transactions.filter { isSipInstalment(it, sip.name) }
         .map { SipPayment(MoneyClock.monthOf(it.occurredAt), it.amountMinor) }
 
+/** Months still to go in the plan; a SIP with none left can't miss a month. */
+internal val SipEntity.monthsLeft: Int get() = (monthsPlanned - monthsPaid).coerceAtLeast(0)
+
+/** The name a removed SIP's instalments are given, so a new SIP of the same name starts afresh. */
+internal fun removedSipName(name: String): String = "$name (SIP removed)"
+
 /** The account a SIP's instalments leave from. */
 internal fun sipPayFrom(sip: SipEntity, accounts: List<AccountEntity>): AccountEntity? =
     accounts.firstOrNull { it.id == sip.fromAccountId }
@@ -76,8 +82,8 @@ class SipViewModel(private val container: AppContainer, private val sipId: Long)
         val payments = sipPayments(sip, transactions)
         SipScreenState(
             sip = sip,
-            year = Sip.year(payments, month),
-            missed = Sip.missed(payments, month),
+            year = Sip.year(payments, month, sip.monthsLeft),
+            missed = Sip.missed(payments, month, sip.monthsLeft),
             paidThisMonth = Sip.paidIn(payments, month),
             thisMonth = month,
             payFrom = sipPayFrom(sip, accounts),
@@ -91,49 +97,58 @@ class SipViewModel(private val container: AppContainer, private val sipId: Long)
     /** Puts in the oldest missed month's instalment, dated in that month so the gap closes. */
     fun catchUp() = instalment(catchUp = true)
 
+    /** True while an instalment is being written, so a second tap is dropped rather than queued. */
+    private var writing = false
+
     private fun instalment(catchUp: Boolean) {
         val from = state.value.payFrom ?: return
+        if (writing) return
+        writing = true
         viewModelScope.launch {
-            sipWrites.withLock {
-                // Read it again: a second tap can arrive before the screen shows the first one.
-                val sip = container.trackers.allSips().firstOrNull { it.id == sipId && !it.archived } ?: return@withLock
-                if (sip.monthlyMinor <= 0) return@withLock
-                val now = MoneyClock.now()
-                val month = MoneyClock.monthOf(now)
-                val payments = sipPayments(sip, container.transactions.allNow())
-                val occurredAt = if (catchUp) {
-                    val gap = Sip.missed(payments, month).firstOrNull() ?: return@withLock
-                    MoneyClock.startOfDay(MoneyClock.clampDay(gap, sip.onDay)) + NOON
-                } else {
-                    if (Sip.paidIn(payments, month)) return@withLock
-                    now
+            try {
+                sipWrites.withLock {
+                    // Read it again: a second tap can arrive before the screen shows the first one.
+                    val sip = container.trackers.allSips().firstOrNull { it.id == sipId && !it.archived } ?: return@withLock
+                    if (sip.monthlyMinor <= 0) return@withLock
+                    val now = MoneyClock.now()
+                    val month = MoneyClock.monthOf(now)
+                    val payments = sipPayments(sip, container.transactions.allNow())
+                    val occurredAt = if (catchUp) {
+                        val gap = Sip.missed(payments, month, sip.monthsLeft).firstOrNull() ?: return@withLock
+                        MoneyClock.startOfDay(MoneyClock.clampDay(gap, sip.onDay)) + NOON
+                    } else {
+                        if (Sip.paidIn(payments, month)) return@withLock
+                        now
+                    }
+                    container.db.withTransaction {
+                        container.transactions.save(
+                            TransactionEntity(
+                                kind = TxKind.MOVE,
+                                amountMinor = sip.monthlyMinor,
+                                accountId = from.id,
+                                moveKind = MoveKind.SAVED,
+                                counterparty = sip.name,
+                                note = if (catchUp) "SIP, caught up later" else "SIP",
+                                occurredAt = occurredAt,
+                                source = TxSource.MANUAL,
+                                createdAt = now,
+                            ),
+                        )
+                        val paid = sip.monthsPaid + 1
+                        container.trackers.save(
+                            sip.copy(
+                                monthsPaid = paid,
+                                monthsPlanned = maxOf(sip.monthsPlanned, paid),
+                                investedMinor = sip.investedMinor + sip.monthlyMinor,
+                                // The money moved from the account into the fund, so it is still yours:
+                                // the value rises by what went in until a new figure is typed.
+                                valueMinor = sip.valueMinor + sip.monthlyMinor,
+                            ),
+                        )
+                    }
                 }
-                container.db.withTransaction {
-                    container.transactions.save(
-                        TransactionEntity(
-                            kind = TxKind.MOVE,
-                            amountMinor = sip.monthlyMinor,
-                            accountId = from.id,
-                            moveKind = MoveKind.SAVED,
-                            counterparty = sip.name,
-                            note = if (catchUp) "SIP, caught up later" else "SIP",
-                            occurredAt = occurredAt,
-                            source = TxSource.MANUAL,
-                            createdAt = now,
-                        ),
-                    )
-                    val paid = sip.monthsPaid + 1
-                    container.trackers.save(
-                        sip.copy(
-                            monthsPaid = paid,
-                            monthsPlanned = maxOf(sip.monthsPlanned, paid),
-                            investedMinor = sip.investedMinor + sip.monthlyMinor,
-                            // The money moved from the account into the fund, so it is still yours:
-                            // the value rises by what went in until a new figure is typed.
-                            valueMinor = sip.valueMinor + sip.monthlyMinor,
-                        ),
-                    )
-                }
+            } finally {
+                writing = false
             }
         }
     }
@@ -223,18 +238,25 @@ class SipEditorViewModel(private val container: AppContainer, private val sipId:
     /** What has gone in so far when the field is left empty: one instalment a month paid. */
     fun impliedInvestedMinor(f: SipForm): Long = (Money.parse(f.monthly) ?: 0) * f.monthsPaid
 
+    /** Set from the first tap on Save until the screen leaves, so a second tap can't add a second SIP. */
+    private var saving = false
+
     fun save(onSaved: (Long) -> Unit) {
         val f = form.value
-        if (!canSave(f, otherNames.value)) return
+        if (saving || !canSave(f, otherNames.value)) return
+        saving = true
         val monthly = Money.parse(f.monthly) ?: return
         val invested = Money.parse(f.invested) ?: impliedInvestedMinor(f)
         val typedWorth = Money.parse(f.worth)
         val name = f.name.trim().ifEmpty { "SIP" }
         viewModelScope.launch {
-            var savedId = f.id
+            var savedId = 0L
             sipWrites.withLock {
-                val before = existing?.let { e -> container.trackers.allSips().firstOrNull { it.id == e.id } }
+                val all = container.trackers.allSips()
+                val before = existing?.let { e -> all.firstOrNull { it.id == e.id } }
                 if (f.id != 0L && before == null) return@withLock
+                // Check the name against the table itself: the list on screen can lag a save.
+                if (all.any { it.id != f.id && it.name.trim().equals(name, ignoreCase = true) }) return@withLock
                 val worthMinor = typedWorth ?: before?.valueMinor ?: invested
                 val sip = SipEntity(
                     id = f.id,
@@ -254,7 +276,7 @@ class SipEditorViewModel(private val container: AppContainer, private val sipId:
                 )
                 container.db.withTransaction {
                     val id = container.trackers.save(sip)
-                    if (f.id == 0L) savedId = id
+                    savedId = if (f.id == 0L) id else f.id
                     // Instalments are matched by name, so a renamed SIP takes its history with it.
                     if (before != null && before.name != name) {
                         container.transactions.allNow()
@@ -263,16 +285,27 @@ class SipEditorViewModel(private val container: AppContainer, private val sipId:
                     }
                 }
             }
-            if (savedId != 0L) onSaved(savedId)
+            if (savedId != 0L) onSaved(savedId) else saving = false
         }
     }
 
-    /** Removes the SIP. The instalments stay in activity, because that money really did move. */
+    /**
+     * Removes the SIP. The instalments stay in activity, because that money really did move, but
+     * under another name, so a new SIP called the same doesn't take on their history.
+     */
     fun delete(onDone: () -> Unit) {
         val id = form.value.id.takeIf { it != 0L } ?: return
+        if (saving) return
+        saving = true
         viewModelScope.launch {
             sipWrites.withLock {
-                container.trackers.allSips().firstOrNull { it.id == id }?.let { container.trackers.delete(it) }
+                val sip = container.trackers.allSips().firstOrNull { it.id == id } ?: return@withLock
+                container.db.withTransaction {
+                    container.transactions.allNow()
+                        .filter { isSipInstalment(it, sip.name) }
+                        .forEach { container.transactions.save(it.copy(counterparty = removedSipName(sip.name))) }
+                    container.trackers.delete(sip)
+                }
             }
             onDone()
         }

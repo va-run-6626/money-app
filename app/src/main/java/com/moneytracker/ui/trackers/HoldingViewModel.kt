@@ -66,12 +66,20 @@ class HoldingEditorViewModel(private val container: AppContainer, private val ho
 
     fun canSave(f: HoldingForm): Boolean = Money.parse(f.balance) != null
 
+    /** Set from the first tap on Save, so a second tap can't add the balance twice. */
+    private var saving = false
+
     fun save(onSaved: (Long) -> Unit) {
         val f = form.value
         val balance = Money.parse(f.balance) ?: return
+        if (saving) return
+        saving = true
         viewModelScope.launch {
             val before = existing?.let { e -> container.trackers.allHoldings().firstOrNull { it.id == e.id } }
-            if (f.id != 0L && before == null) return@launch
+            if (f.id != 0L && before == null) {
+                saving = false
+                return@launch
+            }
             val holding = (before ?: HoldingEntity(name = "EPF")).copy(
                 name = f.name.trim().ifEmpty { "EPF" },
                 balanceMinor = balance,

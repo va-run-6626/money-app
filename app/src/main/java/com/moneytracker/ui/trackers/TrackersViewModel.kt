@@ -204,7 +204,7 @@ class TrackersViewModel(private val container: AppContainer) : ViewModel() {
             sips.map { sip ->
                 SipSummary(
                     sip = sip,
-                    missedMonths = Sip.missed(sipPayments(sip, transactions), month).size,
+                    missedMonths = Sip.missed(sipPayments(sip, transactions), month, sip.monthsLeft).size,
                     valueDaysOld = sip.valueUpdatedAt.takeIf { it > 0 }
                         ?.let { ChronoUnit.DAYS.between(MoneyClock.dateOf(it), today) },
                 )

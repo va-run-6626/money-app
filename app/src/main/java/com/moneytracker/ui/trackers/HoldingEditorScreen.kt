@@ -57,7 +57,7 @@ fun HoldingEditorScreen(holdingId: Long?, onBack: () -> Unit, onSaved: (Long) ->
 
             Spacer(Modifier.height(10.dp))
             Rule()
-            Caption("Added this year", Modifier.gutter().padding(top = 16.dp, bottom = 4.dp))
+            Caption("Added this year, April to March", Modifier.gutter().padding(top = 16.dp, bottom = 4.dp))
             InputRow("Your share", "from your salary", form.yourShare, "Your share this year", "₹0", grouped = true) { v ->
                 viewModel.update { it.copy(yourShare = v.filter { c -> c.isDigit() }.take(9)) }
             }

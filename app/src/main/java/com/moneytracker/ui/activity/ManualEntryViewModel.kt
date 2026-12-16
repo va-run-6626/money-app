@@ -92,7 +92,9 @@ class ManualEntryViewModel(
                 error = "Pick an account"
                 return
             }
-            form.kind == TxKind.MOVE && form.counterAccountId == null -> {
+            // A SIP instalment or a loan EMI leaves to nowhere the app holds; editing one keeps it so.
+            form.kind == TxKind.MOVE && form.counterAccountId == null &&
+                !(editing && form.moveKind in setOf(MoveKind.SAVED, MoveKind.LOAN_PAYMENT)) -> {
                 error = "Pick where the money goes"
                 return
             }
