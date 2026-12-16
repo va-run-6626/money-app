@@ -21,6 +21,8 @@ data class MonthComparison(
     val throughDay: Int,
     val rows: List<GroupChange>,
 ) {
+    /** The days of [previous] that count: all of it when it is shorter than [throughDay]. */
+    val previousThroughDay: Int get() = minOf(throughDay, previous.lengthOfMonth())
     val totalNow: Long get() = rows.sumOf { it.now }
     val totalBefore: Long get() = rows.sumOf { it.before }
     val change: Long get() = totalNow - totalBefore
@@ -79,6 +81,26 @@ object MonthSummary {
         val looseBefore = uncategorised(beforeLines)
         if (looseNow > 0 || looseBefore > 0) rows += GroupChange(null, looseNow, looseBefore)
         return MonthComparison(month, previous, throughDay, rows)
+    }
+
+    /**
+     * [month] against the month before. While [month] is under way (today is [today]), only days
+     * 1..[today] of each count; once it has ended, both months count whole, whatever their
+     * lengths, so a finished February is set against all 31 days of January.
+     */
+    fun againstLast(
+        month: YearMonth,
+        underWay: Boolean,
+        today: Int,
+        monthLines: List<TxLine>,
+        previousLines: List<TxLine>,
+    ): MonthComparison {
+        val previous = month.minusMonths(1)
+        return if (underWay) {
+            compare(month, previous, today, upToDay(monthLines, today), upToDay(previousLines, today))
+        } else {
+            compare(month, previous, month.lengthOfMonth(), monthLines, previousLines)
+        }
     }
 
     /** Moves into savings. A move is one line, so each is counted once. */

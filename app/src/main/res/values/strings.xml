@@ -8,5 +8,6 @@
     <string name="nav_settings">Settings</string>
     <string name="quick_add_short">Quick add</string>
     <string name="quick_add_long">Add a payment</string>
+    <string name="quick_add_off">Quick add is switched off in Settings</string>
     <string name="share_target_label">Money</string>
 </resources>

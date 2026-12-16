@@ -21,6 +21,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -38,6 +39,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.moneytracker.BuildConfig
 import com.moneytracker.data.backup.BackupResult
@@ -102,8 +106,17 @@ fun SettingsScreen(
     val accountCount by remember(appContainer) {
         appContainer.accounts.active.map { it.size }
     }.collectAsStateWithLifecycle(initialValue = 0)
-    // Read each time Settings is shown, so coming back from the permissions page shows the answer.
-    val usageAllowed = remember { UsageWatcher(context).hasAccess() }
+    // Read again whenever Settings comes back to the front, so access granted in the system's
+    // own settings (or on the permissions page) shows at once.
+    var usageAllowed by remember { mutableStateOf(UsageWatcher(context).hasAccess()) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) usageAllowed = UsageWatcher(context).hasAccess()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     var lastBackupAt by remember { mutableStateOf<Long?>(null) }
     var backupRead by remember { mutableIntStateOf(0) }
@@ -299,7 +312,11 @@ fun SettingsScreen(
             confirmButton = {
                 TextButton(onClick = {
                     confirmWipe = false
-                    scope.launch { appContainer.backup.startFresh() }
+                    scope.launch {
+                        appContainer.backup.startFresh()
+                        // The wipe clears the switch back to on; put the shortcut back to match.
+                        QuickAddShortcut.apply(context, true)
+                    }
                 }) { Text("Delete everything") }
             },
             dismissButton = {
