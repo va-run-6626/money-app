@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import com.moneytracker.BuildConfig
 import com.moneytracker.capture.Notifier
 import com.moneytracker.MoneyApp
+import com.moneytracker.data.backup.BackupCodec
 import com.moneytracker.nudge.NudgeCheck
 import com.moneytracker.ui.theme.MoneyTheme
 import java.io.File
@@ -29,8 +30,12 @@ class MainActivity : ComponentActivity() {
         //   adb shell am start -n com.moneytracker/.ui.MainActivity --ez preview_setup true
         // Debug only: load a whole ledger from a file without driving the storage picker.
         //   adb shell am start -n com.moneytracker/.ui.MainActivity --es restore_from /sdcard/Download/x.json
+        // Debug only: write the whole ledger, exactly as a backup would, into the app's own files,
+        // so the restore drill can take it off the phone without the storage picker:
+        //   adb shell am start -n com.moneytracker/.ui.MainActivity --es backup_to drill.json
         if (BuildConfig.DEBUG) {
             intent?.getStringExtra(EXTRA_RESTORE_FROM)?.let(::restoreFrom)
+            intent?.getStringExtra(EXTRA_BACKUP_TO)?.let(::backupTo)
         }
 
         // Debug only: post the nudge for a Slice visit that just ended, as if the app had seen
@@ -82,9 +87,28 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Debug only. Writes a backup into the app's files directory under [name]. */
+    private fun backupTo(name: String) {
+        val app = application as? MoneyApp ?: return
+        // A bare name only, so the file can only land in the app's own directory.
+        val file = File(filesDir, File(name).name)
+        app.container.scope.launch {
+            val written = runCatching {
+                val text = BackupCodec.encode(app.container.backup.snapshot())
+                val partial = File(file.path + ".part")
+                partial.writeText(text)
+                // Renamed into place only once complete, so a reader never sees half a file.
+                check(partial.renameTo(file)) { "could not move the backup into place" }
+                text.length
+            }
+            Log.i("MoneyBackup", "backup to " + file.name + ": " + written)
+        }
+    }
+
     companion object {
         const val EXTRA_PREVIEW_SETUP = "preview_setup"
         const val EXTRA_RESTORE_FROM = "restore_from"
+        const val EXTRA_BACKUP_TO = "backup_to"
         const val EXTRA_PREVIEW_NUDGE = "preview_nudge"
 
         /** Slice, which pays by notification rather than SMS: the case the nudge is for. */
