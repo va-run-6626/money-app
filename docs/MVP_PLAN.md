@@ -147,6 +147,7 @@ dependency list, and a release check should assert that.
   Activity. Nothing else matters until logging a payment is a habit.
 - **B — the month.** Month, Accounts, reconcile, the plan screen.
 - **C — the trackers.** Card bill first (it is the one with a deadline), then loan
-  repayment, then SIP and EPF. Goals with concentric rings.
+  repayment, then SIP and EPF. Goals with concentric rings. (Built: card bill, loan,
+  net worth and lending in build plan Phase 2; SIP, EPF and goals in Phase 3.)
 - **D — keeping it.** Release keystore, SAF backup and a restore drill on a second phone.
 - **Later.** Shared-receipt OCR wired back up; CSV import; bank SMS if SBI ever resumes.

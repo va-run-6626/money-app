@@ -1046,3 +1046,28 @@ also settles the note above: quick add's save path is exercised end to end, twic
   printing it so it can be added; a failing flow prints any app crash and the text on screen.
 - Not built here: the Goals link at the foot of Lending (Goals is Phase 3), splits between
   several people ("one of two has paid").
+
+## 16 December 2026 — Build plan Phase 3: SIP, EPF and goals
+
+- **SIP** (Trackers → a SIP, or "Add a SIP"): what went in against what was planned, what it is
+  worth by the last figure typed in, the year as twelve bars against the promised amount, and a
+  missed month with "Catch up". "Log December's ₹3,000" logs the month's instalment.
+- **How an instalment moves**: a "Saved" move out of the SIP's account to nowhere the app holds,
+  named after the SIP. The balance drops, the month's spending doesn't, and the SIP's value rises
+  by the same amount until a new value is typed. Catching up dates the instalment in the missed
+  month, so the gap closes. Renaming a SIP renames its instalments; two SIPs can't share a name.
+- **Missed months** are counted from the first instalment the app logged up to last month. The
+  current month is never missed. Months paid before the app came along are typed in on the form.
+- **EPF** (Trackers → "Add your EPF", then its own screen): the passbook balance and this year's
+  split (your share, theirs, interest), the date it was last copied and when to copy it again
+  (every three months). The line runs from where the year began (balance less this year's
+  additions) to the latest figure. The trackers list says when it's time to copy it again, and
+  likewise when a SIP's value is more than a month old.
+- **Goals** (Trackers → "Goals", and from the foot of Lending): concentric rings, the first goal
+  outermost and in the middle, each with a target, what's saved so far, a note and an optional
+  month to be full by. Percent rounds, but never reads 100% until the goal is there.
+- **Net worth** already counted SIP values and holdings; it now moves as they're added.
+- No database change: the `sips`, `holdings` and `goals` tables were already there (and backed up).
+- Not built here: reminders as phone notifications (the trackers list asks instead), the EPF
+  monthly contribution row, the "interest credited" mark on the EPF line, goals that track a
+  figure by themselves (net worth, a card paid in full streak), and "full by … at this rate".

@@ -1,0 +1,186 @@
+# SIP, EPF and goals, reached from Trackers. Runs after 05_trackers on the same demo data.
+# All figures are made up.
+appId: com.moneytracker
+name: Saving
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "(?i)spent this month"
+    timeout: 30000
+- tapOn: "Accounts"
+- extendedWaitUntil:
+    visible: "(?i)spendable right now"
+    timeout: 10000
+- scrollUntilVisible:
+    element: "Trackers and planners"
+- tapOn: "Trackers and planners"
+- extendedWaitUntil:
+    visible: "(?i)committed before you spend a rupee"
+    timeout: 10000
+
+# A SIP that was already running: ten of twelve months paid, then this month logged here.
+- scrollUntilVisible:
+    element: "Add a SIP"
+- tapOn: "Add a SIP"
+- extendedWaitUntil:
+    visible: "(?i)new sip"
+    timeout: 10000
+- tapOn: "SIP name"
+- inputText: "Demo index fund"
+- hideKeyboard
+- tapOn: "Monthly amount"
+- inputText: "3000"
+- hideKeyboard
+- assertVisible: "₹3,000"
+- scrollUntilVisible:
+    element: "More: Months paid"
+- repeat:
+    times: 10
+    commands:
+      - tapOn: "More: Months paid"
+- assertVisible: "10 of 12"
+- scrollUntilVisible:
+    element: "Value today"
+- tapOn: "Value today"
+- inputText: "34000"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Save the SIP"
+- tapOn: "Save the SIP"
+- extendedWaitUntil:
+    visible: "(?i)you put in"
+    timeout: 10000
+- assertVisible: "₹30,000"
+- tapOn: "Log .*₹3,000"
+- extendedWaitUntil:
+    visible: ".*₹3,000 is in"
+    timeout: 10000
+- assertVisible: "11 of 12 months"
+- tapOn: "Update what it is worth"
+- tapOn: "SIP value today"
+- inputText: "37620"
+- hideKeyboard
+- tapOn: "Save what it is worth"
+- extendedWaitUntil:
+    visible: "₹37,620"
+    timeout: 10000
+- assertVisible: "₹33,000"
+- takeScreenshot: screen-30-sip
+
+# EPF, copied from a made-up passbook.
+- back
+- extendedWaitUntil:
+    visible: "Demo index fund"
+    timeout: 10000
+- scrollUntilVisible:
+    element: "Add your EPF"
+- tapOn: "Add your EPF"
+- extendedWaitUntil:
+    visible: "(?i)from the passbook"
+    timeout: 10000
+- tapOn: "Passbook balance"
+- inputText: "62400"
+- hideKeyboard
+- tapOn: "Your share this year"
+- inputText: "2340"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Employer share this year"
+- tapOn: "Employer share this year"
+- inputText: "2340"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Interest this year"
+- tapOn: "Interest this year"
+- inputText: "1870"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Save the balance"
+- tapOn: "Save the balance"
+- extendedWaitUntil:
+    visible: "(?i)in your epf"
+    timeout: 10000
+- assertVisible: "\\+₹6,550 this year"
+- takeScreenshot: screen-31-epf
+
+# Back on the list: the SIP and the EPF have their own lines.
+- back
+- extendedWaitUntil:
+    visible: "Demo index fund"
+    timeout: 10000
+- scrollUntilVisible:
+    element: "EPF"
+- takeScreenshot: screen-32-trackers-saving
+
+# Goals: an emergency fund first, so it takes the outer ring, then a laptop.
+- scrollUntilVisible:
+    element: "Goals"
+- tapOn: "Goals"
+- extendedWaitUntil:
+    visible: "Nothing you.re saving towards yet\\."
+    timeout: 10000
+- tapOn: "\\+ +Add a goal"
+- extendedWaitUntil:
+    visible: "(?i)new goal"
+    timeout: 10000
+- tapOn: "Goal name"
+- inputText: "Emergency fund"
+- hideKeyboard
+- tapOn: "Goal target"
+- inputText: "141120"
+- hideKeyboard
+- tapOn: "Goal saved so far"
+- inputText: "103900"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Goal note"
+- tapOn: "Goal note"
+- inputText: "six months of the essentials"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Save the goal"
+- tapOn: "Save the goal"
+- extendedWaitUntil:
+    visible: "74%"
+    timeout: 10000
+- tapOn: "\\+ +Add a goal"
+- extendedWaitUntil:
+    visible: "(?i)new goal"
+    timeout: 10000
+- tapOn: "Goal name"
+- inputText: "Demo laptop"
+- hideKeyboard
+- tapOn: "Goal target"
+- inputText: "70000"
+- hideKeyboard
+- tapOn: "Goal saved so far"
+- inputText: "18000"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "More: Goal date"
+- repeat:
+    times: 3
+    commands:
+      - tapOn: "More: Goal date"
+- scrollUntilVisible:
+    element: "Save the goal"
+- tapOn: "Save the goal"
+- extendedWaitUntil:
+    visible: "26%"
+    timeout: 10000
+- takeScreenshot: screen-33-goals
+
+# Net worth now counts the SIP's value and the EPF balance.
+- back
+- extendedWaitUntil:
+    visible: "(?i)committed before you spend a rupee"
+    timeout: 10000
+- scrollUntilVisible:
+    element: "Net worth"
+- tapOn: "Net worth"
+- extendedWaitUntil:
+    visible: "By account"
+    timeout: 10000
+- assertVisible: "Investments"
+- assertVisible: "EPF"
+- takeScreenshot: screen-34-net-worth-saving

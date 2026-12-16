@@ -39,7 +39,7 @@ import com.moneytracker.ui.design.gutter
  * so it counts towards net worth; it never counts towards a month's spending.
  */
 @Composable
-fun LendingScreen(onBack: () -> Unit, onOpen: (Long) -> Unit, onAdd: () -> Unit) {
+fun LendingScreen(onBack: () -> Unit, onOpen: (Long) -> Unit, onAdd: () -> Unit, onGoals: () -> Unit) {
     val appContainer = container()
     val viewModel: LendingViewModel = viewModel(factory = factoryOf { LendingViewModel(appContainer) })
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -131,7 +131,14 @@ fun LendingScreen(onBack: () -> Unit, onOpen: (Long) -> Unit, onAdd: () -> Unit)
                 color = palette.faint,
                 modifier = Modifier.gutter().padding(top = 17.dp, end = 8.dp),
             )
-            Spacer(Modifier.height(40.dp))
+            Row(
+                Modifier.fillMaxWidth().clickable(onClick = onGoals).gutter().padding(top = 22.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Caption("What you are saving for", Modifier.weight(1f))
+                Text("Goals →", style = type.secondary, color = palette.accent)
+            }
+            Spacer(Modifier.height(28.dp))
         }
     }
 }
