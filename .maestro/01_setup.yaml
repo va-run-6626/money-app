@@ -20,24 +20,46 @@ name: Setup
 - extendedWaitUntil:
     visible: "(?i)step two of six"
     timeout: 10000
+- scrollUntilVisible:
+    element: "What do you call it\\?"
 - tapOn: "What do you call it\\?"
 - inputText: "Demo Bank"
 - hideKeyboard
+- scrollUntilVisible:
+    element: "\\+\\s+Add Demo Bank"
 - tapOn: "\\+\\s+Add Demo Bank"
+- scrollUntilVisible:
+    element: "What do you call it\\?"
 - tapOn: "What do you call it\\?"
 - inputText: "Demo Wallet"
 - hideKeyboard
+- scrollUntilVisible:
+    element: "Wallet"
 - tapOn: "Wallet"
+- scrollUntilVisible:
+    element: "\\+\\s+Add Demo Wallet"
 - tapOn: "\\+\\s+Add Demo Wallet"
+- scrollUntilVisible:
+    element: "What do you call it\\?"
 - tapOn: "What do you call it\\?"
 - inputText: "Pocket cash"
 - hideKeyboard
+- scrollUntilVisible:
+    element: "Cash"
 - tapOn: "Cash"
+- scrollUntilVisible:
+    element: "\\+\\s+Add Pocket cash"
 - tapOn: "\\+\\s+Add Pocket cash"
+- scrollUntilVisible:
+    element: "What do you call it\\?"
 - tapOn: "What do you call it\\?"
 - inputText: "Demo FD"
 - hideKeyboard
+- scrollUntilVisible:
+    element: "Deposit"
 - tapOn: "Deposit"
+- scrollUntilVisible:
+    element: "\\+\\s+Add Demo FD"
 - tapOn: "\\+\\s+Add Demo FD"
 - takeScreenshot: screen-02-accounts
 - tapOn: "Continue with .* accounts"
@@ -60,6 +82,8 @@ name: Setup
 - tapOn: "What you call it"
 - inputText: "Demo Card"
 - hideKeyboard
+- scrollUntilVisible:
+    element: "30,000"
 - tapOn: "30,000"
 - inputText: "50000"
 - hideKeyboard
@@ -70,26 +94,41 @@ name: Setup
 - extendedWaitUntil:
     visible: "(?i)step five of six"
     timeout: 10000
+- scrollUntilVisible:
+    element:
+      text: "0"
 - tapOn:
     text: "0"
     index: 0
 - inputText: "42000"
 - hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: "0"
 - tapOn:
     text: "0"
     index: 0
 - inputText: "8500"
 - hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: "0"
 - tapOn:
     text: "0"
     index: 0
 - inputText: "1200"
 - hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: "0"
 - tapOn:
     text: "0"
     index: 0
 - inputText: "60000"
 - hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: "0"
 - tapOn:
     text: "0"
     index: 0

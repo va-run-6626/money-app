@@ -17,6 +17,9 @@ jobs:
   screens:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      # The app sends nothing anywhere; keep the test tool quiet too.
+      MAESTRO_CLI_NO_ANALYTICS: "1"
     steps:
       - uses: actions/checkout@v4
 
