@@ -21,7 +21,10 @@ data class MonthComparison(
     val throughDay: Int,
     val rows: List<GroupChange>,
 ) {
-    /** The days of [previous] that count: all of it when it is shorter than [throughDay]. */
+    /**
+     * For a month under way, the days of [previous] that count: all of it when it is shorter
+     * than [throughDay]. Only the under-way label reads it; a finished month counts both whole.
+     */
     val previousThroughDay: Int get() = minOf(throughDay, previous.lengthOfMonth())
     val totalNow: Long get() = rows.sumOf { it.now }
     val totalBefore: Long get() = rows.sumOf { it.before }
