@@ -36,7 +36,7 @@ class SipTest {
     @Test
     fun `a missed month made up later is no longer missed`() {
         val payments = paid(6, 7, 9) + SipPayment(YearMonth.of(2026, 8), 3_000_00)
-        assertEquals(emptyList<YearMonth>(), Sip.missed(payments, dec))
+        assertEquals(emptyList<YearMonth>(), Sip.missed(payments, YearMonth.of(2026, 10)))
     }
 
     @Test
