@@ -43,10 +43,15 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Install Maestro
+        # A fixed version, so a new Maestro release can't change a run without a commit here.
+        env:
+          MAESTRO_VERSION: 2.14.0
         run: |
           curl -fsSL "https://get.maestro.mobile.dev" | bash
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
-          "$HOME/.maestro/bin/maestro" --version
+          installed="$("$HOME/.maestro/bin/maestro" --version | tail -n 1)"
+          echo "Maestro $installed"
+          [ "$installed" = "$MAESTRO_VERSION" ] || { echo "::error::Expected Maestro $MAESTRO_VERSION, got $installed"; exit 1; }
 
       - name: Walk the screens on the emulator
         uses: reactivecircus/android-emulator-runner@v2

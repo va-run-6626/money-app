@@ -44,7 +44,7 @@ name: Tabs
 - waitForAnimationToEnd
 # Fails here if the tap missed, rather than saving a picture of the wrong screen.
 - extendedWaitUntil:
-    visible: "Difference"
+    visible: "This app thinks.*"
     timeout: 10000
 - takeScreenshot: screen-15-reconcile
 - back
