@@ -13,7 +13,6 @@ import com.moneytracker.domain.model.AccountType
 import com.moneytracker.domain.model.TxKind
 import com.moneytracker.domain.model.TxSource
 import com.moneytracker.domain.model.isSpendable
-import com.moneytracker.domain.nudge.NudgeRules
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -69,23 +68,8 @@ class NudgeAnswerReceiver : BroadcastReceiver() {
  * whose opening falls after the watermark, so winding back to a minute before it ended loses
  * any visit longer than a minute, which is most payments with a PIN.
  */
-private suspend fun askAgainLater(app: MoneyApp, visitStart: Long, visitEnd: Long) {
-    val now = MoneyClock.now()
-    app.container.state.put(
-        NudgeCheck.KEY_LAST_NUDGE,
-        (now - NudgeRules.QUIET_PERIOD_MS + RETRY_MS).toString(),
-    )
-    val rewindTo = when {
-        visitStart > 0 -> visitStart - 1_000
-        visitEnd > 0 -> visitEnd - 60_000
-        else -> 0L
-    }
-    if (rewindTo > 0) {
-        app.container.state.put(NudgeCheck.KEY_LAST_CHECK, rewindTo.toString())
-    }
-    app.container.state.put(NudgeCheck.KEY_RETRY_AT, (now + RETRY_MS).toString())
-    NudgeAlarm.scheduleAt(app, now + RETRY_MS)
-}
+private suspend fun askAgainLater(app: MoneyApp, visitStart: Long, visitEnd: Long) =
+    NudgeCheck.askAgainLater(app, visitStart, visitEnd, RETRY_MS)
 
 /** Ninety seconds: long enough for a payment to clear, short enough to still be the same errand. */
 private const val RETRY_MS: Long = 90_000

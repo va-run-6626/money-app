@@ -50,8 +50,30 @@ object NudgeCheck {
     /** @return false only when something went wrong and the caller should try again. */
     suspend fun runOnce(context: Context): Boolean = running.withLock { checkNow(context) }
 
+    /**
+     * "Not yet" on a nudge: wind back the quiet period and the watermark so the same visit is
+     * offered again in [retryMs]. Done under the same lock as a check, so a check already under
+     * way cannot write over the rewind.
+     */
+    suspend fun askAgainLater(app: MoneyApp, visitStart: Long, visitEnd: Long, retryMs: Long) =
+        running.withLock {
+            val now = MoneyClock.now()
+            app.container.state.put(KEY_LAST_NUDGE, (now - NudgeRules.QUIET_PERIOD_MS + retryMs).toString())
+            val rewindTo = when {
+                visitStart > 0 -> visitStart - 1_000
+                visitEnd > 0 -> visitEnd - 60_000
+                else -> 0L
+            }
+            if (rewindTo > 0) app.container.state.put(KEY_LAST_CHECK, rewindTo.toString())
+            app.container.state.put(KEY_RETRY_AT, (now + retryMs).toString())
+            NudgeAlarm.scheduleAt(app, now + retryMs)
+        }
+
     private suspend fun checkNow(context: Context): Boolean {
-        val app = context.applicationContext as? MoneyApp ?: return true
+        val app = context.applicationContext as? MoneyApp ?: run {
+            NudgeAlarm.schedule(context.applicationContext)
+            return true
+        }
         val container = app.container
 
         // The switch on the last setup screen, and in Settings. The alarm chain keeps going
@@ -98,14 +120,18 @@ object NudgeCheck {
             // A visit still inside its settle window must stay visible to the next check, so
             // the watermark never moves past something we have not decided about yet.
             val undecided = visits.filter { now - it.endedAt < settleMs }
-            val watermark = undecided.minOfOrNull { it.startedAt } ?: now
+            val retryAt = container.state.get(KEY_RETRY_AT)?.toLongOrNull()?.takeIf { it > now }
+            val pendingWatermark = undecided.minOfOrNull { it.startedAt } ?: now
+            // While a "Not yet" is waiting, the quiet period it set keeps this check from asking,
+            // and moving the watermark past the visit it rewound to would lose that visit before
+            // the retry comes. So the watermark stays where the rewind put it until then.
+            val watermark = if (retryAt != null) minOf(pendingWatermark, since) else pendingWatermark
             container.state.put(KEY_LAST_CHECK, watermark.toString())
 
             // Book the next look for the moment the earliest pending visit actually qualifies,
             // rather than a flat interval from now. A visit that ripened just after a check used
             // to wait a whole further cycle, which is where most of the delay came from.
             val ripensAt = undecided.minOfOrNull { it.endedAt + settleMs }
-            val retryAt = container.state.get(KEY_RETRY_AT)?.toLongOrNull()?.takeIf { it > now }
             val next = listOfNotNull(ripensAt, retryAt).minOrNull() ?: (now + NudgeAlarm.INTERVAL_MS)
             NudgeAlarm.scheduleAt(context.applicationContext, next)
             true
