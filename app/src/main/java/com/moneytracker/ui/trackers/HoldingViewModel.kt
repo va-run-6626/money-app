@@ -41,6 +41,9 @@ class HoldingEditorViewModel(private val container: AppContainer, private val ho
     val form = MutableStateFlow(HoldingForm())
     private var existing: HoldingEntity? = null
 
+    /** False until the balance being changed has loaded, so Save can't add a second one. */
+    val loaded = MutableStateFlow(holdingId == null)
+
     init {
         if (holdingId != null) {
             viewModelScope.launch {
@@ -54,6 +57,7 @@ class HoldingEditorViewModel(private val container: AppContainer, private val ho
                     theirShare = rupees(holding.employerShareMinor),
                     interest = rupees(holding.interestMinor),
                 )
+                loaded.value = true
             }
         }
     }
@@ -72,7 +76,7 @@ class HoldingEditorViewModel(private val container: AppContainer, private val ho
     fun save(onSaved: (Long) -> Unit) {
         val f = form.value
         val balance = Money.parse(f.balance) ?: return
-        if (saving) return
+        if (saving || !loaded.value) return
         saving = true
         viewModelScope.launch {
             val before = existing?.let { e -> container.trackers.allHoldings().firstOrNull { it.id == e.id } }

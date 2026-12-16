@@ -55,6 +55,52 @@ internal fun sipPayFrom(sip: SipEntity, accounts: List<AccountEntity>): AccountE
 /** Every write to a SIP and its instalments, so two taps can't log the same month twice. */
 private val sipWrites = Mutex()
 
+/**
+ * Writes an edit ([after] set) or a delete ([after] null) made in Activity, and keeps any SIP whose
+ * instalment the row was, or now is, in step with the ledger: its paid months, what went in and
+ * its value follow the change. Without this, deleting an instalment would put the money back in
+ * the account while the SIP still counted it, and net worth would hold it twice.
+ */
+internal suspend fun writeKeepingSipsInStep(
+    container: AppContainer,
+    before: TransactionEntity?,
+    after: TransactionEntity?,
+) {
+    sipWrites.withLock {
+        container.db.withTransaction {
+            val sips = container.trackers.allSips().filter { !it.archived }
+            val months = mutableMapOf<Long, Int>()
+            val amounts = mutableMapOf<Long, Long>()
+            fun count(tx: TransactionEntity?, sign: Int) {
+                if (tx == null) return
+                val sip = sips.firstOrNull { isSipInstalment(tx, it.name) } ?: return
+                months[sip.id] = (months[sip.id] ?: 0) + sign
+                amounts[sip.id] = (amounts[sip.id] ?: 0L) + sign * tx.amountMinor
+            }
+            count(before, -1)
+            count(after, +1)
+            when {
+                after != null -> container.transactions.save(after)
+                before != null -> container.transactions.delete(before)
+            }
+            sips.forEach { sip ->
+                val m = months[sip.id] ?: 0
+                val a = amounts[sip.id] ?: 0L
+                if (m == 0 && a == 0L) return@forEach
+                val paid = (sip.monthsPaid + m).coerceAtLeast(0)
+                container.trackers.save(
+                    sip.copy(
+                        monthsPaid = paid,
+                        monthsPlanned = maxOf(sip.monthsPlanned, paid),
+                        investedMinor = (sip.investedMinor + a).coerceAtLeast(0),
+                        valueMinor = (sip.valueMinor + a).coerceAtLeast(0),
+                    ),
+                )
+            }
+        }
+    }
+}
+
 data class SipScreenState(
     val sip: SipEntity? = null,
     val year: List<SipMonth> = emptyList(),
@@ -200,6 +246,9 @@ class SipEditorViewModel(private val container: AppContainer, private val sipId:
     val form = MutableStateFlow(SipForm())
     private var existing: SipEntity? = null
 
+    /** False until the SIP being changed has loaded, so Save can't add a second one. */
+    val loaded = MutableStateFlow(sipId == null)
+
     val accounts: StateFlow<List<AccountEntity>> = container.accounts.active
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -224,6 +273,7 @@ class SipEditorViewModel(private val container: AppContainer, private val sipId:
                     worth = (sip.valueMinor / 100).toString(),
                     fromAccountId = sip.fromAccountId,
                 )
+                loaded.value = true
             }
         }
     }
@@ -243,9 +293,9 @@ class SipEditorViewModel(private val container: AppContainer, private val sipId:
 
     fun save(onSaved: (Long) -> Unit) {
         val f = form.value
-        if (saving || !canSave(f, otherNames.value)) return
-        saving = true
+        if (saving || !loaded.value || !canSave(f, otherNames.value)) return
         val monthly = Money.parse(f.monthly) ?: return
+        saving = true
         val invested = Money.parse(f.invested) ?: impliedInvestedMinor(f)
         val typedWorth = Money.parse(f.worth)
         val name = f.name.trim().ifEmpty { "SIP" }
@@ -256,7 +306,7 @@ class SipEditorViewModel(private val container: AppContainer, private val sipId:
                 val before = existing?.let { e -> all.firstOrNull { it.id == e.id } }
                 if (f.id != 0L && before == null) return@withLock
                 // Check the name against the table itself: the list on screen can lag a save.
-                if (all.any { it.id != f.id && it.name.trim().equals(name, ignoreCase = true) }) return@withLock
+                if (all.any { it.id != f.id && !it.archived && it.name.trim().equals(name, ignoreCase = true) }) return@withLock
                 val worthMinor = typedWorth ?: before?.valueMinor ?: invested
                 val sip = SipEntity(
                     id = f.id,

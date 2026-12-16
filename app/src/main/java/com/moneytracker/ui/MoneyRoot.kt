@@ -213,8 +213,12 @@ private fun MainApp(openTxId: Long?) {
                     onDeleted = { if (onTop()) nav.popBackStack(TRACKERS_ROUTE, inclusive = false) },
                 )
             }
-            composable(GOALS_ROUTE) {
+            composable(
+                "$GOALS_ROUTE?from={from}",
+                arguments = listOf(navArgument("from") { type = NavType.StringType; defaultValue = "" }),
+            ) { entry ->
                 GoalsScreen(
+                    back = if (entry.arguments?.getString("from") == "lending") "Lending" else "Trackers",
                     onBack = { nav.popBackStack() },
                     onOpen = { id -> nav.navigate("$GOAL_EDIT_ROUTE?id=$id") },
                     onAdd = { nav.navigate(GOAL_EDIT_ROUTE) },
@@ -236,7 +240,7 @@ private fun MainApp(openTxId: Long?) {
                     onBack = { nav.popBackStack() },
                     onOpen = { id -> nav.navigate("$LENDING_EDIT_ROUTE?id=$id") },
                     onAdd = { nav.navigate(LENDING_EDIT_ROUTE) },
-                    onGoals = { nav.navigate(GOALS_ROUTE) },
+                    onGoals = { nav.navigate("$GOALS_ROUTE?from=lending") },
                 )
             }
             composable(

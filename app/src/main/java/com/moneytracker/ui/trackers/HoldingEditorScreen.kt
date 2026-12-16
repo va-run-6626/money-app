@@ -36,6 +36,7 @@ fun HoldingEditorScreen(holdingId: Long?, onBack: () -> Unit, onSaved: (Long) ->
         factory = factoryOf { HoldingEditorViewModel(appContainer, holdingId) },
     )
     val form by viewModel.form.collectAsStateWithLifecycle()
+    val loaded by viewModel.loaded.collectAsStateWithLifecycle()
     val palette = LocalMoney.current
     val type = LocalMoneyType.current
 
@@ -73,7 +74,7 @@ fun HoldingEditorScreen(holdingId: Long?, onBack: () -> Unit, onSaved: (Long) ->
             PrimaryButton(
                 "Save the balance",
                 onClick = { viewModel.save(onSaved) },
-                enabled = ready,
+                enabled = ready && loaded,
                 modifier = Modifier.gutter(),
             )
             if (!ready) {

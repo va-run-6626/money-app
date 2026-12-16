@@ -39,6 +39,7 @@ fun GoalEditorScreen(goalId: Long?, onBack: () -> Unit, onDone: () -> Unit) {
         factory = factoryOf { GoalEditorViewModel(appContainer, goalId) },
     )
     val form by viewModel.form.collectAsStateWithLifecycle()
+    val loaded by viewModel.loaded.collectAsStateWithLifecycle()
     val palette = LocalMoney.current
     val type = LocalMoneyType.current
 
@@ -76,7 +77,7 @@ fun GoalEditorScreen(goalId: Long?, onBack: () -> Unit, onDone: () -> Unit) {
             PrimaryButton(
                 if (goalId == null) "Save the goal" else "Save the changes",
                 onClick = { viewModel.save(onDone) },
-                enabled = ready,
+                enabled = ready && loaded,
                 modifier = Modifier.gutter(),
             )
             if (!ready) {

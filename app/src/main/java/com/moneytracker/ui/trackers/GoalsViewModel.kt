@@ -41,6 +41,9 @@ class GoalEditorViewModel(private val container: AppContainer, private val goalI
     val form = MutableStateFlow(GoalForm())
     private var existing: GoalEntity? = null
 
+    /** False until the goal being changed has loaded, so Save can't add a second one. */
+    val loaded = MutableStateFlow(goalId == null)
+
     init {
         viewModelScope.launch {
             val goals = container.trackers.allGoals()
@@ -61,6 +64,7 @@ class GoalEditorViewModel(private val container: AppContainer, private val goalI
                 by = goal.byDate?.let { MoneyClock.monthOf(it) },
                 sortOrder = goal.sortOrder,
             )
+            loaded.value = true
         }
     }
 
@@ -86,7 +90,7 @@ class GoalEditorViewModel(private val container: AppContainer, private val goalI
 
     fun save(onDone: () -> Unit) {
         val f = form.value
-        if (saving || !canSave(f)) return
+        if (saving || !loaded.value || !canSave(f)) return
         val target = Money.parse(f.target) ?: return
         saving = true
         viewModelScope.launch {

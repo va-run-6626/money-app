@@ -69,6 +69,8 @@ internal const val SIP_VALUE_STALE_DAYS = 30L
 
 data class TrackersState(
     val committedMinor: Long = 0,
+    /** Whether the plan already moves money to savings, so SIP trackers are not counted again. */
+    val planSavesMoney: Boolean = false,
     val loans: List<LoanLine> = emptyList(),
     val card: CardLine? = null,
     val netWorth: NetWorthLineSummary? = null,
@@ -176,7 +178,13 @@ class TrackersViewModel(private val container: AppContainer) : ViewModel() {
             )
         }
 
-        TrackersState(committedMinor = committed, loans = loanLines, card = card, loaded = true)
+        TrackersState(
+            committedMinor = committed,
+            planSavesMoney = enabledMoves.any { it.moveKind == MoveKind.SAVED },
+            loans = loanLines,
+            card = card,
+            loaded = true,
+        )
     }
 
     private val lent = combine(container.trackers.openLendings, container.transactions.all) { lendings, transactions ->
@@ -224,6 +232,12 @@ class TrackersViewModel(private val container: AppContainer) : ViewModel() {
     ) { s, (parts, history), lentSummary, (sips, holdings, goals) ->
         val total = NetWorth.total(parts)
         s.copy(
+            // A SIP the plan doesn't already move money for still leaves every month.
+            committedMinor = s.committedMinor + if (s.planSavesMoney) {
+                0L
+            } else {
+                sips.filter { !it.sip.archived && it.sip.monthsLeft > 0 }.sumOf { it.sip.monthlyMinor }
+            },
             sips = sips,
             holdings = holdings,
             goals = goals,

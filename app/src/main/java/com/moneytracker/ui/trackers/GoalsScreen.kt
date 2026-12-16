@@ -52,7 +52,7 @@ internal fun ringColors(palette: MoneyPalette): List<Color> = listOf(palette.acc
  * don't add up to a whole. The outer ring, and the figure in the middle, is the first goal.
  */
 @Composable
-fun GoalsScreen(onBack: () -> Unit, onOpen: (Long) -> Unit, onAdd: () -> Unit) {
+fun GoalsScreen(back: String, onBack: () -> Unit, onOpen: (Long) -> Unit, onAdd: () -> Unit) {
     val appContainer = container()
     val viewModel: GoalsViewModel = viewModel(factory = factoryOf { GoalsViewModel(appContainer) })
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -63,7 +63,7 @@ fun GoalsScreen(onBack: () -> Unit, onOpen: (Long) -> Unit, onAdd: () -> Unit) {
 
     MoneyScreen(washAtX = 0.5f) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            BackBar(back = "Trackers", title = "Goals", onBack = onBack)
+            BackBar(back = back, title = "Goals", onBack = onBack)
 
             val first = state.goals.firstOrNull()
             if (first != null) {

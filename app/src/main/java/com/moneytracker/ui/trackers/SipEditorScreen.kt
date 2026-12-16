@@ -42,6 +42,7 @@ fun SipEditorScreen(sipId: Long?, onBack: () -> Unit, onSaved: (Long) -> Unit, o
         factory = factoryOf { SipEditorViewModel(appContainer, sipId) },
     )
     val form by viewModel.form.collectAsStateWithLifecycle()
+    val loaded by viewModel.loaded.collectAsStateWithLifecycle()
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val taken by viewModel.otherNames.collectAsStateWithLifecycle()
     val palette = LocalMoney.current
@@ -123,7 +124,7 @@ fun SipEditorScreen(sipId: Long?, onBack: () -> Unit, onSaved: (Long) -> Unit, o
             PrimaryButton(
                 if (sipId == null) "Save the SIP" else "Save the changes",
                 onClick = { viewModel.save(onSaved) },
-                enabled = ready,
+                enabled = ready && loaded,
                 modifier = Modifier.gutter(),
             )
             if (!ready) {
