@@ -1,0 +1,76 @@
+# Builds the debug app, boots an Android emulator, walks through every screen with Maestro
+# and keeps a screenshot of each one, so a push can be checked against the design.
+#
+# The emulator is set to 390 x 844 dp (1170 x 2532 px at 480 dpi), the same frame the
+# design artboards use, so a screenshot and its artboard line up one to one.
+name: Screens on emulator
+
+on:
+  push:
+    # The screens branch only holds the screenshots this workflow publishes.
+    branches-ignore: [screens]
+  workflow_dispatch:
+
+concurrency:
+  group: screens-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Write access is only for publishing the screenshots to the screens branch.
+    permissions:
+      contents: write
+    env:
+      # The app sends nothing anywhere; keep the test tool quiet too.
+      MAESTRO_CLI_NO_ANALYTICS: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # The app ships arm64 only; the emulator here is x86_64, so add that ABI for this build.
+      - name: Build debug APK
+        run: ./gradlew assembleDebug -PextraAbis=x86_64 --stacktrace
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install Maestro
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Walk the screens on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash .github/emulator/run-screens.sh
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens
+          path: screens-out/
+          if-no-files-found: warn
+
+      # Puts the screenshots on the screens branch so they can be viewed without a download.
+      - name: Publish the screenshots
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash .github/emulator/publish-screens.sh

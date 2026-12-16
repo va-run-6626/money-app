@@ -1,0 +1,31 @@
+# Settings, reached from the top of Home, and each screen it opens.
+appId: com.moneytracker
+name: Settings
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "(?i)spent this month"
+    timeout: 30000
+- tapOn: "∙∙∙"
+- waitForAnimationToEnd
+- takeScreenshot: screen-16-settings
+- tapOn: "Plan"
+- waitForAnimationToEnd
+- takeScreenshot: screen-17-plan
+- back
+- tapOn: "Capture & permissions"
+- waitForAnimationToEnd
+- takeScreenshot: screen-18-permissions
+- back
+- tapOn: "Auto-categorize rules"
+- waitForAnimationToEnd
+- takeScreenshot: screen-19-merchant-rules
+- back
+- tapOn: "Backup & restore"
+- waitForAnimationToEnd
+- takeScreenshot: screen-20-backup
+- back
+- tapOn: "How this works"
+- waitForAnimationToEnd
+- takeScreenshot: screen-21-help
+- back

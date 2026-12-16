@@ -37,6 +37,13 @@ android {
         // since every phone this is sideloaded onto is arm64.
         ndk {
             abiFilters += listOf("arm64-v8a")
+            // CI's emulator is x86_64, so the screen workflow builds with -PextraAbis=x86_64.
+            // A normal build passes nothing and stays arm64-only.
+            (project.findProperty("extraAbis") as String?)
+                ?.split(',')
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?.let { abiFilters += it }
         }
     }
 

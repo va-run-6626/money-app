@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Runs inside the emulator step: installs the debug APK, sets the screen to the design's
+# 390 x 844 dp frame, runs each Maestro flow in order and gathers the screenshots.
+# One flow failing does not stop the others; the step fails at the end if any did.
+set -uo pipefail
+
+ROOT="${GITHUB_WORKSPACE:-$PWD}"
+OUT="$ROOT/screens-out"
+mkdir -p "$OUT/screens" "$OUT/maestro"
+touch "$OUT/.started"
+
+adb wait-for-device
+adb shell wm size 1170x2532
+adb shell wm density 480
+adb install -r "$ROOT/app/build/outputs/apk/debug/app-debug.apk"
+
+adb logcat -c || true
+adb logcat -v time > "$OUT/logcat.txt" 2>&1 &
+LOGCAT_PID=$!
+
+status=0
+cd "$OUT/screens"
+for flow in "$ROOT"/.maestro/[0-9]*.yaml; do
+  name="$(basename "$flow" .yaml)"
+  echo "::group::$name"
+  if ! maestro test --format junit --output "$OUT/maestro/$name.xml" \
+      --debug-output "$OUT/maestro/$name" "$flow"; then
+    echo "::error::Flow $name failed"
+    status=1
+  fi
+  echo "::endgroup::"
+done
+
+kill "$LOGCAT_PID" 2>/dev/null || true
+
+# Maestro versions differ on where takeScreenshot writes; gather them wherever they landed.
+find "$HOME/.maestro" "$ROOT" -name 'screen-*.png' -newer "$OUT/.started" \
+  -not -path "$OUT/screens/*" -exec cp {} "$OUT/screens/" \; 2>/dev/null || true
+
+echo "Screenshots:"
+ls -1 "$OUT/screens"
+exit $status
