@@ -1022,4 +1022,27 @@ also settles the note above: quick add's save path is exercised end to end, twic
 - **`LoanSchedule`** places the months around today, since a loan stores no start date; tested in
   `LoanScheduleTest`.
 - **Flow 05_trackers** adds a demo loan, reads its screen, tries paying more, logs an EMI.
-- Net worth waits on the choice of whether lending is in the MVP.
+
+## 16 December 2026 — Build plan Phase 2, part two: net worth and lending
+
+- **Lending** (Trackers → "Lent to friends"): what people still owe you, with who, what for,
+  since when and how much came back; "Nudge" opens the phone's share sheet with a reminder,
+  "Mark settled" logs the rest coming back. "You owe" lists money you borrowed.
+- **How the money moves**: a lending is a record of what was agreed. The money itself goes
+  through ordinary pass-through entries ("Paid for someone else") that carry the lending's id,
+  so balances move and a month's spending never does. What came back is the sum of those
+  entries, never stored. If the payment is already in activity, pick "It's already in my
+  activity" and nothing new is logged.
+- **Database v6**: a `lendings` table and a nullable `lendingId` on transactions
+  (`MIGRATION_5_6`). Nothing existing changes. Removing a lending removes the entries it logged.
+- **Backup format 3**: lendings, each entry's lending id, and net worth's month-end figures.
+  A format 2 file still opens and reads as having no lending (`BackupCodecTest`).
+- **Net worth** (Trackers → "Net worth"): spendable and cash, deposits, investments at the value
+  typed in, holdings such as EPF, money lent, less the card, each loan and money borrowed.
+  By account or by month, with this month's and this year's change.
+- **The line** needs history the app never kept, so each month's last figure is saved (kv
+  `net_worth_YYYY-MM`) whenever net worth is worked out. A new install starts with one point.
+- **CI** now runs the unit tests and fails if the build writes a Room schema that isn't committed,
+  printing it so it can be added; a failing flow prints any app crash and the text on screen.
+- Not built here: the Goals link at the foot of Lending (Goals is Phase 3), splits between
+  several people ("one of two has paid").

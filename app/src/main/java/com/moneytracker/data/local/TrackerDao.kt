@@ -6,7 +6,7 @@ import androidx.room.Query
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
-/** The trackers: loans, standing investments, hand-read holdings and goals. */
+/** The trackers: loans, standing investments, hand-read holdings, goals and lending. */
 @Dao
 interface TrackerDao {
 
@@ -57,4 +57,19 @@ interface TrackerDao {
 
     @Delete
     suspend fun deleteGoal(goal: GoalEntity)
+
+    @Query("SELECT * FROM lendings WHERE settledAt IS NULL ORDER BY startedAt, id")
+    fun observeOpenLendings(): Flow<List<LendingEntity>>
+
+    @Query("SELECT * FROM lendings")
+    suspend fun allLendings(): List<LendingEntity>
+
+    @Query("SELECT * FROM lendings WHERE id = :id")
+    suspend fun lending(id: Long): LendingEntity?
+
+    @Upsert
+    suspend fun upsertLending(lending: LendingEntity): Long
+
+    @Delete
+    suspend fun deleteLending(lending: LendingEntity)
 }

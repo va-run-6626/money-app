@@ -36,8 +36,11 @@ import com.moneytracker.ui.quickadd.QuickAddScreen
 import com.moneytracker.ui.settings.HelpScreen
 import com.moneytracker.ui.settings.SettingsScreen
 import com.moneytracker.ui.trackers.CardBillScreen
+import com.moneytracker.ui.trackers.LendingEditorScreen
+import com.moneytracker.ui.trackers.LendingScreen
 import com.moneytracker.ui.trackers.LoanEditorScreen
 import com.moneytracker.ui.trackers.LoanScreen
+import com.moneytracker.ui.trackers.NetWorthScreen
 import com.moneytracker.ui.trackers.TrackersScreen
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -48,6 +51,9 @@ private const val CARD_BILL_ROUTE = "trackers/card"
 private const val TRACKERS_ROUTE = "trackers"
 private const val LOAN_ROUTE = "trackers/loan"
 private const val LOAN_EDIT_ROUTE = "trackers/loan-edit"
+private const val NET_WORTH_ROUTE = "trackers/net-worth"
+private const val LENDING_ROUTE = "trackers/lending"
+private const val LENDING_EDIT_ROUTE = "trackers/lending-edit"
 
 /**
  * Setup runs before anything else, and only once. While the flag is still being read the
@@ -125,6 +131,29 @@ private fun MainApp(openTxId: Long?) {
                     onLoan = { id -> nav.navigate("$LOAN_ROUTE/$id") },
                     onAddLoan = { nav.navigate(LOAN_EDIT_ROUTE) },
                     onCardBill = { nav.navigate(CARD_BILL_ROUTE) },
+                    onNetWorth = { nav.navigate(NET_WORTH_ROUTE) },
+                    onLending = { nav.navigate(LENDING_ROUTE) },
+                )
+            }
+            composable(NET_WORTH_ROUTE) {
+                NetWorthScreen(onBack = { nav.popBackStack() })
+            }
+            composable(LENDING_ROUTE) {
+                LendingScreen(
+                    onBack = { nav.popBackStack() },
+                    onOpen = { id -> nav.navigate("$LENDING_EDIT_ROUTE?id=$id") },
+                    onAdd = { nav.navigate(LENDING_EDIT_ROUTE) },
+                )
+            }
+            composable(
+                "$LENDING_EDIT_ROUTE?id={id}",
+                arguments = listOf(navArgument("id") { type = NavType.LongType; defaultValue = -1L }),
+            ) { entry ->
+                val id = (entry.arguments?.getLong("id") ?: -1L).takeIf { it > 0 }
+                LendingEditorScreen(
+                    lendingId = id,
+                    onBack = { nav.popBackStack() },
+                    onDone = { nav.popBackStack() },
                 )
             }
             composable(

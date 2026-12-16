@@ -155,7 +155,7 @@ fun LoanEditorScreen(loanId: Long?, onBack: () -> Unit, onSaved: (Long) -> Unit,
 }
 
 @Composable
-private fun InputRow(
+internal fun InputRow(
     label: String,
     note: String,
     value: String,

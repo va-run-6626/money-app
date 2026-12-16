@@ -10,8 +10,12 @@ import java.time.format.DateTimeFormatter
 /** Turning the database into text and back. Pure: no Android, no file system. */
 object BackupCodec {
 
-    /** 2 added the trackers: loans, standing investments, holdings and goals. */
-    const val SCHEMA_VERSION: Int = 2
+    /**
+     * 2 added the trackers: loans, standing investments, holdings and goals.
+     * 3 added lending, the lending id on each entry, and net worth's month-end figures in kv.
+     * A file from 2 or earlier reads as having no lending, which is what it had.
+     */
+    const val SCHEMA_VERSION: Int = 3
 
     private val json = Json {
         prettyPrint = true

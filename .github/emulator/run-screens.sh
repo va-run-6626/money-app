@@ -28,6 +28,13 @@ for flow in "$ROOT"/.maestro/[0-9]*.yaml; do
       --debug-output "$OUT/maestro/$name" "$flow"; then
     echo "::error::Flow $name failed"
     status=1
+    # Enough to tell a crash from a slow screen without opening the run's files.
+    echo "App crashes so far:"
+    grep -A25 "FATAL EXCEPTION" "$OUT/logcat.txt" | head -80 || true
+    echo "On screen now:"
+    if adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; then
+      adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]*"\|content-desc="[^"]*"' | grep -v '=""' | head -60 || true
+    fi
   fi
   echo "::endgroup::"
 done

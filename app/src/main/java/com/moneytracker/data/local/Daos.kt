@@ -104,6 +104,9 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE id = :id")
     suspend fun byId(id: Long): TransactionEntity?
 
+    @Query("SELECT * FROM transactions WHERE lendingId = :lendingId ORDER BY occurredAt, id")
+    suspend fun byLending(lendingId: Long): List<TransactionEntity>
+
     @Query("SELECT * FROM transactions WHERE upiRef = :ref LIMIT 1")
     suspend fun byUpiRef(ref: String): TransactionEntity?
 
@@ -307,4 +310,11 @@ interface StateDao {
 
     @Query("DELETE FROM kv WHERE key = :key")
     suspend fun remove(key: String)
+
+    /** Every key that starts with [prefix]; compared exactly, since LIKE treats `_` as a wildcard. */
+    @Query("SELECT * FROM kv WHERE substr(key, 1, length(:prefix)) = :prefix ORDER BY key")
+    suspend fun withPrefix(prefix: String): List<KvEntity>
+
+    @Query("SELECT * FROM kv WHERE substr(key, 1, length(:prefix)) = :prefix ORDER BY key")
+    fun observeWithPrefix(prefix: String): Flow<List<KvEntity>>
 }

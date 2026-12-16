@@ -20,6 +20,8 @@ import com.moneytracker.domain.track.CommittedLine
 import com.moneytracker.domain.track.LoanCalculator
 import com.moneytracker.domain.track.LoanSchedule
 import com.moneytracker.domain.track.LoanStanding
+import com.moneytracker.domain.track.Lending
+import com.moneytracker.domain.track.NetWorth
 import com.moneytracker.ui.month.toLine
 import java.time.YearMonth
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,10 +47,18 @@ data class CardLine(
     val covered: Boolean,
 )
 
+/** Net worth as the trackers list shows it: the figure and how it moved this month. */
+data class NetWorthLineSummary(val totalMinor: Long, val changeThisMonthMinor: Long?)
+
+/** Lending as the trackers list shows it. */
+data class LentSummary(val outMinor: Long, val people: Int, val oldestDays: Long?)
+
 data class TrackersState(
     val committedMinor: Long = 0,
     val loans: List<LoanLine> = emptyList(),
     val card: CardLine? = null,
+    val netWorth: NetWorthLineSummary? = null,
+    val lent: LentSummary = LentSummary(0, 0, null),
     val loaded: Boolean = false,
 )
 
@@ -86,7 +96,7 @@ class TrackersViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    val state: StateFlow<TrackersState> = combine(
+    private val base = combine(
         container.trackers.loans,
         container.accounts.active,
         container.transactions.all,
@@ -157,5 +167,28 @@ class TrackersViewModel(private val container: AppContainer) : ViewModel() {
         }
 
         TrackersState(committedMinor = committed, loans = loanLines, card = card, loaded = true)
+    }
+
+    private val lent = combine(container.trackers.openLendings, container.transactions.all) { lendings, transactions ->
+        val owed = lendingLines(lendings, transactions).filter { it.lending.theyOwe && !it.standing.cleared }
+        LentSummary(
+            outMinor = owed.sumOf { it.standing.outstandingMinor },
+            people = owed.map { it.lending.person.trim().lowercase() }.distinct().size,
+            oldestDays = Lending.oldestDays(
+                owed.map { MoneyClock.dateOf(it.lending.startedAt) },
+                MoneyClock.dateOf(MoneyClock.now()),
+            ),
+        )
+    }
+
+    val state: StateFlow<TrackersState> = combine(base, netWorthFlow(container), lent) { s, (parts, history), lentSummary ->
+        val total = NetWorth.total(parts)
+        s.copy(
+            netWorth = NetWorthLineSummary(
+                totalMinor = total,
+                changeThisMonthMinor = NetWorth.changeThisMonth(history, MoneyClock.monthOf(MoneyClock.now()), total),
+            ),
+            lent = lentSummary,
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TrackersState())
 }

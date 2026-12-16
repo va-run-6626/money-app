@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import androidx.room.withTransaction
 import com.moneytracker.data.local.MoneyDatabase
+import com.moneytracker.data.repo.StateKeys
 import com.moneytracker.data.repo.StateRepository
 import com.moneytracker.domain.MoneyClock
 import kotlinx.coroutines.Dispatchers
@@ -66,6 +67,10 @@ class BackupService(
             sips = db.trackers().allSips(),
             holdings = db.trackers().allHoldings(),
             goals = db.trackers().allGoals(),
+            lendings = db.trackers().allLendings(),
+            // Only net worth's month-end figures: the rest of kv is this phone's own settings,
+            // such as the folder backups go to, which mean nothing on another phone.
+            kv = db.state().withPrefix(StateKeys.NET_WORTH_PREFIX),
         )
     }
 
@@ -139,6 +144,7 @@ class BackupService(
                 backup.sips.forEach { db.trackers().upsertSip(it) }
                 backup.holdings.forEach { db.trackers().upsertHolding(it) }
                 backup.goals.forEach { db.trackers().upsertGoal(it) }
+                backup.lendings.forEach { db.trackers().upsertLending(it) }
             }
 
             BackupResult.Restored(backup.transactions.size, backup.accounts.size)

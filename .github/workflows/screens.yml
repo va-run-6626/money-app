@@ -34,6 +34,7 @@ jobs:
 
       # The app ships arm64 only; the emulator here is x86_64, so add that ABI for this build.
       - name: Build debug APK
+        id: build
         run: ./gradlew assembleDebug -PextraAbis=x86_64 --stacktrace
 
       - name: Enable KVM
@@ -76,3 +77,23 @@ jobs:
           # repository and the run's copy is deleted after a few days.
           retention-days: 3
 
+      # After the screenshots, so a failing test never costs the screen check.
+      - name: Run the unit tests
+        if: always() && steps.build.outcome == 'success'
+        run: ./gradlew testDebugUnitTest --stacktrace
+
+      # Room writes the database schema as it builds. A schema that differs from the committed
+      # one means a database change went in without its schema file; print it so it can be added.
+      - name: Check the database schema is committed
+        if: always() && steps.build.outcome == 'success'
+        run: |
+          changed="$(git status --porcelain -- app/schemas)"
+          if [ -n "$changed" ]; then
+            echo "::error::The build wrote a database schema that is not committed"
+            echo "$changed"
+            git status --porcelain --untracked-files=all -- app/schemas | awk '{print $2}' | while read -r f; do
+              echo "----- $f"
+              cat "$f"
+            done
+            exit 1
+          fi

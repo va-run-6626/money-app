@@ -110,6 +110,8 @@ data class TransactionEntity(
     val needsCategory: Boolean = false,
     val smsSender: String? = null,
     val createdAt: Long,
+    /** The lending this payment belongs to: money lent, money back, money borrowed or repaid. */
+    val lendingId: Long? = null,
 )
 
 @Entity(tableName = "plan_settings")
@@ -328,4 +330,28 @@ data class GoalEntity(
     val note: String? = null,
     val sortOrder: Int = 0,
     val archived: Boolean = false,
+)
+
+/**
+ * Money lent to someone, or borrowed from them, that has not fully come back yet.
+ *
+ * The record holds what was agreed; the money itself moves through ordinary pass-through
+ * entries in the ledger that carry this record's id, so balances stay right and none of it ever
+ * counts as a month's spending. What has come back is the sum of those entries, never stored,
+ * so the two cannot drift apart.
+ */
+@Entity(tableName = "lendings")
+@Serializable
+data class LendingEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** Who it is with, or what it was for when it is split between several people. */
+    val person: String,
+    val what: String? = null,
+    /** True: they owe you. False: you owe them. */
+    val theyOwe: Boolean = true,
+    val amountMinor: Long,
+    val startedAt: Long,
+    /** The account it left from or arrived in, when one was picked. */
+    val accountId: Long? = null,
+    val settledAt: Long? = null,
 )

@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.moneytracker.domain.Money
+import com.moneytracker.domain.track.Lending
 import com.moneytracker.ui.common.container
 import com.moneytracker.ui.common.factoryOf
 import com.moneytracker.ui.design.Caption
@@ -48,6 +49,8 @@ fun TrackersScreen(
     onLoan: (Long) -> Unit,
     onAddLoan: () -> Unit,
     onCardBill: () -> Unit,
+    onNetWorth: () -> Unit,
+    onLending: () -> Unit,
 ) {
     val appContainer = container()
     val viewModel: TrackersViewModel = viewModel(factory = factoryOf { TrackersViewModel(appContainer) })
@@ -116,6 +119,30 @@ fun TrackersScreen(
                 onClick = onAddLoan,
             )
 
+            state.netWorth?.let { worth ->
+                Rule(faint = true)
+                FigureRow(
+                    name = "Net worth",
+                    sub = "everything you own, less what you owe",
+                    amount = Money.format(worth.totalMinor),
+                    amountColor = if (worth.totalMinor < 0) palette.owed else palette.ink,
+                    change = worth.changeThisMonthMinor?.let { Money.formatSigned(it) },
+                    changeColor = if ((worth.changeThisMonthMinor ?: 0) >= 0) palette.good else palette.owed,
+                    onClick = onNetWorth,
+                )
+            }
+            Rule(faint = true)
+            FigureRow(
+                name = "Lent to friends",
+                sub = if (state.lent.people == 0) {
+                    "nobody owes you right now"
+                } else {
+                    "${Lending.people(state.lent.people)} · oldest ${state.lent.oldestDays ?: 0} days"
+                },
+                amount = Money.format(state.lent.outMinor),
+                onClick = onLending,
+            )
+
             Rule()
             Caption("Not built yet", Modifier.gutter().padding(top = 16.dp))
             Text(
@@ -163,6 +190,37 @@ private fun TrackRow(
         }
         Track(fraction = fraction.coerceIn(0f, 1f), color = trackColor, modifier = Modifier.gutter().padding(top = 10.dp))
         Text(sub, style = type.caption, color = palette.faint, modifier = Modifier.gutter().padding(top = 7.dp))
+    }
+}
+
+/** A tracker without a bar: name and a line under it, the figure and its change on the right. */
+@Composable
+private fun FigureRow(
+    name: String,
+    sub: String,
+    amount: String,
+    onClick: () -> Unit,
+    amountColor: Color? = null,
+    change: String? = null,
+    changeColor: Color? = null,
+) {
+    val palette = LocalMoney.current
+    val type = LocalMoneyType.current
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).gutter().padding(vertical = 16.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(name, style = type.row, color = palette.ink)
+            Text(sub, style = type.caption, color = palette.faint, modifier = Modifier.padding(top = 3.dp))
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(horizontalAlignment = Alignment.End) {
+            Text(amount, style = type.rowAmount, color = amountColor ?: palette.ink)
+            if (change != null) {
+                Text(change, style = type.caption, color = changeColor ?: palette.good, modifier = Modifier.padding(top = 3.dp))
+            }
+        }
     }
 }
 

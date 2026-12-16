@@ -1,4 +1,4 @@
-# Trackers, reached from Accounts: add a demo loan, read its screen, log an EMI.
+# Trackers, reached from Accounts: a demo loan, lending to a demo friend, and net worth.
 # Runs after 01_setup, so the demo accounts already exist. All figures are made up.
 appId: com.moneytracker
 name: Trackers
@@ -73,3 +73,72 @@ name: Trackers
     visible: "Demo bike loan"
     timeout: 10000
 - takeScreenshot: screen-25-trackers-with-loan
+
+# Lending: money lent to a made-up friend, then part of it coming back.
+- scrollUntilVisible:
+    element: "Lent to friends"
+- tapOn: "Lent to friends"
+- extendedWaitUntil:
+    visible: "(?i)out there, not back yet"
+    timeout: 10000
+- tapOn: "Lent someone money"
+- extendedWaitUntil:
+    visible: "(?i)new lending"
+    timeout: 10000
+- tapOn: "Person"
+- inputText: "Demo friend"
+- hideKeyboard
+- tapOn: "What for"
+- inputText: "train ticket"
+- hideKeyboard
+- tapOn: "Amount owed"
+- inputText: "3000"
+- hideKeyboard
+- assertVisible: "₹3,000"
+- scrollUntilVisible:
+    element: "Save it"
+- tapOn: "Save it"
+- extendedWaitUntil:
+    visible: "Demo friend"
+    timeout: 10000
+- assertVisible: "nothing back yet"
+- assertVisible: "Nudge"
+- takeScreenshot: screen-26-lending
+- tapOn: "Demo friend"
+- extendedWaitUntil:
+    visible: "(?i)coming back"
+    timeout: 10000
+- scrollUntilVisible:
+    element: "Amount back"
+- tapOn: "Amount back"
+- inputText: "1000"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Log what came back"
+- tapOn: "Log what came back"
+- extendedWaitUntil:
+    visible: "₹1,000 of ₹3,000 came back"
+    timeout: 10000
+- back
+- extendedWaitUntil:
+    visible: "Mark settled"
+    timeout: 10000
+- assertVisible: "₹2,000"
+- takeScreenshot: screen-27-lending-part-back
+
+# Net worth: the accounts, the card, the loan and the money lent, all in one figure.
+- back
+- extendedWaitUntil:
+    visible: "(?i)committed before you spend a rupee"
+    timeout: 10000
+- scrollUntilVisible:
+    element: "Net worth"
+- tapOn: "Net worth"
+- extendedWaitUntil:
+    visible: "By account"
+    timeout: 10000
+- assertVisible: "Lent to friends"
+- assertVisible: "Owed on Demo bike loan"
+- takeScreenshot: screen-28-net-worth
+- tapOn: "By month"
+- takeScreenshot: screen-29-net-worth-by-month
