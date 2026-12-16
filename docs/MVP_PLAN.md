@@ -86,8 +86,11 @@ the tab bar is for the daily loop.
 | Card bill | What will this month's bill be, and is the money for it there |
 | SIP planned vs actual | Did I actually invest what I said I would, and what is it worth |
 | EPF | What has gone in this year, mine and theirs, and where it stands |
-| Net worth | Is the line going up (already built) |
-| Lending | What is out with friends, and what came back (already built) |
+| Net worth | Is the line going up |
+| Lending | What is out with friends, and what came back |
+
+Built so far: the trackers list, Card bill, Loan repayment, Net worth and Lending. Earlier versions of this file
+called net worth and lending built before they were.
 
 Current value for SIP and EPF is typed in by hand — the app has no market data and will
 not be fetching any.

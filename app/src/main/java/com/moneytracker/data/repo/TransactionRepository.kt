@@ -37,6 +37,8 @@ class TransactionRepository(
 
     suspend fun byId(id: Long): TransactionEntity? = dao.byId(id)
 
+    suspend fun byLending(lendingId: Long): List<TransactionEntity> = dao.byLending(lendingId)
+
     suspend fun save(tx: TransactionEntity): Long {
         val id = dao.upsert(tx)
         tx.categoryId?.let { categories.bumpUse(it) }

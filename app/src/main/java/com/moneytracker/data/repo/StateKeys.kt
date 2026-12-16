@@ -33,4 +33,11 @@ object StateKeys {
     fun cardStatementDay(accountId: Long) = "card_statement_day_$accountId"
 
     fun cardDueDay(accountId: Long) = "card_due_day_$accountId"
+
+    /**
+     * Net worth as it stood at the end of each month, one key per month ("net_worth_2026-12").
+     * Written whenever net worth is worked out, so the month's last figure wins. Kept in backups.
+     */
+    const val NET_WORTH_PREFIX = "net_worth_"
+    fun netWorthMonth(month: java.time.YearMonth) = "$NET_WORTH_PREFIX$month"
 }

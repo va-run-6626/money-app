@@ -128,6 +128,8 @@ class ManualEntryViewModel(
                 needsCategory = false,
                 smsSender = base?.smsSender,
                 createdAt = base?.createdAt ?: now,
+                // An entry made from a lending stays tied to it while it is still pass-through.
+                lendingId = base?.lendingId?.takeIf { form.kind == TxKind.PASS_THROUGH },
             )
             container.transactions.save(tx)
             if (form.rememberMerchant && tx.counterparty != null &&

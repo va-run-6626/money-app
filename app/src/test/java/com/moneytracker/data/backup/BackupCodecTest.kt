@@ -2,6 +2,8 @@ package com.moneytracker.data.backup
 
 import com.moneytracker.data.local.AccountEntity
 import com.moneytracker.data.local.CategoryEntity
+import com.moneytracker.data.local.KvEntity
+import com.moneytracker.data.local.LendingEntity
 import com.moneytracker.data.local.PlanSettingsEntity
 import com.moneytracker.data.local.TransactionEntity
 import com.moneytracker.domain.MoneyClock
@@ -97,5 +99,54 @@ class BackupCodecTest {
         val csv = BackupCodec.transactionsCsv(emptyList(), emptyList())
         assertEquals(1, csv.lines().size)
         assertTrue(csv.startsWith("id,when,kind,amount,"))
+    }
+
+    @Test
+    fun lendingAndItsEntriesRoundTrip() {
+        val t0 = MoneyClock.startOfDay(LocalDate.of(2026, 12, 8))
+        val original = BackupFile(
+            exportedAt = t0,
+            accounts = listOf(AccountEntity(id = 1, name = "Hub", type = AccountType.HUB, openingAt = t0)),
+            transactions = listOf(
+                TransactionEntity(
+                    id = 9,
+                    kind = TxKind.PASS_THROUGH,
+                    amountMinor = 300000,
+                    accountId = 1,
+                    occurredAt = t0,
+                    counterparty = "Demo friend",
+                    source = TxSource.MANUAL,
+                    createdAt = t0,
+                    lendingId = 4,
+                ),
+            ),
+            lendings = listOf(
+                LendingEntity(id = 4, person = "Demo friend", what = "train ticket", amountMinor = 300000, startedAt = t0, accountId = 1),
+            ),
+            kv = listOf(KvEntity("net_worth_2026-11", "18446000")),
+        )
+        val decoded = BackupCodec.decode(BackupCodec.encode(original)).getOrThrow()
+        assertEquals(original, decoded)
+        assertEquals(3, BackupCodec.SCHEMA_VERSION)
+    }
+
+    /** A file written before lending existed still opens, and simply has none. */
+    @Test
+    fun schemaTwoFileReadsWithNoLending() {
+        val text = """
+            {
+              "schemaVersion": 2,
+              "exportedAt": 1,
+              "transactions": [
+                {"id": 1, "kind": "SPENDING", "amountMinor": 100, "accountId": 1,
+                 "occurredAt": 1, "source": "MANUAL", "createdAt": 1}
+              ],
+              "loans": []
+            }
+        """.trimIndent()
+        val decoded = BackupCodec.decode(text).getOrThrow()
+        assertEquals(2, decoded.schemaVersion)
+        assertTrue(decoded.lendings.isEmpty())
+        assertEquals(null, decoded.transactions.single().lendingId)
     }
 }

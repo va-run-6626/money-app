@@ -20,4 +20,8 @@ class StateRepository(private val dao: StateDao) {
     suspend fun put(key: String, value: String) = dao.put(KvEntity(key, value))
 
     suspend fun remove(key: String) = dao.remove(key)
+
+    suspend fun withPrefix(prefix: String): List<KvEntity> = dao.withPrefix(prefix)
+
+    fun observeWithPrefix(prefix: String): Flow<List<KvEntity>> = dao.observeWithPrefix(prefix)
 }

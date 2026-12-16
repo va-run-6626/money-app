@@ -29,8 +29,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SipEntity::class,
         HoldingEntity::class,
         GoalEntity::class,
+        LendingEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -179,9 +180,34 @@ abstract class MoneyDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Lending arrives: a table for who owes whom, and a column on each ledger entry saying
+         * which lending it belongs to. One new table and one new nullable column, so every
+         * existing entry reads exactly as it did.
+         */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `lendings` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `person` TEXT NOT NULL,
+                        `what` TEXT,
+                        `theyOwe` INTEGER NOT NULL,
+                        `amountMinor` INTEGER NOT NULL,
+                        `startedAt` INTEGER NOT NULL,
+                        `accountId` INTEGER,
+                        `settledAt` INTEGER
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("ALTER TABLE `transactions` ADD COLUMN `lendingId` INTEGER")
+            }
+        }
+
         fun build(context: Context): MoneyDatabase =
             Room.databaseBuilder(context, MoneyDatabase::class.java, NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .build()
     }
 }

@@ -6,6 +6,7 @@ import com.moneytracker.data.local.CategoryEntity
 import com.moneytracker.data.local.DayTypeEntity
 import com.moneytracker.data.local.GoalEntity
 import com.moneytracker.data.local.HoldingEntity
+import com.moneytracker.data.local.LendingEntity
 import com.moneytracker.data.local.LoanEntity
 import com.moneytracker.data.local.KvEntity
 import com.moneytracker.data.local.MerchantRuleEntity
@@ -46,4 +47,5 @@ data class BackupFile(
     val sips: List<SipEntity> = emptyList(),
     val holdings: List<HoldingEntity> = emptyList(),
     val goals: List<GoalEntity> = emptyList(),
+    val lendings: List<LendingEntity> = emptyList(),
 )
