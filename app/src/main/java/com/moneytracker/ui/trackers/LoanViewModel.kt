@@ -172,7 +172,8 @@ class LoanEditorViewModel(private val container: AppContainer, private val loanI
         val borrowed = Money.parse(f.borrowed) ?: return null
         val rate = f.rate.toDoubleOrNull() ?: return null
         val months = f.months.toIntOrNull()?.takeIf { it > 0 } ?: return null
-        return LoanCalculator.emi(borrowed, rate, months).takeIf { it > 0 }
+        // Banks state an EMI in whole rupees, rounded up so the last payment is never short.
+        return LoanCalculator.emi(borrowed, rate, months).takeIf { it > 0 }?.let { Math.floorDiv(it + 99, 100L) * 100 }
     }
 
     /** Saves the loan and hands back its id, or null when a figure is missing. */

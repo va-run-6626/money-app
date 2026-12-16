@@ -59,7 +59,8 @@ name: Trackers
 - tapOn: "More"
 - tapOn: "More"
 - assertVisible: "\\+₹1,000"
-- assertVisible: "Clears in .*"
+- scrollUntilVisible:
+    element: "Clears in .*"
 - takeScreenshot: screen-24-loan-more
 - tapOn: "Log .*EMI"
 - extendedWaitUntil:

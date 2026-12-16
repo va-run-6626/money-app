@@ -90,7 +90,7 @@ fun LoanScreen(loanId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
 
                 Caption("Still to repay", Modifier.gutter().padding(top = 22.dp))
                 Spacer(Modifier.height(8.dp))
-                Text(Money.format(standing.outstandingMinor), style = type.figure, color = palette.ink, modifier = Modifier.gutter())
+                Text(whole(standing.outstandingMinor), style = type.figure, color = palette.ink, modifier = Modifier.gutter())
                 Row(Modifier.gutter().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "${standing.paymentsMade} of ${loan.months} EMIs paid",
@@ -133,9 +133,9 @@ fun LoanScreen(loanId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
                 FieldRow("Borrowed", Money.format(loan.principalMinor), divider = false)
                 FieldRow("Rate", "${formatRate(loan.annualRatePercent)}% a year")
                 FieldRow("EMI", "${Money.format(loan.emiMinor)} on the ${ordinalDay(loan.emiDay)}")
-                FieldRow("Principal paid off", Money.format(standing.principalPaidMinor))
-                FieldRow("Interest paid so far", Money.format(standing.interestPaidMinor), valueColor = palette.owed)
-                FieldRow("Interest still to come", Money.format(standing.interestRemainingMinor), valueColor = palette.owed)
+                FieldRow("Principal paid off", whole(standing.principalPaidMinor))
+                FieldRow("Interest paid so far", whole(standing.interestPaidMinor), valueColor = palette.owed)
+                FieldRow("Interest still to come", whole(standing.interestRemainingMinor), valueColor = palette.owed)
 
                 if (standing.paymentsLeft > 0) {
                     Spacer(Modifier.height(14.dp))
@@ -283,7 +283,7 @@ private fun payoffSentence(payoff: com.moneytracker.domain.track.Payoff?, clears
         1 -> "a month sooner"
         else -> "${payoff.monthsSaved} months sooner"
     }
-    return "Clears in ${newEnd.format(monthYear)}, $sooner, and saves ${Money.format(payoff.interestSavedMinor)} of interest."
+    return "Clears in ${newEnd.format(monthYear)}, $sooner, and saves ${whole(payoff.interestSavedMinor)} of interest."
 }
 
 internal fun formatRate(rate: Double): String =

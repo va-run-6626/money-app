@@ -30,7 +30,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.moneytracker.domain.Money
 import com.moneytracker.ui.common.container
 import com.moneytracker.ui.common.factoryOf
 import com.moneytracker.ui.design.Caption
@@ -67,7 +66,7 @@ fun NetWorthScreen(onBack: () -> Unit) {
             BackBar(back = "Trackers", title = "Net worth", onBack = onBack)
 
             Text(
-                Money.formatSigned(state.totalMinor).removePrefix("+"),
+                whole(state.totalMinor),
                 style = type.figure,
                 color = if (state.totalMinor < 0) palette.owed else palette.ink,
                 modifier = Modifier.gutter().padding(top = 26.dp),
@@ -77,7 +76,7 @@ fun NetWorthScreen(onBack: () -> Unit) {
                 if (month != null) {
                     val up = month >= 0
                     Text(
-                        (if (up) "↑ " else "↓ ") + Money.format(abs(month)) + " this month",
+                        (if (up) "↑ " else "↓ ") + whole(abs(month)) + " this month",
                         style = type.secondary,
                         color = if (up) palette.good else palette.owed,
                     )
@@ -93,7 +92,7 @@ fun NetWorthScreen(onBack: () -> Unit) {
                     } else {
                         "since ${year.from.format(monthShort)}"
                     }
-                    Text(Money.formatSigned(year.minor) + " " + since, style = type.secondary, color = palette.dim)
+                    Text(wholeSigned(year.minor) + " " + since, style = type.secondary, color = palette.dim)
                 }
             }
 
@@ -116,7 +115,7 @@ fun NetWorthScreen(onBack: () -> Unit) {
                         Row(Modifier.fillMaxWidth().gutter().padding(top = 13.dp), verticalAlignment = Alignment.Bottom) {
                             Text(line.label, style = type.row, color = if (line.owed) palette.owed else palette.ink, modifier = Modifier.weight(1f))
                             Text(
-                                Money.formatSigned(line.amountMinor).removePrefix("+"),
+                                whole(line.amountMinor),
                                 style = type.rowAmount,
                                 color = if (line.owed) palette.owed else palette.ink,
                             )
@@ -156,13 +155,13 @@ fun NetWorthScreen(onBack: () -> Unit) {
                                 before?.let {
                                     val change = value - it
                                     Text(
-                                        Money.formatSigned(change) + " on the month before",
+                                        wholeSigned(change) + " on the month before",
                                         style = type.caption,
                                         color = if (change >= 0) palette.good else palette.owed,
                                     )
                                 }
                             }
-                            Text(Money.formatSigned(value).removePrefix("+"), style = type.rowAmount, color = palette.ink)
+                            Text(whole(value), style = type.rowAmount, color = palette.ink)
                         }
                     }
                 }

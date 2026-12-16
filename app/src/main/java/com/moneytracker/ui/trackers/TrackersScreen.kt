@@ -64,7 +64,7 @@ fun TrackersScreen(
 
             Caption("Committed before you spend a rupee", Modifier.gutter().padding(top = 24.dp))
             Spacer(Modifier.height(8.dp))
-            Text(Money.format(state.committedMinor), style = type.figure, color = palette.ink, modifier = Modifier.gutter())
+            Text(whole(state.committedMinor), style = type.figure, color = palette.ink, modifier = Modifier.gutter())
             Text(
                 "the EMI, the SIP, the bills and the FD move, every month, whatever else happens",
                 style = type.footnote,
@@ -79,7 +79,7 @@ fun TrackersScreen(
                 if (index > 0) Spacer(Modifier.height(15.dp))
                 TrackRow(
                     name = line.loan.name,
-                    amount = Money.format(line.standing.outstandingMinor),
+                    amount = whole(line.standing.outstandingMinor),
                     suffix = "left",
                     fraction = if (line.loan.months > 0) line.standing.paymentsMade.toFloat() / line.loan.months else 0f,
                     trackColor = palette.accent,
@@ -124,9 +124,9 @@ fun TrackersScreen(
                 FigureRow(
                     name = "Net worth",
                     sub = "everything you own, less what you owe",
-                    amount = Money.format(worth.totalMinor),
+                    amount = whole(worth.totalMinor),
                     amountColor = if (worth.totalMinor < 0) palette.owed else palette.ink,
-                    change = worth.changeThisMonthMinor?.let { Money.formatSigned(it) },
+                    change = worth.changeThisMonthMinor?.let { wholeSigned(it) },
                     changeColor = if ((worth.changeThisMonthMinor ?: 0) >= 0) palette.good else palette.owed,
                     onClick = onNetWorth,
                 )
@@ -254,3 +254,11 @@ internal fun ordinalDay(day: Int): String {
     }
     return "$day$suffix"
 }
+
+/**
+ * A tracker's summary figure, to the nearest rupee. The maths behind a loan or net worth runs
+ * in paise, but "₹1,05,250.63 still to repay" is false precision on a figure that is an estimate.
+ */
+internal fun whole(minor: Long): String = Money.format(Math.floorDiv(minor + 50, 100L) * 100)
+
+internal fun wholeSigned(minor: Long): String = Money.formatSigned(Math.floorDiv(minor + 50, 100L) * 100)
