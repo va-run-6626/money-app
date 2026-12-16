@@ -6,8 +6,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -19,6 +23,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.moneytracker.data.repo.StateKeys
+import com.moneytracker.domain.MoneyClock
 import com.moneytracker.ui.accounts.AccountsScreen
 import com.moneytracker.ui.accounts.ReconcileScreen
 import com.moneytracker.ui.activity.ActivityScreen
@@ -28,6 +33,7 @@ import com.moneytracker.ui.capture.MerchantRulesScreen
 import com.moneytracker.ui.capture.PermissionsScreen
 import com.moneytracker.ui.common.container
 import com.moneytracker.ui.design.LocalMoney
+import com.moneytracker.ui.endofday.EndOfDaySheet
 import com.moneytracker.ui.home.HomeScreen
 import com.moneytracker.ui.month.MonthScreen
 import com.moneytracker.ui.onboarding.OnboardingFlow
@@ -53,6 +59,8 @@ import kotlinx.coroutines.launch
 
 private const val ENTRY_ROUTE = "entry"
 private const val QUICK_ADD_ROUTE = "quickadd"
+/** Before the saved "day done" mark has been read, so the sheet doesn't flash on a rebuild. */
+private const val END_OF_DAY_LOADING = "\u0000"
 private const val CARD_BILL_ROUTE = "trackers/card"
 private const val TRACKERS_ROUTE = "trackers"
 private const val LOAN_ROUTE = "trackers/loan"
@@ -72,7 +80,12 @@ private const val GOAL_EDIT_ROUTE = "trackers/goal-edit"
  * screen stays the page colour rather than flashing one state and then the other.
  */
 @Composable
-fun MoneyRoot(openTxId: Long? = null, forceSetup: Boolean = false) {
+fun MoneyRoot(
+    openTxId: Long? = null,
+    forceSetup: Boolean = false,
+    /** Set when the 21:30 notification was tapped; one value per tap. */
+    openEndOfDay: String? = null,
+) {
     val container = container()
     val setUp: Boolean? by remember(container) {
         container.state.observe(StateKeys.SETUP_DONE).map { it == "1" }
@@ -87,20 +100,47 @@ fun MoneyRoot(openTxId: Long? = null, forceSetup: Boolean = false) {
         })
         setUp == null -> Box(Modifier.fillMaxSize().background(LocalMoney.current.page))
         setUp == false -> OnboardingFlow(onDone = {})
-        else -> MainApp(openTxId)
+        else -> MainApp(openTxId, openEndOfDay)
     }
 }
 
 @Composable
-private fun MainApp(openTxId: Long?) {
+private fun MainApp(openTxId: Long?, openEndOfDay: String?) {
     val nav = rememberNavController()
+    val container = container()
 
+    // What a notification asked to open is opened once. The activity is rebuilt on rotation and
+    // on a restore with the same intent, and the back stack comes back by itself then.
+    var openedTx by rememberSaveable { mutableStateOf<Long?>(null) }
+    var openedEndOfDay by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(openTxId) {
-        if (openTxId != null) nav.navigate("$ENTRY_ROUTE?id=$openTxId")
+        if (openTxId != null && openTxId != openedTx) {
+            openedTx = openTxId
+            nav.navigate("$ENTRY_ROUTE?id=$openTxId")
+        }
+    }
+    // The 21:30 notification opens the end-of-day sheet over Home. It stays open, but out of
+    // sight, while a lending or Quick add it led to is on screen, and is back on return to Home.
+    // Held as the day it was opened, so a sheet left out of sight never comes back on another day,
+    // and never once the day is marked done, even if the activity is rebuilt mid-answer.
+    var endOfDayOpenedOn by rememberSaveable { mutableStateOf<String?>(null) }
+    var endOfDayTab by rememberSaveable { mutableIntStateOf(0) }
+    val endOfDayDone by remember(container) {
+        container.state.observe(StateKeys.END_OF_DAY_DONE)
+    }.collectAsStateWithLifecycle(initialValue = END_OF_DAY_LOADING)
+    LaunchedEffect(openEndOfDay) {
+        if (openEndOfDay != null && openEndOfDay != openedEndOfDay) {
+            openedEndOfDay = openEndOfDay
+            nav.navigate(TopLevel.HOME.route) {
+                popUpTo(nav.graph.findStartDestination().id)
+                launchSingleTop = true
+            }
+            endOfDayTab = 0
+            endOfDayOpenedOn = MoneyClock.dateOf(MoneyClock.now()).toString()
+        }
     }
 
     // Setup ended on "Set it up now": open the plan once, over Home, so Back lands on Home.
-    val container = container()
     LaunchedEffect(Unit) {
         if (container.state.get(StateKeys.OPEN_PLAN_ONCE) == "1") {
             container.state.remove(StateKeys.OPEN_PLAN_ONCE)
@@ -296,10 +336,14 @@ private fun MainApp(openTxId: Long?) {
                     onDone = { nav.popBackStack() },
                 )
             }
-            composable(QUICK_ADD_ROUTE) {
+            composable(
+                "$QUICK_ADD_ROUTE?inflow={inflow}",
+                arguments = listOf(navArgument("inflow") { type = NavType.BoolType; defaultValue = false }),
+            ) { entry ->
                 QuickAddScreen(
                     suggestedAccountId = null,
                     suggestedTime = null,
+                    inflow = entry.arguments?.getBoolean("inflow") == true,
                     onClose = { nav.popBackStack() },
                     onMore = {
                         nav.popBackStack()
@@ -348,6 +392,20 @@ private fun MainApp(openTxId: Long?) {
                 },
                 onAdd = { nav.navigate(QUICK_ADD_ROUTE) },
                 modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+
+        val today = MoneyClock.dateOf(MoneyClock.now()).toString()
+        val endOfDayShows = endOfDayOpenedOn == today &&
+            endOfDayDone != END_OF_DAY_LOADING && endOfDayDone != today
+        if (endOfDayShows && currentRoute == TopLevel.HOME.route) {
+            EndOfDaySheet(
+                onDismiss = { endOfDayOpenedOn = null },
+                tab = endOfDayTab,
+                onTab = { endOfDayTab = it },
+                onLending = { id -> nav.navigate("$LENDING_EDIT_ROUTE?id=$id") },
+                onMoneyIn = { nav.navigate("$QUICK_ADD_ROUTE?inflow=true") },
+                onOpenTransaction = { id -> nav.navigate("$ENTRY_ROUTE?id=$id") },
             )
         }
     }

@@ -73,6 +73,9 @@
         <receiver
             android:name=".capture.CategorizeReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".nudge.NudgeAnswerReceiver"
+            android:exported="false" />
 
         <!-- Looks for a finished payment-app visit every four minutes, and after a reboot. -->
         <receiver

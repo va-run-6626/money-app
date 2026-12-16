@@ -24,6 +24,9 @@ class EndOfDayWorker(context: Context, params: WorkerParameters) :
     override suspend fun doWork(): Result {
         val app = applicationContext as? MoneyApp ?: return Result.success()
         if (app.container.state.get(StateKeys.NUDGE_END_OF_DAY) == "0") return Result.success()
+        // Already gone through today from the app: nothing to ask.
+        val today = MoneyClock.dateOf(MoneyClock.now()).toString()
+        if (app.container.state.get(StateKeys.END_OF_DAY_DONE) == today) return Result.success()
         Notifier.askWhatCameIn(applicationContext)
         return Result.success()
     }

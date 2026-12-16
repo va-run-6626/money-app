@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import com.moneytracker.BuildConfig
 import com.moneytracker.capture.Notifier
 import com.moneytracker.MoneyApp
+import com.moneytracker.nudge.NudgeCheck
 import com.moneytracker.ui.theme.MoneyTheme
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -32,12 +33,39 @@ class MainActivity : ComponentActivity() {
             intent?.getStringExtra(EXTRA_RESTORE_FROM)?.let(::restoreFrom)
         }
 
-        val previewSetup = BuildConfig.DEBUG &&
-            intent?.getBooleanExtra(EXTRA_PREVIEW_SETUP, false) == true
+        // Debug only: post the nudge for a Slice visit that just ended, as if the app had seen
+        // one, so the notification can be looked at without waiting for a real visit.
+        //   adb shell am start -n com.moneytracker/.ui.MainActivity --es preview_nudge true
+        // The switch is taken off the intent once used, so a rotation doesn't post it again.
+        if (BuildConfig.DEBUG && extraFlag(EXTRA_PREVIEW_NUDGE)) {
+            intent?.removeExtra(EXTRA_PREVIEW_NUDGE)
+            previewNudge()
+        }
+
+        val previewSetup = BuildConfig.DEBUG && extraFlag(EXTRA_PREVIEW_SETUP)
+        // Which tap this is, so a rotation or a restore doesn't open the screen a second time.
+        val openEndOfDay = if (intent?.getStringExtra(Notifier.EXTRA_OPEN) == Notifier.OPEN_END_OF_DAY) {
+            Notifier.OPEN_END_OF_DAY + ":" + intent.getLongExtra(Notifier.EXTRA_OPEN_AT, 0L)
+        } else {
+            null
+        }
         setContent {
             MoneyTheme {
-                MoneyRoot(openTxId = openTxId, forceSetup = previewSetup)
+                MoneyRoot(openTxId = openTxId, forceSetup = previewSetup, openEndOfDay = openEndOfDay)
             }
+        }
+    }
+
+    /** A switch passed on the command line, whether it came as a boolean or as text. */
+    private fun extraFlag(key: String): Boolean =
+        @Suppress("DEPRECATION")
+        intent?.extras?.get(key)?.toString()?.equals("true", ignoreCase = true) == true
+
+    /** Debug only. */
+    private fun previewNudge() {
+        val app = application as? MoneyApp ?: return
+        app.container.scope.launch {
+            NudgeCheck.ask(app, app.container, PREVIEW_NUDGE_APP, System.currentTimeMillis())
         }
     }
 
@@ -57,6 +85,10 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_PREVIEW_SETUP = "preview_setup"
         const val EXTRA_RESTORE_FROM = "restore_from"
+        const val EXTRA_PREVIEW_NUDGE = "preview_nudge"
+
+        /** Slice, which pays by notification rather than SMS: the case the nudge is for. */
+        private const val PREVIEW_NUDGE_APP = "indwin.c3.shareapp"
     }
 
     /** Tapping a second capture notification while the app is open must still open that payment. */

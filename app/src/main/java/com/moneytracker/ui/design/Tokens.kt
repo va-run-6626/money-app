@@ -6,7 +6,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 /**
- * Nine values, no more. Anything that is not in here does not belong on a screen.
+ * A short, fixed list. Anything that is not in here does not belong on a screen.
  *
  * The rule the palette exists to enforce: exactly one gold thing per screen, meaning either
  * *this is what to do next* or *this is the figure you came for*. Everything else is ink at
@@ -29,6 +29,14 @@ data class MoneyPalette(
     val owed: Color = Color(0xFFD96A5E),
     /** A small surface lifted off the page: the avatar on Home. */
     val raised: Color = Color(0xFF1A1A1C),
+    /**
+     * Labels and footnotes as the Dec 16 redesign draws them, lighter than [dim] so they pass
+     * 4.5:1. Only the redesigned screens use it so far; when the redesign's foundations land
+     * it replaces [dim] everywhere and this goes.
+     */
+    val label: Color = Color(0xFF85857F),
+    /** A bottom sheet's surface, a step up from the page: the end-of-day sheet. */
+    val sheet: Color = Color(0xFF121214),
 ) {
     /** Divides sections, and bleeds to both screen edges. */
     val hairline: Color get() = ink.copy(alpha = 0.07f)

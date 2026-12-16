@@ -61,6 +61,9 @@ interface TrackerDao {
     @Query("SELECT * FROM lendings WHERE settledAt IS NULL ORDER BY startedAt, id")
     fun observeOpenLendings(): Flow<List<LendingEntity>>
 
+    @Query("SELECT * FROM lendings ORDER BY startedAt, id")
+    fun observeLendings(): Flow<List<LendingEntity>>
+
     @Query("SELECT * FROM lendings")
     suspend fun allLendings(): List<LendingEntity>
 
