@@ -28,6 +28,7 @@ If an element needs a border to be understood, the layout is wrong.
 | accent     | `#D9A94C`            | one thing per screen (see below)          |
 | good       | `#5FB487`            | under plan, money in, settled             |
 | owed       | `#D96A5E`            | card balance, a shortfall, a down month   |
+| raised     | `#1A1A1C`            | the avatar circle on Home                 |
 
 Accent means exactly one of two things: *this is what to do next*, or *this is the
 figure you came for*. A 5dp gold dot on a ledger row means the app had to guess and

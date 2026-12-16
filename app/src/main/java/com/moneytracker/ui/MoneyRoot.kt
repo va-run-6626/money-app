@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -36,6 +37,7 @@ import com.moneytracker.ui.settings.HelpScreen
 import com.moneytracker.ui.settings.SettingsScreen
 import com.moneytracker.ui.trackers.CardBillScreen
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 private const val ENTRY_ROUTE = "entry"
 private const val QUICK_ADD_ROUTE = "quickadd"
@@ -51,9 +53,14 @@ fun MoneyRoot(openTxId: Long? = null, forceSetup: Boolean = false) {
     val setUp: Boolean? by remember(container) {
         container.state.observe(StateKeys.SETUP_DONE).map { it == "1" }
     }.collectAsStateWithLifecycle(initialValue = null)
+    val scope = rememberCoroutineScope()
 
     when {
-        forceSetup -> OnboardingFlow(onDone = {})
+        // A forced preview of setup never reaches MainApp, so drop the "open the plan"
+        // note it leaves; otherwise the plan would open on the next normal launch.
+        forceSetup -> OnboardingFlow(onDone = {
+            scope.launch { container.state.remove(StateKeys.OPEN_PLAN_ONCE) }
+        })
         setUp == null -> Box(Modifier.fillMaxSize().background(LocalMoney.current.page))
         setUp == false -> OnboardingFlow(onDone = {})
         else -> MainApp(openTxId)
@@ -68,6 +75,15 @@ private fun MainApp(openTxId: Long?) {
         if (openTxId != null) nav.navigate("$ENTRY_ROUTE?id=$openTxId")
     }
 
+    // Setup ended on "Set it up now": open the plan once, over Home, so Back lands on Home.
+    val container = container()
+    LaunchedEffect(Unit) {
+        if (container.state.get(StateKeys.OPEN_PLAN_ONCE) == "1") {
+            container.state.remove(StateKeys.OPEN_PLAN_ONCE)
+            nav.navigate("settings/plan")
+        }
+    }
+
     val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route
     val onTab = TopLevel.tabs.any { it.route == currentRoute }
 
@@ -78,6 +94,7 @@ private fun MainApp(openTxId: Long?) {
                     onUncategorised = { nav.navigate(TopLevel.ACTIVITY.route) },
                     onPlan = { nav.navigate("settings/plan") },
                     onSettings = { nav.navigate(TopLevel.SETTINGS.route) },
+                    onReminders = { nav.navigate("settings/permissions") },
                     onAllActivity = { nav.navigate(TopLevel.ACTIVITY.route) },
                     onOpenTransaction = { id -> nav.navigate("$ENTRY_ROUTE?id=$id") },
                 )

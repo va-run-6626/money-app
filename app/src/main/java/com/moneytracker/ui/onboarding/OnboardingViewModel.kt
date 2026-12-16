@@ -67,6 +67,8 @@ data class SetupState(
     val card: DraftCard = DraftCard(),
     val nudgeAfterPayment: Boolean = true,
     val nudgeEndOfDay: Boolean = true,
+    /** The last screen's choice: set the plan up straight away, or start logging without one. */
+    val planNow: Boolean = true,
     val saving: Boolean = false,
     val finished: Boolean = false,
 ) {
@@ -199,6 +201,8 @@ class OnboardingViewModel(
 
     fun setNudgeEndOfDay(on: Boolean) = _state.update { it.copy(nudgeEndOfDay = on) }
 
+    fun setPlanNow(now: Boolean) = _state.update { it.copy(planNow = now) }
+
     fun next() = _state.update { current ->
         if (!current.canContinue) return@update current
         // With nothing but cash and deposits there are no roles to assign, so that step is
@@ -268,6 +272,7 @@ class OnboardingViewModel(
             current.pictureUri?.let { container.state.put(StateKeys.PROFILE_PICTURE, it) }
             container.state.put(StateKeys.NUDGE_AFTER_PAYMENT, if (current.nudgeAfterPayment) "1" else "0")
             container.state.put(StateKeys.NUDGE_END_OF_DAY, if (current.nudgeEndOfDay) "1" else "0")
+            if (current.planNow) container.state.put(StateKeys.OPEN_PLAN_ONCE, "1")
             container.state.put(StateKeys.SETUP_DONE, "1")
 
             _state.update { it.copy(saving = false, finished = true) }

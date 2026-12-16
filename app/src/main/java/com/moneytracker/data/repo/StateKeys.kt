@@ -22,6 +22,11 @@ object StateKeys {
     const val NUDGE_END_OF_DAY = "nudge_end_of_day"
 
     /**
+     * "1" when setup ended on "Set it up now": the app opens the plan once, then removes this.
+     */
+    const val OPEN_PLAN_ONCE = "open_plan_once"
+
+    /**
      * A card's statement and due day of month. The account table has no columns for these
      * because only the card bill planner needs them.
      */

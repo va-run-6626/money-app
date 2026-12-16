@@ -1,6 +1,15 @@
 package com.moneytracker.ui.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.sp
+import com.moneytracker.data.repo.StateKeys
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -62,6 +72,7 @@ fun HomeScreen(
     onUncategorised: () -> Unit,
     onPlan: () -> Unit,
     onSettings: () -> Unit,
+    onReminders: () -> Unit,
     onAllActivity: () -> Unit,
     onOpenTransaction: (Long) -> Unit,
 ) {
@@ -70,6 +81,8 @@ fun HomeScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val palette = LocalMoney.current
     val type = LocalMoneyType.current
+    val name by remember(container) { container.state.observe(StateKeys.PROFILE_NAME) }
+        .collectAsStateWithLifecycle(initialValue = null)
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val report: MonthReport? = if (tab == 0) state.report else state.wholeMonth
@@ -80,7 +93,7 @@ fun HomeScreen(
 
             // who and when
             Row(
-                Modifier.fillMaxWidth().gutter().padding(top = 22.dp, bottom = 26.dp),
+                Modifier.fillMaxWidth().gutter().padding(top = 15.dp, bottom = 19.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -89,14 +102,43 @@ fun HomeScreen(
                     color = palette.muted,
                     modifier = Modifier.weight(1f),
                 )
+                // The bell opens reminders; your initial opens Settings.
+                // Each draws at 26dp inside a 40dp touch area. The 7dp each side
+                // makes the 14dp gap between them, the trimmed row padding keeps
+                // the header height, and the offset keeps the avatar on the gutter.
                 Box(
                     Modifier
-                        .size(26.dp)
-                        .border(1.dp, palette.outline, CircleShape)
-                        .clickable(onClick = onSettings),
+                        .offset(x = 7.dp)
+                        .size(40.dp)
+                        .clickable(onClick = onReminders)
+                        .semantics { contentDescription = "Reminders" },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("∙∙∙", style = type.footnote, color = palette.muted)
+                    Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) {
+                        Bell(palette.muted)
+                    }
+                }
+                Box(
+                    Modifier
+                        .offset(x = 7.dp)
+                        .size(40.dp)
+                        .clickable(onClick = onSettings)
+                        .semantics { contentDescription = "Settings" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier
+                            .size(26.dp)
+                            .background(palette.raised, CircleShape)
+                            .border(1.dp, palette.ink.copy(alpha = 0.1f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            initialOf(name),
+                            style = type.footnote.copy(fontSize = 10.5.sp),
+                            color = palette.muted,
+                        )
+                    }
                 }
             }
 
@@ -310,5 +352,34 @@ private fun GroupMeters(report: MonthReport) {
                 )
             }
         }
+    }
+}
+
+/** The first letter of the name you gave at setup, or a dot when there is none. */
+private fun initialOf(name: String?): String =
+    name?.trim()?.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "·"
+
+/** The bell from the design, drawn rather than shipped as an icon font. */
+@Composable
+private fun Bell(color: Color) {
+    Canvas(Modifier.size(16.dp)) {
+        val u = size.width / 18f
+        val stroke = Stroke(width = 1.2f * u, join = StrokeJoin.Round)
+        val body = Path().apply {
+            moveTo(4.5f * u, 7.2f * u)
+            cubicTo(4.5f * u, 4.7f * u, 6.5f * u, 2.7f * u, 9f * u, 2.7f * u)
+            cubicTo(11.5f * u, 2.7f * u, 13.5f * u, 4.7f * u, 13.5f * u, 7.2f * u)
+            cubicTo(13.5f * u, 10.6f * u, 14.7f * u, 11.5f * u, 14.7f * u, 11.5f * u)
+            lineTo(3.3f * u, 11.5f * u)
+            cubicTo(3.3f * u, 11.5f * u, 4.5f * u, 10.6f * u, 4.5f * u, 7.2f * u)
+            close()
+        }
+        drawPath(body, color, style = stroke)
+        val clapper = Path().apply {
+            moveTo(7.4f * u, 14f * u)
+            cubicTo(7.6f * u, 14.7f * u, 8.3f * u, 15.2f * u, 9f * u, 15.2f * u)
+            cubicTo(9.7f * u, 15.2f * u, 10.4f * u, 14.7f * u, 10.6f * u, 14f * u)
+        }
+        drawPath(clapper, color, style = Stroke(width = 1.2f * u))
     }
 }

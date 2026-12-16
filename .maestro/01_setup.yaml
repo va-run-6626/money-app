@@ -90,50 +90,60 @@ name: Setup
 - takeScreenshot: screen-04-card
 - tapOn: "Continue"
 
-# 5. Opening balances: each empty field shows "0", so fill the first one five times.
+# 5. Opening balances: each empty field shows "₹0", so fill the first one five times.
 - extendedWaitUntil:
     visible: "(?i)step five of six"
     timeout: 10000
 - scrollUntilVisible:
     element:
-      text: "0"
+      text: "₹0"
 - tapOn:
-    text: "0"
+    text: "₹0"
     index: 0
 - inputText: "42000"
 - hideKeyboard
+# The field groups the digits as they are typed.
+- assertVisible: "₹42,000"
 - scrollUntilVisible:
     element:
-      text: "0"
+      text: "₹0"
 - tapOn:
-    text: "0"
+    text: "₹0"
     index: 0
 - inputText: "8500"
 - hideKeyboard
+# The field groups the digits as they are typed.
+- assertVisible: "₹8,500"
 - scrollUntilVisible:
     element:
-      text: "0"
+      text: "₹0"
 - tapOn:
-    text: "0"
+    text: "₹0"
     index: 0
 - inputText: "1200"
 - hideKeyboard
+# The field groups the digits as they are typed.
+- assertVisible: "₹1,200"
 - scrollUntilVisible:
     element:
-      text: "0"
+      text: "₹0"
 - tapOn:
-    text: "0"
+    text: "₹0"
     index: 0
 - inputText: "60000"
 - hideKeyboard
+# The field groups the digits as they are typed.
+- assertVisible: "₹60,000"
 - scrollUntilVisible:
     element:
-      text: "0"
+      text: "₹0"
 - tapOn:
-    text: "0"
+    text: "₹0"
     index: 0
 - inputText: "6400"
 - hideKeyboard
+# The field groups the digits as they are typed.
+- assertVisible: "₹6,400"
 - takeScreenshot: screen-05-balances
 - tapOn: "These are right, continue"
 
@@ -142,6 +152,8 @@ name: Setup
     visible: "(?i)last step"
     timeout: 10000
 - takeScreenshot: screen-06-ready
+# The plan choice defaults to "Set it up now"; the test starts logging without a plan.
+- tapOn: "Later, just start logging"
 - tapOn: "Start logging"
 - extendedWaitUntil:
     visible: "(?i)spent this month"

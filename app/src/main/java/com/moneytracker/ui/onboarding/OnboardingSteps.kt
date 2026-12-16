@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.moneytracker.domain.Money
 import com.moneytracker.domain.model.isSpendable
+import com.moneytracker.ui.design.AmountGrouping
 import com.moneytracker.ui.design.Caption
 import com.moneytracker.ui.design.LocalMoney
 import com.moneytracker.ui.design.LocalMoneyType
@@ -534,14 +535,23 @@ private fun BalanceRow(
             Text(name, style = type.row, color = ink)
             Text(note, style = type.footnote, color = palette.faint)
         }
+        // The symbol and the commas come from the display, so the figure sits flush right
+        // and reads the way the app prints money, while the field keeps only what was typed.
         SerifInput(
             value = value,
             onValueChange = onValueChange,
-            placeholder = "0",
-            style = type.amount.copy(color = ink),
+            modifier = Modifier.width(BALANCE_FIELD_WIDTH),
+            placeholder = "₹0",
+            prefix = null,
+            style = type.amount.copy(color = ink, textAlign = TextAlign.End),
+            fill = true,
+            visualTransformation = AmountGrouping(),
         )
     }
 }
+
+/** Wide enough for ₹10,00,000 at the row's figure size. */
+private val BALANCE_FIELD_WIDTH = 168.dp
 
 /* ------------------------------------------------------------------- 6. ready */
 
@@ -605,9 +615,15 @@ internal fun ReadyStep(state: SetupState, viewModel: OnboardingViewModel) {
             Spacer(Modifier.height(18.dp))
             Caption("And the plan — what a day costs, your bills, your pots", Modifier.gutter())
             Spacer(Modifier.height(13.dp))
+            TextTabs(
+                labels = listOf("Set it up now", "Later, just start logging"),
+                selected = if (state.planNow) 0 else 1,
+                onSelect = { viewModel.setPlanNow(it == 0) },
+                modifier = Modifier.gutter(),
+            )
+            Spacer(Modifier.height(9.dp))
             Text(
-                "You can set that up whenever you like, from Settings. Until it exists, Home " +
-                    "shows what you spent without a line to beat.",
+                "Until the plan exists, Home shows what you spent without a line to beat.",
                 style = type.footnote,
                 color = palette.faint,
                 modifier = Modifier.gutter(),
