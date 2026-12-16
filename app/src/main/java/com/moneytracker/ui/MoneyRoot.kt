@@ -68,6 +68,15 @@ private fun MainApp(openTxId: Long?) {
         if (openTxId != null) nav.navigate("$ENTRY_ROUTE?id=$openTxId")
     }
 
+    // Setup ended on "Set it up now": open the plan once, over Home, so Back lands on Home.
+    val container = container()
+    LaunchedEffect(Unit) {
+        if (container.state.get(StateKeys.OPEN_PLAN_ONCE) == "1") {
+            container.state.remove(StateKeys.OPEN_PLAN_ONCE)
+            nav.navigate("settings/plan")
+        }
+    }
+
     val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route
     val onTab = TopLevel.tabs.any { it.route == currentRoute }
 
@@ -78,6 +87,7 @@ private fun MainApp(openTxId: Long?) {
                     onUncategorised = { nav.navigate(TopLevel.ACTIVITY.route) },
                     onPlan = { nav.navigate("settings/plan") },
                     onSettings = { nav.navigate(TopLevel.SETTINGS.route) },
+                    onReminders = { nav.navigate("settings/permissions") },
                     onAllActivity = { nav.navigate(TopLevel.ACTIVITY.route) },
                     onOpenTransaction = { id -> nav.navigate("$ENTRY_ROUTE?id=$id") },
                 )

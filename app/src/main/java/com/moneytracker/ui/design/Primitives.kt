@@ -33,6 +33,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -461,10 +463,15 @@ fun SerifInput(
      * which is why the name and account fields switch it on.
      */
     fill: Boolean = false,
+    /** How the text is shown while typing, without changing what is stored. */
+    visualTransformation: VisualTransformation = VisualTransformation.None,
 ) {
     val palette = LocalMoney.current
     val type = LocalMoneyType.current
-    val textStyle = (style ?: type.amount).copy(color = palette.ink)
+    // A colour the caller chose wins (an owed card is red, a deposit is dim); otherwise ink.
+    val textStyle = (style ?: type.amount).let {
+        if (it.color == Color.Unspecified) it.copy(color = palette.ink) else it
+    }
     Row(modifier, verticalAlignment = Alignment.Bottom) {
         if (prefix != null) {
             Text(prefix, style = textStyle.copy(color = palette.faint))
@@ -476,11 +483,13 @@ fun SerifInput(
             textStyle = textStyle,
             singleLine = true,
             cursorBrush = SolidColor(palette.accent),
+            visualTransformation = visualTransformation,
             keyboardOptions = KeyboardOptions(
                 keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text,
             ),
             decorationBox = { inner ->
-                Box {
+                val end = textStyle.textAlign == TextAlign.End
+                Box(contentAlignment = if (end) Alignment.CenterEnd else Alignment.TopStart) {
                     if (value.isEmpty()) {
                         Text(placeholder, style = textStyle.copy(color = palette.faint))
                     }

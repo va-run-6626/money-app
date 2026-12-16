@@ -6,7 +6,17 @@ name: Settings
 - extendedWaitUntil:
     visible: "(?i)spent this month"
     timeout: 30000
-- tapOn: "∙∙∙"
+# The bell at the top of Home opens reminders.
+- tapOn: "Reminders"
+- extendedWaitUntil:
+    visible: "Reminders & permissions"
+    timeout: 10000
+- back
+- extendedWaitUntil:
+    visible: "(?i)spent this month"
+    timeout: 10000
+# The initial beside it opens Settings.
+- tapOn: "Settings"
 - waitForAnimationToEnd
 # Fails here if the tap missed, rather than saving a picture of the wrong screen.
 - extendedWaitUntil:

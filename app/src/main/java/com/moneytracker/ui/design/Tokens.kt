@@ -27,6 +27,8 @@ data class MoneyPalette(
     val accentQuiet: Color = Color(0xFFC9A961),
     val good: Color = Color(0xFF5FB487),
     val owed: Color = Color(0xFFD96A5E),
+    /** A small surface lifted off the page: the avatar on Home. */
+    val raised: Color = Color(0xFF1A1A1C),
 ) {
     /** Divides sections, and bleeds to both screen edges. */
     val hairline: Color get() = ink.copy(alpha = 0.07f)

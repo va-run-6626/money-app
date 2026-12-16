@@ -1,6 +1,15 @@
 package com.moneytracker.ui.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.sp
+import com.moneytracker.data.repo.StateKeys
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -62,6 +71,7 @@ fun HomeScreen(
     onUncategorised: () -> Unit,
     onPlan: () -> Unit,
     onSettings: () -> Unit,
+    onReminders: () -> Unit,
     onAllActivity: () -> Unit,
     onOpenTransaction: (Long) -> Unit,
 ) {
@@ -70,6 +80,8 @@ fun HomeScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val palette = LocalMoney.current
     val type = LocalMoneyType.current
+    val name by remember(container) { container.state.observe(StateKeys.PROFILE_NAME) }
+        .collectAsStateWithLifecycle(initialValue = null)
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val report: MonthReport? = if (tab == 0) state.report else state.wholeMonth
@@ -89,14 +101,31 @@ fun HomeScreen(
                     color = palette.muted,
                     modifier = Modifier.weight(1f),
                 )
+                // The bell opens reminders; your initial opens Settings.
                 Box(
                     Modifier
                         .size(26.dp)
-                        .border(1.dp, palette.outline, CircleShape)
-                        .clickable(onClick = onSettings),
+                        .clickable(onClick = onReminders)
+                        .semantics { contentDescription = "Reminders" },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("∙∙∙", style = type.footnote, color = palette.muted)
+                    Bell(palette.muted)
+                }
+                Spacer(Modifier.width(14.dp))
+                Box(
+                    Modifier
+                        .size(26.dp)
+                        .background(palette.raised, CircleShape)
+                        .border(1.dp, palette.ink.copy(alpha = 0.1f), CircleShape)
+                        .clickable(onClick = onSettings)
+                        .semantics { contentDescription = "Settings" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        initialOf(name),
+                        style = type.footnote.copy(fontSize = 10.5.sp),
+                        color = palette.muted,
+                    )
                 }
             }
 
@@ -310,5 +339,34 @@ private fun GroupMeters(report: MonthReport) {
                 )
             }
         }
+    }
+}
+
+/** The first letter of the name you gave at setup, or a dot when there is none. */
+private fun initialOf(name: String?): String =
+    name?.trim()?.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "·"
+
+/** The bell from the design, drawn rather than shipped as an icon font. */
+@Composable
+private fun Bell(color: Color) {
+    Canvas(Modifier.size(16.dp)) {
+        val u = size.width / 18f
+        val stroke = Stroke(width = 1.2f * u, join = StrokeJoin.Round)
+        val body = Path().apply {
+            moveTo(4.5f * u, 7.2f * u)
+            cubicTo(4.5f * u, 4.7f * u, 6.5f * u, 2.7f * u, 9f * u, 2.7f * u)
+            cubicTo(11.5f * u, 2.7f * u, 13.5f * u, 4.7f * u, 13.5f * u, 7.2f * u)
+            cubicTo(13.5f * u, 10.6f * u, 14.7f * u, 11.5f * u, 14.7f * u, 11.5f * u)
+            lineTo(3.3f * u, 11.5f * u)
+            cubicTo(3.3f * u, 11.5f * u, 4.5f * u, 10.6f * u, 4.5f * u, 7.2f * u)
+            close()
+        }
+        drawPath(body, color, style = stroke)
+        val clapper = Path().apply {
+            moveTo(7.4f * u, 14f * u)
+            cubicTo(7.6f * u, 14.7f * u, 8.3f * u, 15.2f * u, 9f * u, 15.2f * u)
+            cubicTo(9.7f * u, 15.2f * u, 10.4f * u, 14.7f * u, 10.6f * u, 14f * u)
+        }
+        drawPath(clapper, color, style = Stroke(width = 1.2f * u))
     }
 }
