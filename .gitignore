@@ -28,3 +28,6 @@ samples/sms_samples_private.txt
 
 # One-off import scripts: they carry real figures from a private spreadsheet.
 tools/
+
+# Emulator screenshots are only for comparing with the design; never commit them.
+screens-out/

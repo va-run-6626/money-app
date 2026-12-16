@@ -8,24 +8,48 @@ name: Settings
     timeout: 30000
 - tapOn: "∙∙∙"
 - waitForAnimationToEnd
+# Fails here if the tap missed, rather than saving a picture of the wrong screen.
+- extendedWaitUntil:
+    visible: "Start fresh"
+    timeout: 10000
 - takeScreenshot: screen-16-settings
 - tapOn: "Plan"
 - waitForAnimationToEnd
+# Fails here if the tap missed, rather than saving a picture of the wrong screen.
+- extendedWaitUntil:
+    visible: "Planned to go out this month"
+    timeout: 10000
 - takeScreenshot: screen-17-plan
 - back
 - tapOn: "Capture & permissions"
 - waitForAnimationToEnd
+# Fails here if the tap missed, rather than saving a picture of the wrong screen.
+- extendedWaitUntil:
+    visible: "Reminders & permissions"
+    timeout: 10000
 - takeScreenshot: screen-18-permissions
 - back
 - tapOn: "Auto-categorize rules"
 - waitForAnimationToEnd
+# Fails here if the tap missed, rather than saving a picture of the wrong screen.
+- extendedWaitUntil:
+    visible: "No merchant rules yet"
+    timeout: 10000
 - takeScreenshot: screen-19-merchant-rules
 - back
 - tapOn: "Backup & restore"
 - waitForAnimationToEnd
+# Fails here if the tap missed, rather than saving a picture of the wrong screen.
+- extendedWaitUntil:
+    visible: "Backup folder"
+    timeout: 10000
 - takeScreenshot: screen-20-backup
 - back
 - tapOn: "How this works"
 - waitForAnimationToEnd
+# Fails here if the tap missed, rather than saving a picture of the wrong screen.
+- extendedWaitUntil:
+    visible: "Three ways a payment gets in"
+    timeout: 10000
 - takeScreenshot: screen-21-help
 - back

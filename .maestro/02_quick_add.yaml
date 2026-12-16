@@ -6,15 +6,16 @@ name: Quick add
 - extendedWaitUntil:
     visible: "(?i)spent this month"
     timeout: 30000
-# The centre button has no label to find it by, so tap where it sits in the bar.
+# The centre button has no label to find it by, so tap where it sits in the bar
+# (centre at about 808 of 844 dp in the full frame).
 - tapOn:
-    point: "50%,92%"
+    point: "50%,96%"
 - runFlow:
     when:
       notVisible: "(?i)quick add"
     commands:
       - tapOn:
-          point: "50%,89%"
+          point: "50%,95%"
 - extendedWaitUntil:
     visible: "(?i)quick add"
     timeout: 10000
@@ -29,13 +30,13 @@ name: Quick add
     visible: "(?i)spent this month"
     timeout: 10000
 - tapOn:
-    point: "50%,92%"
+    point: "50%,96%"
 - runFlow:
     when:
       notVisible: "(?i)quick add"
     commands:
       - tapOn:
-          point: "50%,89%"
+          point: "50%,95%"
 - extendedWaitUntil:
     visible: "(?i)quick add"
     timeout: 10000
@@ -48,13 +49,13 @@ name: Quick add
     visible: "(?i)spent this month"
     timeout: 10000
 - tapOn:
-    point: "50%,92%"
+    point: "50%,96%"
 - runFlow:
     when:
       notVisible: "(?i)quick add"
     commands:
       - tapOn:
-          point: "50%,89%"
+          point: "50%,95%"
 - extendedWaitUntil:
     visible: "(?i)quick add"
     timeout: 10000

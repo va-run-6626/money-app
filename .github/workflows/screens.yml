@@ -7,8 +7,6 @@ name: Screens on emulator
 
 on:
   push:
-    # The screens branch only holds the screenshots this workflow publishes.
-    branches-ignore: [screens]
   workflow_dispatch:
 
 concurrency:
@@ -19,9 +17,8 @@ jobs:
   screens:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # Write access is only for publishing the screenshots to the screens branch.
     permissions:
-      contents: write
+      contents: read
     env:
       # The app sends nothing anywhere; keep the test tool quiet too.
       MAESTRO_CLI_NO_ANALYTICS: "1"
@@ -46,9 +43,15 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Install Maestro
+        # A fixed version, so a new Maestro release can't change a run without a commit here.
+        env:
+          MAESTRO_VERSION: 2.14.0
         run: |
           curl -fsSL "https://get.maestro.mobile.dev" | bash
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          installed="$("$HOME/.maestro/bin/maestro" --version | tail -n 1)"
+          echo "Maestro $installed"
+          [ "$installed" = "$MAESTRO_VERSION" ] || { echo "::error::Expected Maestro $MAESTRO_VERSION, got $installed"; exit 1; }
 
       - name: Walk the screens on the emulator
         uses: reactivecircus/android-emulator-runner@v2
@@ -57,7 +60,7 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -skin 1170x2532 -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash .github/emulator/run-screens.sh
 
       - name: Keep the screenshots
@@ -65,12 +68,11 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: screens
-          path: screens-out/
+          path: |
+            screens-out/screens/
+            screens-out/maestro/*.xml
           if-no-files-found: warn
+          # Screenshots are only for comparing with the design, so they are not kept in the
+          # repository and the run's copy is deleted after a few days.
+          retention-days: 3
 
-      # Puts the screenshots on the screens branch so they can be viewed without a download.
-      - name: Publish the screenshots
-        if: always()
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bash .github/emulator/publish-screens.sh
