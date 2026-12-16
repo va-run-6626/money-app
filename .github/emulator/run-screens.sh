@@ -10,6 +10,7 @@ mkdir -p "$OUT/screens" "$OUT/maestro"
 touch "$OUT/.started"
 
 adb wait-for-device
+. "$(dirname "$0")/system-dialogs.sh"
 # The emulator starts with a 1170 x 2532 screen (-skin in the workflow); 480 dpi makes it 390 x 844 dp.
 adb shell wm density 480
 adb shell wm size
@@ -26,6 +27,7 @@ cd "$OUT/screens"
 for flow in "$ROOT"/.maestro/[0-9]*.yaml; do
   name="$(basename "$flow" .yaml)"
   echo "::group::$name"
+  clear_system_dialogs
   if ! maestro test --format junit --output "$OUT/maestro/$name.xml" \
       --debug-output "$OUT/maestro/$name" "$flow"; then
     echo "::error::Flow $name failed"
