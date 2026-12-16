@@ -58,7 +58,7 @@ fun LendingScreen(onBack: () -> Unit, onOpen: (Long) -> Unit, onAdd: () -> Unit)
                 if (state.owedToYou.isEmpty()) {
                     "nobody owes you anything right now"
                 } else {
-                    "across ${Lending.people(state.people)} · oldest is ${state.oldestDays ?: 0} days old"
+                    "across ${Lending.people(state.people)} · ${oldestText(state.oldestDays ?: 0L)}"
                 },
                 style = type.secondary,
                 color = palette.dim,
@@ -180,4 +180,10 @@ private fun LendingRow(
             Text(action, style = type.caption, color = palette.accent, modifier = Modifier.clickable(onClick = onAction))
         }
     }
+}
+
+internal fun oldestText(days: Long): String = when (days) {
+    0L -> "the oldest is from today"
+    1L -> "oldest is 1 day old"
+    else -> "oldest is $days days old"
 }

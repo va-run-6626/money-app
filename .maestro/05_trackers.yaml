@@ -100,12 +100,12 @@ name: Trackers
     element: "Save it"
 - tapOn: "Save it"
 - extendedWaitUntil:
-    visible: "Demo friend"
+    visible: "Demo friend.*"
     timeout: 10000
 - assertVisible: "nothing back yet"
 - assertVisible: "Nudge"
 - takeScreenshot: screen-26-lending
-- tapOn: "Demo friend"
+- tapOn: "Demo friend.*"
 - extendedWaitUntil:
     visible: "(?i)coming back"
     timeout: 10000
@@ -117,9 +117,11 @@ name: Trackers
 - scrollUntilVisible:
     element: "Log what came back"
 - tapOn: "Log what came back"
-- extendedWaitUntil:
-    visible: "₹1,000 of ₹3,000 came back"
-    timeout: 10000
+- scrollUntilVisible:
+    element: "Still out"
+- assertVisible: "₹2,000"
+- scrollUntilVisible:
+    element: "₹1,000 of ₹3,000 came back"
 - back
 - extendedWaitUntil:
     visible: "Mark settled"
