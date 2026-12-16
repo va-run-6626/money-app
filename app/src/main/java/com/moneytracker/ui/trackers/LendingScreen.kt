@@ -152,13 +152,13 @@ private fun LendingRow(
     Column(Modifier.fillMaxWidth()) {
         if (divider) Rule(faint = true)
         Column(Modifier.fillMaxWidth().clickable(onClick = onOpen).gutter().padding(top = 14.dp)) {
-            Row(verticalAlignment = Alignment.Bottom) {
+            Row(verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
                     Text(line.lending.person, style = type.row, color = palette.ink)
                     Text(
                         listOfNotNull(line.lending.what?.takeIf { it.isNotBlank() }, since).joinToString(" · "),
-                        style = type.caption,
-                        color = palette.faint,
+                        style = type.footnote,
+                        color = palette.dim,
                     )
                 }
                 Spacer(Modifier.width(10.dp))
@@ -173,11 +173,11 @@ private fun LendingRow(
         Row(Modifier.fillMaxWidth().gutter().padding(top = 8.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 Lending.progress(line.standing, { Money.format(it) }, theyOwe),
-                style = type.caption,
+                style = type.footnote,
                 color = palette.faint,
                 modifier = Modifier.weight(1f),
             )
-            Text(action, style = type.caption, color = palette.accent, modifier = Modifier.clickable(onClick = onAction))
+            Text(action, style = type.footnote, color = palette.accent, modifier = Modifier.clickable(onClick = onAction))
         }
     }
 }

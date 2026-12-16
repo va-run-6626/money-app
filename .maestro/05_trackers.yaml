@@ -89,9 +89,10 @@ name: Trackers
 - tapOn: "Person"
 - inputText: "Demo friend"
 - hideKeyboard
-- tapOn: "What for"
+- tapOn: "What it was for"
 - inputText: "train ticket"
 - hideKeyboard
+- assertVisible: "Demo friend"
 - tapOn: "Amount owed"
 - inputText: "3000"
 - hideKeyboard
@@ -100,12 +101,12 @@ name: Trackers
     element: "Save it"
 - tapOn: "Save it"
 - extendedWaitUntil:
-    visible: "Demo friend.*"
+    visible: "Demo friend"
     timeout: 10000
 - assertVisible: "nothing back yet"
 - assertVisible: "Nudge"
 - takeScreenshot: screen-26-lending
-- tapOn: "Demo friend.*"
+- tapOn: "Demo friend"
 - extendedWaitUntil:
     visible: "(?i)coming back"
     timeout: 10000

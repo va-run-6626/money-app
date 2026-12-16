@@ -87,7 +87,7 @@ fun LendingEditorScreen(lendingId: Long?, onBack: () -> Unit, onDone: () -> Unit
             InputRow("Who", "a name, or what it was for", form.person, "Person", "Name", numeric = false) { v ->
                 viewModel.update { it.copy(person = v.take(40)) }
             }
-            InputRow("What for", "optional", form.what, "What for", "Train ticket", numeric = false) { v ->
+            InputRow("What for", "optional", form.what, "What it was for", "Train ticket", numeric = false) { v ->
                 viewModel.update { it.copy(what = v.take(60)) }
             }
             InputRow("Amount", "the whole amount owed", form.amount, "Amount owed", "₹0", grouped = true) { v ->
