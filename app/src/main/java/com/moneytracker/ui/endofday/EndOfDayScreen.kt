@@ -124,11 +124,21 @@ fun EndOfDayScreen(
                         val back = owed.backTodayMinor
                         LedgerRow(
                             name = owed.line.lending.person,
-                            sub = Money.format(roundRupee(owed.line.standing.outstandingMinor)) + " still out",
+                            sub = if (owed.settled) {
+                            "paid back in full"
+                        } else {
+                            Money.format(roundRupee(owed.line.standing.outstandingMinor)) + " still out"
+                        },
                             amount = if (back > 0) "+" + Money.format(back) else "Add",
                             amountColor = if (back > 0) palette.accent else palette.dim,
                             flagged = back > 0,
-                            onClick = { onLending(owed.line.lending.id) },
+                            onClick = {
+                            val payback = owed.lastBackTodayId
+                            when {
+                                !owed.settled -> onLending(owed.line.lending.id)
+                                payback != null -> onOpenTransaction(payback)
+                            }
+                        },
                         )
                         Rule(faint = true)
                     }

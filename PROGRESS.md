@@ -1100,5 +1100,9 @@ also settles the note above: quick add's save path is exercised end to end, twic
 - **Emulator**: flow 07 opens the nudge from the shade, taps an amount and finds it in Activity,
   then opens the end-of-day screen and closes the day. The run now grants the notification
   permission after install.
+- **After review**: the under/over line holds daily spending (and payments still waiting for a
+  category) against the day type's amount, since bills, fun and one-offs have their own plans;
+  a friend who paid back in full today stays on the list as "paid back in full", and the row
+  opens that payback; the screen opens once per tap, over Home, not again on rotation.
 - Not checked yet: the nudge's timing on a real phone (four to seven minutes after leaving the
   app). That needs one real-phone check.

@@ -340,7 +340,9 @@ private fun MainApp(openTxId: Long?, openEndOfDay: String?) {
             }
             composable(END_OF_DAY_ROUTE) {
                 EndOfDayScreen(
-                    onClose = { nav.popBackStack() },
+                    // Only this screen: a Back pressed while the day is being saved has already
+                    // left it, and Home must stay.
+                    onClose = { nav.popBackStack(END_OF_DAY_ROUTE, inclusive = true) },
                     onLending = { id -> nav.navigate("$LENDING_EDIT_ROUTE?id=$id") },
                     onMoneyIn = { nav.navigate("$QUICK_ADD_ROUTE?inflow=true") },
                     onOpenTransaction = { id -> nav.navigate("$ENTRY_ROUTE?id=$id") },

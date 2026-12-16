@@ -7,7 +7,7 @@ import com.moneytracker.data.repo.StateKeys
 import com.moneytracker.di.AppContainer
 import com.moneytracker.domain.MoneyClock
 import com.moneytracker.domain.PlanCalculator
-import com.moneytracker.domain.model.CategoryGroup
+import com.moneytracker.domain.nudge.EndOfDay
 import com.moneytracker.domain.model.TxKind
 import com.moneytracker.ui.trackers.LendingLine
 import com.moneytracker.ui.trackers.lendingLines
@@ -18,7 +18,15 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** One person who owes you, with what is still out and what came back today. */
-data class OwedToday(val line: LendingLine, val backTodayMinor: Long)
+data class OwedToday(
+    val line: LendingLine,
+    val backTodayMinor: Long,
+    /** Today's latest payback, which a settled lending's row opens. */
+    val lastBackTodayId: Long? = null,
+) {
+    /** Paid back in full: the lending editor no longer opens it. */
+    val settled: Boolean get() = line.lending.settledAt != null || line.standing.cleared
+}
 
 data class EndOfDayState(
     val loaded: Boolean = false,
@@ -53,14 +61,16 @@ class EndOfDayViewModel(private val container: AppContainer) : ViewModel() {
         // is the day the row matters most.
         val owed = lendingLines(lendings.filter { it.theyOwe }, transactions)
             .map { line ->
+                val back = todays.filter { it.lendingId == line.lending.id && it.inflow }
                 OwedToday(
                     line = line,
-                    backTodayMinor = todays
-                        .filter { it.lendingId == line.lending.id && it.inflow }
-                        .sumOf { it.amountMinor },
+                    backTodayMinor = back.sumOf { it.amountMinor },
+                    lastBackTodayId = back.maxByOrNull { it.occurredAt }?.id,
                 )
             }
-            .filter { (it.line.lending.settledAt == null && !it.line.standing.cleared) || it.backTodayMinor > 0 }
+            .filter {
+                EndOfDay.showsLending(it.line.lending.settledAt != null, it.line.standing.cleared, it.backTodayMinor)
+            }
         val spending = todays.filter { it.kind == TxKind.SPENDING }.sortedByDescending { it.occurredAt }
         val otherIn = todays
             .filter { it.kind == TxKind.MONEY_IN && it.inflow && it.lendingId == null }
@@ -74,11 +84,7 @@ class EndOfDayViewModel(private val container: AppContainer) : ViewModel() {
             otherIn = otherIn,
             spending = spending,
             spentMinor = spending.sumOf { it.amountMinor },
-            // The day type's amount is the daily budget only: bills, fun and one-offs have plans
-            // of their own. Payments still waiting for a category count, as Home counts them.
-            dailySpentMinor = spending
-                .filter { it.categoryGroup == null || it.categoryGroup == CategoryGroup.DAILY }
-                .sumOf { it.amountMinor },
+            dailySpentMinor = EndOfDay.dailySpent(spending.map { it.categoryGroup to it.amountMinor }),
             todayPlanMinor = PlanCalculator.dailyPlanRange(today, today, plan).takeIf { it > 0 },
             dayTypeName = dayType?.name,
         )
