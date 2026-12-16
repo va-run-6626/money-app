@@ -142,11 +142,11 @@ fun MonthScreen() {
                     Modifier.fillMaxWidth().gutter().padding(top = 9.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text("1", style = type.caption, color = palette.faint)
+                    Text("1", style = type.secondary, color = palette.muted)
                     if (state.hasPlan) {
-                        Text("dashed — your average day", style = type.caption, color = palette.faint)
+                        Text("dashed — your average day", style = type.secondary, color = palette.muted)
                     }
-                    Text("${state.month.lengthOfMonth()}", style = type.caption, color = palette.faint)
+                    Text("${state.month.lengthOfMonth()}", style = type.secondary, color = palette.muted)
                 }
                 Spacer(Modifier.height(18.dp))
             } else {
