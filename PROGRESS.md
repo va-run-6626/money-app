@@ -891,15 +891,16 @@ own app displays.
   `creditLimitMinor` was built as the latter. The card bill screen uses it as the former, so with
   ₹3,500 in the field and ₹17,500 owed it would report 500% used. Both numbers need to exist.
 - **"Is the money there?" is the wrong test for this user.** The card is paid when salary lands,
-  not out of today's balance. Cash on hand is a few hundred rupees in each account; the useful question
-  is whether the salary will cover the bill, not whether the current balance does.
+  not out of today's balance. Cash on hand can be a few hundred rupees in each account; the useful
+  question is whether the salary will cover the bill, not whether the current balance does.
 - **The salary window is unsettled**: the sheet says "lands between the 10th and 20th, planned on
   the 17th" and November's did land on the 17th; the user said "any day between the 1st and 20th".
 
 ### The sheet is already behind
 
-On 10 December the sheet says the card owes ₹17,500. The card itself says ₹18,660.00. That gap
-is a day or two of unentered spending, which is the entire reason this app exists.
+On 10 December the sheet said the card owed one figure and the card itself said a larger one, a
+gap of about ₹1,200. That gap is a day or two of unentered spending, which is the entire reason
+this app exists.
 
 ---
 
@@ -928,20 +929,21 @@ would have silently dropped a loan.
 
 ### The sheet is in the app
 
-`tools/import_sheet.py` builds a restore file from the the spreadsheet sheet. Four accounts with
-their 9 December balances, the whole plan, the brother's loan, EPF, and two goals. Loaded through
-the app's own restore path rather than new import code, so nothing untested touches the database.
+A one-off import script — kept out of this repository, since it carries real figures — builds a
+restore file from the spreadsheet: four accounts with their 9 December balances, the whole plan, a
+personal loan, EPF, and two goals. Loaded through the app's own restore path rather than new
+import code, so nothing untested touches the database.
 
 The one thing deliberately left out is the daily transaction history. The sheet's rows cannot be
-replayed without guessing: on 25 November it shows Daily ₹700 and Pass-through ₹200 with no
-"paid by" marked, so Slice should fall ₹900 — the sheet says it fell ₹500, which is ₹700 − ₹200.
+replayed without guessing: one row shows Daily ₹700 and Pass-through ₹200 with no "paid by"
+marked, so Slice should fall ₹900 — the sheet says it fell ₹500, which is ₹700 − ₹200.
 The pass-through is folded inside Daily on that row and was card-paid. A ledger that disagrees
 with its own source is worse than a short one, so balances are set as of 9 December and the
 history is still a question.
 
-Verified on the phone: Home reads ₹12,000 under plan with 21 days left, Daily ₹0 of ₹1,500
-(which is exactly the ten elapsed days of near, far and Sunday rates), Bills ₹0 of ₹9,000, and
-the card's own line has tripped.
+Verified on the phone: Home reads under plan with 21 days left, Daily ₹0 of the elapsed-day total
+(exactly the ten elapsed days of the near, far and Sunday rates), Bills ₹0 of the month's bill
+total, and the card's own line has tripped.
 
 A copy of the database as it was before the import is in the session scratchpad.
 

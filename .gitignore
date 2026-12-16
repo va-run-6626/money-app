@@ -25,3 +25,6 @@ output.json
 
 # Local SMS samples (real messages — keep them off git unless masked on purpose)
 samples/sms_samples_private.txt
+
+# One-off import scripts: they carry real figures from a private spreadsheet.
+tools/
