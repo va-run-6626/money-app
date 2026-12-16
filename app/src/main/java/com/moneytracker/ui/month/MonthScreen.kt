@@ -424,6 +424,8 @@ private fun Comparison(comparison: MonthComparison, isCurrent: Boolean) {
         when {
             !isCurrent -> "Both months, whole"
             comparison.throughDay <= 1 -> "The first day of each month"
+            comparison.previousThroughDay < comparison.throughDay ->
+                "Days 1 to ${comparison.throughDay}, against all of " + before.format(monthName)
             else -> "Days 1 to ${comparison.throughDay} of each month"
         },
         style = type.footnote,

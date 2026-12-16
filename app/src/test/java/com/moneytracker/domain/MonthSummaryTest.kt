@@ -168,4 +168,57 @@ class MonthSummaryTest {
         assertEquals(1_500_00, short.movedToSavings)
         assertEquals(19_000_00, short.kept)
     }
+
+    @Test
+    fun `a finished short month is set against the whole of the month before`() {
+        val january = YearMonth.of(2027, 1)
+        val february = YearMonth.of(2027, 2)
+        val c = MonthSummary.againstLast(
+            month = february,
+            underWay = false,
+            today = 5,
+            monthLines = listOf(spend(10_000, CategoryGroup.DAILY, february, 28)),
+            previousLines = listOf(
+                spend(20_000, CategoryGroup.DAILY, january, 3),
+                spend(30_000, CategoryGroup.DAILY, january, 30),
+                spend(40_000, CategoryGroup.FUN, january, 31),
+            ),
+        )
+        assertEquals(28, c.throughDay)
+        assertEquals(10_000L, c.totalNow)
+        assertEquals(90_000L, c.totalBefore)
+        assertEquals(50_000L, c.rows.first { it.group == CategoryGroup.DAILY }.before)
+    }
+
+    @Test
+    fun `a month under way counts only the same days of the month before`() {
+        val c = MonthSummary.againstLast(
+            month = december,
+            underWay = true,
+            today = 10,
+            monthLines = listOf(spend(5_000, CategoryGroup.DAILY, december, 9)),
+            previousLines = listOf(
+                spend(7_000, CategoryGroup.DAILY, november, 10),
+                spend(9_000, CategoryGroup.DAILY, november, 11),
+            ),
+        )
+        assertEquals(10, c.throughDay)
+        assertEquals(10, c.previousThroughDay)
+        assertEquals(7_000L, c.totalBefore)
+    }
+
+    @Test
+    fun `on the 31st a shorter month before counts whole`() {
+        val march = YearMonth.of(2027, 3)
+        val february = YearMonth.of(2027, 2)
+        val c = MonthSummary.againstLast(
+            month = march,
+            underWay = true,
+            today = 31,
+            monthLines = emptyList(),
+            previousLines = listOf(spend(6_000, CategoryGroup.BILLS, february, 28)),
+        )
+        assertEquals(28, c.previousThroughDay)
+        assertEquals(6_000L, c.totalBefore)
+    }
 }

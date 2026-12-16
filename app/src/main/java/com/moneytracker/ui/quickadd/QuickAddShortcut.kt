@@ -21,6 +21,8 @@ object QuickAddShortcut {
         // A launcher that refuses (rate limits, a locked user) costs the shortcut, not the app.
         runCatching {
             if (on) {
+                // Already there and enabled: leave it, so a background start costs no launcher call.
+                if (manager.dynamicShortcuts.any { it.id == ID && it.isEnabled }) return@runCatching
                 val intent = Intent(context, QuickAddActivity::class.java)
                     .setAction(Intent.ACTION_VIEW)
                 val shortcut = ShortcutInfo.Builder(context, ID)
@@ -29,9 +31,14 @@ object QuickAddShortcut {
                     .setIcon(Icon.createWithResource(context, R.drawable.ic_notification))
                     .setIntent(intent)
                     .build()
+                // First bring back a home-screen copy that switching off disabled: Android will
+                // not set a shortcut whose id is disabled.
+                runCatching { manager.enableShortcuts(listOf(ID)) }
                 manager.dynamicShortcuts = listOf(shortcut)
             } else {
                 manager.removeDynamicShortcuts(listOf(ID))
+                // A copy dragged onto the home screen stays until it is disabled as well.
+                manager.disableShortcuts(listOf(ID), context.getString(R.string.quick_add_off))
             }
         }
     }

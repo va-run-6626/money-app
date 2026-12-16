@@ -130,13 +130,12 @@ class MonthViewModel(container: AppContainer) : ViewModel() {
 
         // A month still under way is set against the same days of the one before; a finished
         // month against the whole of the one before.
-        val compareThrough = if (isCurrent) MoneyClock.dayOfMonth(now) else month.lengthOfMonth()
-        val comparison = MonthSummary.compare(
+        val comparison = MonthSummary.againstLast(
             month = month,
-            previous = previousMonth,
-            throughDay = compareThrough,
-            nowLines = MonthSummary.upToDay(rows, compareThrough),
-            beforeLines = MonthSummary.upToDay(byMonth[previousMonth].orEmpty(), compareThrough),
+            underWay = isCurrent,
+            today = MoneyClock.dayOfMonth(now),
+            monthLines = rows,
+            previousLines = byMonth[previousMonth].orEmpty(),
         )
 
         return MonthState(
