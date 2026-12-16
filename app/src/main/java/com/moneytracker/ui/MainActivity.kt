@@ -12,6 +12,7 @@ import com.moneytracker.BuildConfig
 import com.moneytracker.capture.Notifier
 import com.moneytracker.MoneyApp
 import com.moneytracker.nudge.NudgeCheck
+import com.moneytracker.nudge.PaymentWatchService
 import com.moneytracker.ui.theme.MoneyTheme
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +20,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
+    override fun onStart() {
+        super.onStart()
+        // Started here rather than in Application.onCreate: a process woken by a broadcast is in
+        // the background, where starting a foreground service throws.
+        val app = applicationContext as? MoneyApp
+        app?.container?.scope?.launch { PaymentWatchService.startIfWanted(app) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)

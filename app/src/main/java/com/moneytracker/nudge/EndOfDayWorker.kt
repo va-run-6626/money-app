@@ -10,6 +10,7 @@ import com.moneytracker.MoneyApp
 import com.moneytracker.capture.Notifier
 import com.moneytracker.data.repo.StateKeys
 import com.moneytracker.domain.MoneyClock
+import com.moneytracker.domain.nudge.EndOfDay
 import java.time.LocalTime
 import java.util.concurrent.TimeUnit
 
@@ -35,25 +36,35 @@ class EndOfDayWorker(context: Context, params: WorkerParameters) :
         private const val NAME = "end-of-day"
 
         /** Half past nine: late enough that the day is done, early enough to still be awake. */
-        val ASK_AT: LocalTime = LocalTime.of(21, 30)
+        val ASK_AT: LocalTime get() = EndOfDay.ASK_AT
 
         fun schedule(context: Context) {
             val request = PeriodicWorkRequestBuilder<EndOfDayWorker>(1, TimeUnit.DAYS)
                 .setInitialDelay(millisUntilNextAsk(MoneyClock.now()), TimeUnit.MILLISECONDS)
                 .build()
+            // KEEP on every launch, so a run that is about to fire is never pushed back. But KEEP
+            // also kept the first anchor forever: installs that scheduled this before the ask was
+            // aimed at half past nine stayed pinned to whenever it was first enqueued. UPDATE does
+            // not fix that, because WorkManager keeps the old enqueue time and period count and
+            // ignores the new initial delay once the work has run. So the work is cancelled and
+            // enqueued afresh exactly once per anchor, recorded below, and kept after that.
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val reanchor = prefs.getString(KEY_ANCHOR, null) != ANCHOR
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
+                if (reanchor) ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE else ExistingPeriodicWorkPolicy.KEEP,
                 request,
             )
+            if (reanchor) prefs.edit().putString(KEY_ANCHOR, ANCHOR).apply()
         }
 
-        /** How long from [now] until the next 21:30 in Asia/Kolkata, wherever the phone thinks it is. */
-        fun millisUntilNextAsk(now: Long): Long {
-            val here = MoneyClock.zoned(now)
-            val todayAsk = here.toLocalDate().atTime(ASK_AT).atZone(MoneyClock.ZONE)
-            val next = if (here.isBefore(todayAsk)) todayAsk else todayAsk.plusDays(1)
-            return next.toInstant().toEpochMilli() - now
-        }
+        private const val PREFS = "scheduled_work"
+        private const val KEY_ANCHOR = "end_of_day_anchor"
+
+        /** Change this whenever [ASK_AT] changes, so existing installs move to the new time once. */
+        private val ANCHOR: String get() = "at-$ASK_AT"
+
+        /** How long from [now] until the next 21:30; the rule itself lives in [EndOfDay]. */
+        fun millisUntilNextAsk(now: Long): Long = EndOfDay.millisUntilNextAsk(now)
     }
 }

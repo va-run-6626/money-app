@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.moneytracker.MoneyApp
 import com.moneytracker.domain.MoneyClock
 import com.moneytracker.domain.nudge.NudgeRules
 import kotlinx.coroutines.CoroutineScope
@@ -30,11 +31,26 @@ object NudgeAlarm {
     val INTERVAL_MS: Long = NudgeRules.SETTLE_MS
 
     fun schedule(context: Context) {
+        scheduleAt(context, MoneyClock.now() + INTERVAL_MS)
+    }
+
+    /**
+     * Books the next look for [atMs], clamped so a stale timestamp cannot schedule the past and
+     * spin, and never further out than one interval.
+     *
+     * RTC_WAKEUP, not RTC: a plain RTC alarm does not wake the phone, so with the screen off it
+     * simply did not fire — the nudge never arrived at all, which is the one case it exists for.
+     * setAndAllowWhileIdle gets through Doze; Android rate-limits it to roughly once every nine
+     * minutes while idle, which is the floor for this path and the reason the watcher exists.
+     */
+    fun scheduleAt(context: Context, atMs: Long) {
         val alarms = context.getSystemService(AlarmManager::class.java) ?: return
+        val now = MoneyClock.now()
+        val at = atMs.coerceIn(now + 1_000, now + INTERVAL_MS)
         runCatching {
-            alarms.set(
-                AlarmManager.RTC,
-                MoneyClock.now() + INTERVAL_MS,
+            alarms.setAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP,
+                at,
                 pendingIntent(context),
             )
         }
@@ -63,14 +79,28 @@ class NudgeAlarmReceiver : BroadcastReceiver() {
         val appContext = context.applicationContext
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
             NudgeAlarm.schedule(appContext)
+            val app = appContext as? MoneyApp
+            if (app != null) {
+                val pendingBoot = goAsync()
+                app.container.scope.launch {
+                    try {
+                        PaymentWatchService.startIfWanted(app)
+                    } finally {
+                        pendingBoot.finish()
+                    }
+                }
+            }
             return
         }
         val pending = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            var booked = false
             try {
-                NudgeCheck.runOnce(appContext)
+                // A run that finishes books its own next look, aimed at the moment the earliest
+                // pending visit qualifies. Booking a flat interval here as well would replace it.
+                booked = NudgeCheck.runOnce(appContext)
             } finally {
-                NudgeAlarm.schedule(appContext)
+                if (!booked) NudgeAlarm.schedule(appContext)
                 pending.finish()
             }
         }
