@@ -150,10 +150,13 @@ private fun MainApp(openTxId: Long?) {
                 arguments = listOf(navArgument("id") { type = NavType.LongType; defaultValue = -1L }),
             ) { entry ->
                 val id = (entry.arguments?.getLong("id") ?: -1L).takeIf { it > 0 }
+                // Leave only while this editor is still on top, so a save or settle that finishes
+                // after back was pressed doesn't close the lending list too.
+                val leaveEditor: () -> Unit = { if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack() }
                 LendingEditorScreen(
                     lendingId = id,
-                    onBack = { nav.popBackStack() },
-                    onDone = { nav.popBackStack() },
+                    onBack = leaveEditor,
+                    onDone = leaveEditor,
                 )
             }
             composable(
