@@ -312,10 +312,12 @@ fun SettingsScreen(
             confirmButton = {
                 TextButton(onClick = {
                     confirmWipe = false
-                    scope.launch {
+                    // The wipe clears the switch back to on, so put the shortcut back to match. It
+                    // runs on the app's own scope: the wipe swaps this screen for setup, which
+                    // would cancel a coroutine started here.
+                    appContainer.scope.launch {
+                        QuickAddShortcut.apply(context.applicationContext, true)
                         appContainer.backup.startFresh()
-                        // The wipe clears the switch back to on; put the shortcut back to match.
-                        QuickAddShortcut.apply(context, true)
                     }
                 }) { Text("Delete everything") }
             },
