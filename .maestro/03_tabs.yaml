@@ -1,0 +1,30 @@
+# The four tabs, and the two screens reached from Accounts.
+appId: com.moneytracker
+name: Tabs
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "(?i)spent this month"
+    timeout: 30000
+- takeScreenshot: screen-10-home
+- tapOn: "Activity"
+- waitForAnimationToEnd
+- takeScreenshot: screen-11-activity
+- tapOn: "Month"
+- waitForAnimationToEnd
+- takeScreenshot: screen-12-month
+- tapOn: "Accounts"
+- waitForAnimationToEnd
+- takeScreenshot: screen-13-accounts
+- scrollUntilVisible:
+    element: "What this month's bill will be"
+- tapOn: "What this month's bill will be"
+- waitForAnimationToEnd
+- takeScreenshot: screen-14-card-bill
+- back
+- scrollUntilVisible:
+    element: "Check these against your bank app"
+- tapOn: "Check these against your bank app"
+- waitForAnimationToEnd
+- takeScreenshot: screen-15-reconcile
+- back

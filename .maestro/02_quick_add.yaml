@@ -1,0 +1,63 @@
+# Quick add from the centre button, two payments, then the full entry screen.
+appId: com.moneytracker
+name: Quick add
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "(?i)spent this month"
+    timeout: 30000
+# The centre button has no label to find it by, so tap where it sits in the bar.
+- tapOn:
+    point: "50%,92%"
+- runFlow:
+    when:
+      notVisible: "(?i)quick add"
+    commands:
+      - tapOn:
+          point: "50%,89%"
+- extendedWaitUntil:
+    visible: "(?i)quick add"
+    timeout: 10000
+- takeScreenshot: screen-08-quick-add
+- tapOn: "4"
+- tapOn: "2"
+- tapOn: "5"
+- takeScreenshot: screen-08b-quick-add-filled
+- tapOn: "Add .*425.*"
+
+- extendedWaitUntil:
+    visible: "(?i)spent this month"
+    timeout: 10000
+- tapOn:
+    point: "50%,92%"
+- runFlow:
+    when:
+      notVisible: "(?i)quick add"
+    commands:
+      - tapOn:
+          point: "50%,89%"
+- extendedWaitUntil:
+    visible: "(?i)quick add"
+    timeout: 10000
+- tapOn: "1"
+- tapOn: "8"
+- tapOn: "5"
+- tapOn: "Add .*185.*"
+
+- extendedWaitUntil:
+    visible: "(?i)spent this month"
+    timeout: 10000
+- tapOn:
+    point: "50%,92%"
+- runFlow:
+    when:
+      notVisible: "(?i)quick add"
+    commands:
+      - tapOn:
+          point: "50%,89%"
+- extendedWaitUntil:
+    visible: "(?i)quick add"
+    timeout: 10000
+- tapOn: "Something else.*"
+- waitForAnimationToEnd
+- takeScreenshot: screen-09-entry

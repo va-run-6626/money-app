@@ -1,0 +1,110 @@
+# The six setup screens, filled in with made-up figures. Runs on a fresh install, so
+# every later flow starts from a ledger with four accounts and a card.
+appId: com.moneytracker
+name: Setup
+---
+- launchApp:
+    clearState: true
+    permissions:
+      all: allow
+- extendedWaitUntil:
+    visible: "(?i)step one of six"
+    timeout: 60000
+- takeScreenshot: screen-01-sign-in
+- tapOn: "Your name"
+- inputText: "Demo"
+- hideKeyboard
+- tapOn: "Continue"
+
+# 2. Accounts
+- extendedWaitUntil:
+    visible: "(?i)step two of six"
+    timeout: 10000
+- tapOn: "What do you call it\\?"
+- inputText: "Demo Bank"
+- hideKeyboard
+- tapOn: "\\+\\s+Add Demo Bank"
+- tapOn: "What do you call it\\?"
+- inputText: "Demo Wallet"
+- hideKeyboard
+- tapOn: "Wallet"
+- tapOn: "\\+\\s+Add Demo Wallet"
+- tapOn: "What do you call it\\?"
+- inputText: "Pocket cash"
+- hideKeyboard
+- tapOn: "Cash"
+- tapOn: "\\+\\s+Add Pocket cash"
+- tapOn: "What do you call it\\?"
+- inputText: "Demo FD"
+- hideKeyboard
+- tapOn: "Deposit"
+- tapOn: "\\+\\s+Add Demo FD"
+- takeScreenshot: screen-02-accounts
+- tapOn: "Continue with .* accounts"
+
+# 3. Roles: Demo Bank is the hub by default; spend from the wallet too.
+- extendedWaitUntil:
+    visible: "(?i)step three of six"
+    timeout: 10000
+- tapOn:
+    text: "Demo Wallet"
+    index: 1
+- takeScreenshot: screen-03-roles
+- tapOn: "Continue"
+
+# 4. Card
+- extendedWaitUntil:
+    visible: "(?i)step four of six"
+    timeout: 10000
+- tapOn: "Yes, one"
+- tapOn: "What you call it"
+- inputText: "Demo Card"
+- hideKeyboard
+- tapOn: "30,000"
+- inputText: "50000"
+- hideKeyboard
+- takeScreenshot: screen-04-card
+- tapOn: "Continue"
+
+# 5. Opening balances: each empty field shows "0", so fill the first one five times.
+- extendedWaitUntil:
+    visible: "(?i)step five of six"
+    timeout: 10000
+- tapOn:
+    text: "0"
+    index: 0
+- inputText: "42000"
+- hideKeyboard
+- tapOn:
+    text: "0"
+    index: 0
+- inputText: "8500"
+- hideKeyboard
+- tapOn:
+    text: "0"
+    index: 0
+- inputText: "1200"
+- hideKeyboard
+- tapOn:
+    text: "0"
+    index: 0
+- inputText: "60000"
+- hideKeyboard
+- tapOn:
+    text: "0"
+    index: 0
+- inputText: "6400"
+- hideKeyboard
+- takeScreenshot: screen-05-balances
+- tapOn: "These are right, continue"
+
+# 6. Ready
+- extendedWaitUntil:
+    visible: "(?i)last step"
+    timeout: 10000
+- takeScreenshot: screen-06-ready
+- tapOn: "Start logging"
+- extendedWaitUntil:
+    visible: "(?i)spent this month"
+    timeout: 15000
+- takeScreenshot: screen-07-home-first-run
