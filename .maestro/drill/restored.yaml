@@ -21,5 +21,10 @@ name: Restored ledger
     timeout: 10000
 - scrollUntilVisible:
     element: "Demo bike loan"
+# Lending lists the friend on its own page, not on Trackers.
 - scrollUntilVisible:
-    element: "Demo friend"
+    element: "Lent to friends"
+- tapOn: "Lent to friends"
+- extendedWaitUntil:
+    visible: "Demo friend"
+    timeout: 10000
