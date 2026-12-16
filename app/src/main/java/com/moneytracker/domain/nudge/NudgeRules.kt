@@ -33,8 +33,24 @@ object NudgeRules {
      */
     const val SETTLE_MS: Long = 4 * 60 * 1000
 
-    /** A payment already recorded this close to the visit means there is nothing to ask about. */
-    const val COVERED_WINDOW_MS: Long = 30 * 60 * 1000
+    /**
+     * The settle window when the watcher is running: thirty seconds. With a service looking every
+     * few seconds there is no scheduler delay to hide behind, so this is the whole of the wait,
+     * and it is set where a nudge still feels like part of the payment rather than a memory test.
+     *
+     * It is short enough that the payment may not have finished clearing, which is why the nudge
+     * offers "Not yet" as well as an amount.
+     */
+    const val FAST_SETTLE_MS: Long = 30_000
+
+    /**
+     * A payment already recorded this close to the visit means there is nothing to ask about.
+     *
+     * Three minutes, not thirty. At thirty a single payment logged by hand silenced every other
+     * payment for the next half hour — pay, log it, pay again at the next shop, and the second one
+     * was never asked about.
+     */
+    const val COVERED_WINDOW_MS: Long = 3 * 60 * 1000
 
     /** Never ask twice inside this window, however many apps were opened. */
     const val QUIET_PERIOD_MS: Long = 10 * 60 * 1000
@@ -53,12 +69,13 @@ object NudgeRules {
         recordedAt: List<Long>,
         lastNudgeAt: Long?,
         now: Long,
+        settleMs: Long = SETTLE_MS,
     ): AppVisit? {
         if (lastNudgeAt != null && now - lastNudgeAt < QUIET_PERIOD_MS) return null
 
         return visits
             .filter { it.lengthMs >= MIN_VISIT_MS }
-            .filter { now - it.endedAt >= SETTLE_MS }
+            .filter { now - it.endedAt >= settleMs }
             .filter { now - it.endedAt <= STALE_AFTER_MS }
             .filterNot { visit ->
                 recordedAt.any { recorded ->

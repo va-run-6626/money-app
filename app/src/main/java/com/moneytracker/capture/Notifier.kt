@@ -1,5 +1,6 @@
 package com.moneytracker.capture
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -12,6 +13,7 @@ import com.moneytracker.di.AppContainer
 import com.moneytracker.domain.Money
 import com.moneytracker.ui.MainActivity
 import com.moneytracker.nudge.NudgeAnswerReceiver
+import com.moneytracker.nudge.PaymentWatchService
 import com.moneytracker.ui.quickadd.QuickAddActivity
 
 /** The "₹250 to RAJU TEA STALL — what was this?" prompt and its one-tap answers. */
@@ -31,6 +33,13 @@ object Notifier {
     const val OPEN_END_OF_DAY = "end_of_day"
     /** When the notification was posted, so the screen it opens is opened once per tap. */
     const val EXTRA_OPEN_AT = "open_at"
+    /** The nudge's "Not yet" answer: the payment had not finished when we asked. */
+    const val AMOUNT_NOT_YET = -1L
+
+    /** The watcher's ongoing notification, which Android requires a foreground service to show. */
+    const val WATCH_CHANNEL_ID = "watching"
+    const val WATCH_ID = 424_247
+    private const val WATCH_REQUEST = 424_248
     private const val NUDGE_ID = 424_242
     private const val NUDGE_REQUEST = 424_243
     private const val END_OF_DAY_ID = 424_245
@@ -96,6 +105,44 @@ object Notifier {
      * can't say how much, so it offers what you usually pay right after that app as one-tap
      * answers, "Other" to type it, and "Nothing" when there's room (Android shows three buttons).
      */
+    /**
+     * The watcher's own notification. Low importance and silent, but it cannot be hidden: Android
+     * requires a foreground service to say it is running. The action turns the watcher off rather
+     * than only dismissing the notification, because a notification you cannot remove and a
+     * setting you cannot find is how apps earn their reputation.
+     */
+    fun watching(context: Context): Notification {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (manager != null && manager.getNotificationChannel(WATCH_CHANNEL_ID) == null) {
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    WATCH_CHANNEL_ID,
+                    "Watching for payments",
+                    NotificationManager.IMPORTANCE_LOW,
+                ).apply {
+                    description = "Shown while Money watches for a payment app being closed"
+                    setShowBadge(false)
+                },
+            )
+        }
+        val stop = PendingIntent.getService(
+            context,
+            WATCH_REQUEST,
+            Intent(context, PaymentWatchService::class.java).setAction(PaymentWatchService.ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Builder(context, WATCH_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Watching for payments")
+            .setContentText("So the nudge arrives about half a minute after you pay.")
+            .setOngoing(true)
+            .setSilent(true)
+            .setShowWhen(false)
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .addAction(0, "Turn off", stop)
+            .build()
+    }
+
     fun askIfYouPaid(context: Context, appLabel: String, at: Long, accountId: Long?, amounts: List<Long>) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
@@ -130,8 +177,11 @@ object Notifier {
         offered.forEachIndexed { index, amount ->
             builder.addAction(0, Money.format(amount), logIntent(context, index + 1, amount, at, accountId, appLabel))
         }
-        builder.addAction(0, "Other", open)
-        if (offered.size < 2) {
+        // Android shows three actions. With a thirty-second settle the payment may still be going
+        // through, so "Not yet" earns its place ahead of "Other" — and tapping the notification
+        // itself already opens Quick add, which is what "Other" did.
+        builder.addAction(0, "Not yet", logIntent(context, -1, AMOUNT_NOT_YET, at, accountId, appLabel))
+        if (offered.isEmpty()) {
             builder.addAction(0, "Nothing", logIntent(context, 0, 0L, at, accountId, appLabel))
         }
 
