@@ -59,6 +59,8 @@ import kotlinx.coroutines.launch
 
 private const val ENTRY_ROUTE = "entry"
 private const val QUICK_ADD_ROUTE = "quickadd"
+/** Before the saved "day done" mark has been read, so the sheet doesn't flash on a rebuild. */
+private const val END_OF_DAY_LOADING = "\u0000"
 private const val CARD_BILL_ROUTE = "trackers/card"
 private const val TRACKERS_ROUTE = "trackers"
 private const val LOAN_ROUTE = "trackers/loan"
@@ -125,7 +127,7 @@ private fun MainApp(openTxId: Long?, openEndOfDay: String?) {
     var endOfDayTab by rememberSaveable { mutableIntStateOf(0) }
     val endOfDayDone by remember(container) {
         container.state.observe(StateKeys.END_OF_DAY_DONE)
-    }.collectAsStateWithLifecycle(initialValue = null)
+    }.collectAsStateWithLifecycle(initialValue = END_OF_DAY_LOADING)
     LaunchedEffect(openEndOfDay) {
         if (openEndOfDay != null && openEndOfDay != openedEndOfDay) {
             openedEndOfDay = openEndOfDay
@@ -394,7 +396,8 @@ private fun MainApp(openTxId: Long?, openEndOfDay: String?) {
         }
 
         val today = MoneyClock.dateOf(MoneyClock.now()).toString()
-        val endOfDayShows = endOfDayOpenedOn == today && endOfDayDone != today
+        val endOfDayShows = endOfDayOpenedOn == today &&
+            endOfDayDone != END_OF_DAY_LOADING && endOfDayDone != today
         if (endOfDayShows && currentRoute == TopLevel.HOME.route) {
             EndOfDaySheet(
                 onDismiss = { endOfDayOpenedOn = null },

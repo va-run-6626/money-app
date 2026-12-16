@@ -16,8 +16,9 @@ object EndOfDay {
      */
     fun planLine(dailySpentMinor: Long, todayPlanMinor: Long?): String {
         if (todayPlanMinor == null) return "no plan yet"
-        val left = roundRupee(underBy(dailySpentMinor, todayPlanMinor))
-        return if (left >= 0) Money.format(left) + " under" else Money.format(-left) + " over"
+        val left = underBy(dailySpentMinor, todayPlanMinor)
+        // Rounded on the size of the gap, so under and over round the same way.
+        return if (left >= 0) Money.format(roundRupee(left)) + " under" else Money.format(roundRupee(-left)) + " over"
     }
 
     /** To the nearest rupee: the sheet shows no paise. */

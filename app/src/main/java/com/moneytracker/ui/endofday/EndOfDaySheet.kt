@@ -143,7 +143,14 @@ fun EndOfDaySheet(
         scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
     }
     val close = { if (!leaving) { leaving = true; slideAway() } }
-    val done = { if (!leaving) { leaving = true; viewModel.markDone { slideAway() } } }
+    // Slide first, then mark the day done: the mark takes the sheet out of Home at once, which
+    // would cut the slide short. The view model outlives the sheet, so the write still lands.
+    val done = {
+        if (!leaving) {
+            leaving = true
+            scope.launch { sheetState.hide() }.invokeOnCompletion { viewModel.markDone { onDismiss() } }
+        }
+    }
 
     val density = LocalDensity.current
     val windowHeight: Dp = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
@@ -237,7 +244,7 @@ fun EndOfDaySheet(
                                     } else {
                                         Money.format(EndOfDay.roundRupee(owed.line.standing.outstandingMinor)) + " still out"
                                     },
-                                    action = if (back > 0) "+ " + Money.format(back) else "Add",
+                                    action = if (back > 0) "+ " + Money.format(EndOfDay.roundRupee(back)) else "Add",
                                     actionColor = if (back > 0) palette.accent else palette.label,
                                     flagged = back > 0,
                                     onClick = {
@@ -261,7 +268,7 @@ fun EndOfDaySheet(
                                 SheetRow(
                                     name = txTitle(tx),
                                     sub = tx.incomeKind?.label() ?: "Money in",
-                                    action = "+ " + Money.format(tx.amountMinor),
+                                    action = "+ " + Money.format(EndOfDay.roundRupee(tx.amountMinor)),
                                     actionColor = palette.good,
                                     onClick = { onOpenTransaction(tx.id) },
                                 )
