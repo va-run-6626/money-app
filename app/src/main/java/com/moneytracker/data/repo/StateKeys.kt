@@ -20,6 +20,8 @@ object StateKeys {
 
     /** Whether the end-of-day prompt is on. */
     const val NUDGE_END_OF_DAY = "nudge_end_of_day"
+    /** The date (yyyy-mm-dd) the end-of-day screen was last closed with the day done. */
+    const val END_OF_DAY_DONE = "end_of_day_done"
 
     /**
      * "1" when setup ended on "Set it up now": the app opens the plan once, then removes this.

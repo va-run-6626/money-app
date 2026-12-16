@@ -14,6 +14,8 @@ adb wait-for-device
 adb shell wm density 480
 adb shell wm size
 adb install -r "$ROOT/app/build/outputs/apk/debug/app-debug.apk" || { echo "::error::APK install failed"; exit 1; }
+# Android 13 and later ask for notifications at run time; the nudge flow needs them on.
+adb shell pm grant com.moneytracker android.permission.POST_NOTIFICATIONS || true
 
 adb logcat -c || true
 adb logcat -v time > "$OUT/logcat.txt" 2>&1 &

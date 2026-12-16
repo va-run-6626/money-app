@@ -58,6 +58,12 @@ ended less than four minutes ago is not asked about yet, however often the check
 - Worst case, phone idle in a pocket: it waits for the next time the device wakes.
 - Anything the nudge misses, the end-of-day prompt catches.
 
+What the nudge offers: up to two amounts as one-tap buttons (what you usually pay right after
+that app, then what you usually pay at all), "Other" to type it, and "Nothing" when there is
+room. Android allows three buttons on a notification, so with two amounts "Nothing" is left
+off and swiping the nudge away does the same job. A tap logs the payment straight away, marked
+as needing a category.
+
 Rules that do not change: one nudge per payment-app session, never a second for the same
 session, nothing at all between 23:30 and 07:30, and a payment logged by hand within
 ninety minutes of a nudge merges into that row rather than adding one.

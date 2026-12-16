@@ -1,0 +1,70 @@
+# The nudge and the end-of-day screen. Runs after 06_saving on the same demo data, so today
+# already holds the made-up quick-add payments from 02 and the money back from 05's demo friend.
+appId: com.moneytracker
+name: Nudge and end of day
+---
+# A debug-only switch posts the nudge for a Slice visit that just ended.
+- launchApp:
+    arguments:
+      preview_nudge: "true"
+- extendedWaitUntil:
+    visible: "(?i)spent this month"
+    timeout: 30000
+- swipe:
+    start: 50%, 1%
+    end: 50%, 70%
+    duration: 500
+- extendedWaitUntil:
+    visible: "Spend anything just now\\?"
+    timeout: 15000
+# A notification lower in the shade is collapsed; pulling it down shows its buttons.
+- runFlow:
+    when:
+      notVisible: "Other"
+    commands:
+      - swipe:
+          from:
+            text: "Spend anything just now\\?"
+          direction: DOWN
+- extendedWaitUntil:
+    visible: "Other"
+    timeout: 10000
+- assertVisible: "₹[0-9,]+"
+- takeScreenshot: screen-35-nudge
+- tapOn: "₹[0-9,]+"
+- pressKey: Home
+
+# The tapped amount is in Activity, from Slice, waiting for a category.
+- launchApp
+- extendedWaitUntil:
+    visible: "(?i)spent this month"
+    timeout: 30000
+- tapOn: "Activity"
+- extendedWaitUntil:
+    visible: "Slice"
+    timeout: 10000
+- assertVisible: "(?i).*needs a category.*"
+
+# What the 21:30 notification opens.
+- launchApp:
+    arguments:
+      open: "end_of_day"
+- extendedWaitUntil:
+    visible: "Anything come in today\\?"
+    timeout: 30000
+- assertVisible: "Someone paid me back"
+- assertVisible: "Demo friend"
+- assertVisible: "\\+₹1,000"
+- assertVisible: "Someone else"
+- assertVisible: "(?i)what today looks like so far"
+- assertVisible: "out, across .* payments?"
+- takeScreenshot: screen-36-end-of-day
+- tapOn: "Other money in"
+- extendedWaitUntil:
+    visible: "Cash, a refund, anything else"
+    timeout: 10000
+- tapOn: "Someone paid me back"
+- tapOn: "That is the day, done"
+- extendedWaitUntil:
+    visible: "(?i)spent this month"
+    timeout: 10000

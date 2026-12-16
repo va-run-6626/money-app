@@ -11,6 +11,7 @@ import com.moneytracker.R
 import com.moneytracker.di.AppContainer
 import com.moneytracker.domain.Money
 import com.moneytracker.ui.MainActivity
+import com.moneytracker.nudge.NudgeAnswerReceiver
 import com.moneytracker.ui.quickadd.QuickAddActivity
 
 /** The "₹250 to RAJU TEA STALL — what was this?" prompt and its one-tap answers. */
@@ -23,6 +24,11 @@ object Notifier {
     const val EXTRA_ACCOUNT_ID = "account_id"
     const val EXTRA_WHEN = "when_millis"
     const val EXTRA_INFLOW = "inflow"
+    const val EXTRA_AMOUNT = "amount_minor"
+    const val EXTRA_LABEL = "app_label"
+    /** Which screen MainActivity opens on: [OPEN_END_OF_DAY]. */
+    const val EXTRA_OPEN = "open"
+    const val OPEN_END_OF_DAY = "end_of_day"
     private const val NUDGE_ID = 424_242
     private const val NUDGE_REQUEST = 424_243
     private const val END_OF_DAY_ID = 424_245
@@ -84,10 +90,11 @@ object Notifier {
     }
 
     /**
-     * The nudge: a payment app was open and nothing was recorded around that time. It cannot say
-     * how much — the system does not know — so it offers the fastest possible way to type it.
+     * The nudge: a payment app was open and nothing was recorded around that time. The system
+     * can't say how much, so it offers what you usually pay right after that app as one-tap
+     * answers, "Other" to type it, and "Nothing" when there's room (Android shows three buttons).
      */
-    fun askIfYouPaid(context: Context, appLabel: String, at: Long, accountId: Long?) {
+    fun askIfYouPaid(context: Context, appLabel: String, at: Long, accountId: Long?, amounts: List<Long>) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
         ensureChannel(context)
@@ -103,15 +110,45 @@ object Notifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+        val offered = amounts.take(2)
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Did you pay with " + appLabel + "?")
-            .setContentText("Nothing was recorded around then — tap to add it")
+            .setSubText(appLabel)
+            .setContentTitle("Spend anything just now?")
+            .setContentText(
+                if (offered.isEmpty()) {
+                    "Nothing was recorded after $appLabel. Tap to add it."
+                } else {
+                    "Tap an amount and it is logged. Tap nothing and I will not ask again."
+                },
+            )
             .setAutoCancel(true)
             .setContentIntent(open)
-            .addAction(0, "Add payment", open)
+
+        offered.forEachIndexed { index, amount ->
+            builder.addAction(0, Money.format(amount), logIntent(context, index + 1, amount, at, accountId, appLabel))
+        }
+        builder.addAction(0, "Other", open)
+        if (offered.size < 2) {
+            builder.addAction(0, "Nothing", logIntent(context, 0, 0L, at, accountId, appLabel))
+        }
 
         runCatching { manager.notify(NUDGE_ID, builder.build()) }
+    }
+
+    /** One of the nudge's buttons: log [amount], or with 0, just put the nudge away. */
+    private fun logIntent(context: Context, slot: Int, amount: Long, at: Long, accountId: Long?, label: String): PendingIntent {
+        val intent = Intent(context, NudgeAnswerReceiver::class.java)
+            .putExtra(EXTRA_AMOUNT, amount)
+            .putExtra(EXTRA_WHEN, at)
+            .putExtra(EXTRA_ACCOUNT_ID, accountId ?: -1L)
+            .putExtra(EXTRA_LABEL, label)
+        return PendingIntent.getBroadcast(
+            context,
+            NUDGE_REQUEST + 10 + slot,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 
     /**
@@ -123,9 +160,9 @@ object Notifier {
         if (!manager.areNotificationsEnabled()) return
         ensureChannel(context)
 
-        val intent = Intent(context, QuickAddActivity::class.java)
-            .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            .putExtra(EXTRA_INFLOW, true)
+        val intent = Intent(context, MainActivity::class.java)
+            .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra(EXTRA_OPEN, OPEN_END_OF_DAY)
         val open = PendingIntent.getActivity(
             context,
             END_OF_DAY_REQUEST,
@@ -136,12 +173,15 @@ object Notifier {
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Anything come in today?")
-            .setContentText("Cash, or someone paying you back \u2014 tap to add it")
+            .setContentText("Someone paying you back, or cash. Tap to see the day.")
             .setAutoCancel(true)
             .setContentIntent(open)
-            .addAction(0, "Add it", open)
 
         runCatching { manager.notify(END_OF_DAY_ID, builder.build()) }
+    }
+
+    fun cancelEndOfDay(context: Context) {
+        NotificationManagerCompat.from(context).cancel(END_OF_DAY_ID)
     }
 
     fun cancelNudge(context: Context) {

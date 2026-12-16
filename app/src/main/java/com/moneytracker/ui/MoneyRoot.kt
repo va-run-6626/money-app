@@ -28,6 +28,7 @@ import com.moneytracker.ui.capture.MerchantRulesScreen
 import com.moneytracker.ui.capture.PermissionsScreen
 import com.moneytracker.ui.common.container
 import com.moneytracker.ui.design.LocalMoney
+import com.moneytracker.ui.endofday.EndOfDayScreen
 import com.moneytracker.ui.home.HomeScreen
 import com.moneytracker.ui.month.MonthScreen
 import com.moneytracker.ui.onboarding.OnboardingFlow
@@ -53,6 +54,7 @@ import kotlinx.coroutines.launch
 
 private const val ENTRY_ROUTE = "entry"
 private const val QUICK_ADD_ROUTE = "quickadd"
+private const val END_OF_DAY_ROUTE = "endofday"
 private const val CARD_BILL_ROUTE = "trackers/card"
 private const val TRACKERS_ROUTE = "trackers"
 private const val LOAN_ROUTE = "trackers/loan"
@@ -72,7 +74,7 @@ private const val GOAL_EDIT_ROUTE = "trackers/goal-edit"
  * screen stays the page colour rather than flashing one state and then the other.
  */
 @Composable
-fun MoneyRoot(openTxId: Long? = null, forceSetup: Boolean = false) {
+fun MoneyRoot(openTxId: Long? = null, forceSetup: Boolean = false, openEndOfDay: Boolean = false) {
     val container = container()
     val setUp: Boolean? by remember(container) {
         container.state.observe(StateKeys.SETUP_DONE).map { it == "1" }
@@ -87,16 +89,20 @@ fun MoneyRoot(openTxId: Long? = null, forceSetup: Boolean = false) {
         })
         setUp == null -> Box(Modifier.fillMaxSize().background(LocalMoney.current.page))
         setUp == false -> OnboardingFlow(onDone = {})
-        else -> MainApp(openTxId)
+        else -> MainApp(openTxId, openEndOfDay)
     }
 }
 
 @Composable
-private fun MainApp(openTxId: Long?) {
+private fun MainApp(openTxId: Long?, openEndOfDay: Boolean) {
     val nav = rememberNavController()
 
     LaunchedEffect(openTxId) {
         if (openTxId != null) nav.navigate("$ENTRY_ROUTE?id=$openTxId")
+    }
+    // The 21:30 notification opens the end-of-day screen over Home, so Close lands on Home.
+    LaunchedEffect(openEndOfDay) {
+        if (openEndOfDay) nav.navigate(END_OF_DAY_ROUTE)
     }
 
     // Setup ended on "Set it up now": open the plan once, over Home, so Back lands on Home.
@@ -296,15 +302,27 @@ private fun MainApp(openTxId: Long?) {
                     onDone = { nav.popBackStack() },
                 )
             }
-            composable(QUICK_ADD_ROUTE) {
+            composable(
+                "$QUICK_ADD_ROUTE?inflow={inflow}",
+                arguments = listOf(navArgument("inflow") { type = NavType.BoolType; defaultValue = false }),
+            ) { entry ->
                 QuickAddScreen(
                     suggestedAccountId = null,
                     suggestedTime = null,
+                    inflow = entry.arguments?.getBoolean("inflow") == true,
                     onClose = { nav.popBackStack() },
                     onMore = {
                         nav.popBackStack()
                         nav.navigate(ENTRY_ROUTE)
                     },
+                )
+            }
+            composable(END_OF_DAY_ROUTE) {
+                EndOfDayScreen(
+                    onClose = { nav.popBackStack() },
+                    onLending = { id -> nav.navigate("$LENDING_EDIT_ROUTE?id=$id") },
+                    onMoneyIn = { nav.navigate("$QUICK_ADD_ROUTE?inflow=true") },
+                    onOpenTransaction = { id -> nav.navigate("$ENTRY_ROUTE?id=$id") },
                 )
             }
             composable("accounts/reconcile") {

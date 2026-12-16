@@ -6,6 +6,8 @@ import com.moneytracker.capture.Notifier
 import com.moneytracker.data.repo.StateKeys
 import com.moneytracker.di.AppContainer
 import com.moneytracker.domain.MoneyClock
+import com.moneytracker.domain.model.TxKind
+import com.moneytracker.domain.nudge.NudgeAmounts
 import com.moneytracker.domain.nudge.NudgeRules
 import com.moneytracker.domain.text.AppSource
 
@@ -46,14 +48,17 @@ object NudgeCheck {
                 .map { it.occurredAt }
             val lastNudge = container.state.get(KEY_LAST_NUDGE)?.toLongOrNull()
 
+            // Remember when each finished visit ended, so the nudge can offer what you usually
+            // pay right after that app.
+            visits.filter { now - it.endedAt >= NudgeRules.SETTLE_MS }
+                .groupBy { it.packageName }
+                .forEach { (pkg, done) ->
+                    val key = visitsKey(pkg)
+                    container.state.put(key, NudgeAmounts.remember(container.state.get(key), done.map { it.endedAt }))
+                }
+
             NudgeRules.decide(visits, recorded, lastNudge, now)?.let { visit ->
-                val label = AppSource.presetFor(visit.packageName)?.label ?: "a payment app"
-                Notifier.askIfYouPaid(
-                    context.applicationContext,
-                    label,
-                    visit.endedAt,
-                    accountFor(container, visit.packageName),
-                )
+                ask(context.applicationContext, container, visit.packageName, visit.endedAt)
                 container.state.put(KEY_LAST_NUDGE, now.toString())
             }
 
@@ -65,6 +70,22 @@ object NudgeCheck {
             true
         }.getOrElse { false }
     }
+
+    /** Posts the nudge for a visit to [packageName] that ended at [endedAt]. */
+    suspend fun ask(context: Context, container: AppContainer, packageName: String, endedAt: Long) {
+        val label = AppSource.presetFor(packageName)?.label ?: "a payment app"
+        val now = MoneyClock.now()
+        val spending = container.transactions
+            .monthWindow(now - AMOUNTS_LOOKBACK_MS, now)
+            .filter { it.kind == TxKind.SPENDING }
+            .map { it.occurredAt to it.amountMinor }
+        val amounts = NudgeAmounts.usual(NudgeAmounts.parse(container.state.get(visitsKey(packageName))), spending)
+        Notifier.askIfYouPaid(context, label, endedAt, accountFor(container, packageName), amounts)
+    }
+
+    private fun visitsKey(packageName: String) = "usage_visits_$packageName"
+
+    private const val AMOUNTS_LOOKBACK_MS = 60L * 24 * 60 * 60 * 1000
 
     /** The account that app pays from, when the user has linked it. */
     private suspend fun accountFor(container: AppContainer, packageName: String): Long? =

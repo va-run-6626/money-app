@@ -1076,3 +1076,29 @@ also settles the note above: quick add's save path is exercised end to end, twic
   monthly contribution row, the "interest credited" mark on the EPF line, goals that track a
   figure by themselves (net worth, a card paid in full streak), and "full by … at this rate".
   A SIP's paid months and amounts are counters: deleting an instalment in activity doesn't lower them.
+
+## 16 December 2026 — Build plan Phase 4: the nudge's one-tap amounts, the end-of-day screen
+
+- **The nudge** now offers up to two amounts as buttons: first what you usually pay within ninety
+  minutes of leaving that payment app, then what you pay most often at all, ties to the smaller
+  amount. A tap logs it as spending named after the app, from the account linked to that app
+  (else the first quick-add account, else the first spendable one), marked "needs a category",
+  and puts the nudge away. "Other" opens Quick add as before. Android shows three buttons at
+  most, so "Nothing" appears only when fewer than two amounts are offered. With no history the
+  nudge reads "Nothing was recorded after Slice. Tap to add it." A second tap of the same amount
+  within a minute does not log twice.
+- **Visit history**: each settled visit to a payment app is remembered (the newest thirty per
+  app) in the key-value table, so the amounts can be matched to the app. No database change.
+- **The end-of-day screen** (from the 21:30 notification): who owes you, with what is still
+  out and "+₹…" with a dot when money came back today; "Add" opens that lending to log it, and
+  "Someone else" opens Quick add for money in. "Other money in" lists today's money in. Under
+  it, what today looks like so far: the day's spending, "out, across three payments", and how
+  far under or over today's share of the plan, with today's day type. "That is the day, done"
+  and "Nothing came in" both close it and stop the 21:30 ask for the rest of that day.
+- **Debug only**: `--es preview_nudge true` posts the nudge for a Slice visit that just ended;
+  `--es open end_of_day` (the notification's own extra) opens the end-of-day screen.
+- **Emulator**: flow 07 opens the nudge from the shade, taps an amount and finds it in Activity,
+  then opens the end-of-day screen and closes the day. The run now grants the notification
+  permission after install.
+- Not checked yet: the nudge's timing on a real phone (four to seven minutes after leaving the
+  app). That needs one real-phone check.
