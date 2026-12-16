@@ -35,10 +35,12 @@ class MainActivity : ComponentActivity() {
 
         // Debug only: post the nudge for a Slice visit that just ended, as if the app had seen
         // one, so the notification can be looked at without waiting for a real visit.
-        //   adb shell am force-stop com.moneytracker
         //   adb shell am start -n com.moneytracker/.ui.MainActivity --es preview_nudge true
-        // (Stop the app first: sent to a running app, it is a rebuild, and nothing is posted.)
-        if (BuildConfig.DEBUG && savedInstanceState == null && extraFlag(EXTRA_PREVIEW_NUDGE)) previewNudge()
+        // The switch is taken off the intent once used, so a rotation doesn't post it again.
+        if (BuildConfig.DEBUG && extraFlag(EXTRA_PREVIEW_NUDGE)) {
+            intent?.removeExtra(EXTRA_PREVIEW_NUDGE)
+            previewNudge()
+        }
 
         val previewSetup = BuildConfig.DEBUG && extraFlag(EXTRA_PREVIEW_SETUP)
         // Which tap this is, so a rotation or a restore doesn't open the screen a second time.

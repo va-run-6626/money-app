@@ -10,10 +10,30 @@ name: Nudge and end of day
 - extendedWaitUntil:
     visible: "(?i)spent this month"
     timeout: 30000
+# Let the nudge arrive, and its banner at the top go, before pulling the shade down: a pull
+# that starts on the banner can leave the shade open without it.
+- extendedWaitUntil:
+    visible: "Spend anything just now\\?"
+    timeout: 10000
+    optional: true
+- extendedWaitUntil:
+    notVisible: "Spend anything just now\\?"
+    timeout: 15000
+    optional: true
 - swipe:
     start: 50%, 1%
     end: 50%, 70%
     duration: 500
+- runFlow:
+    when:
+      notVisible: "Spend anything just now\\?"
+    commands:
+      - pressKey: Back
+      - waitForAnimationToEnd
+      - swipe:
+          start: 50%, 1%
+          end: 50%, 70%
+          duration: 500
 - extendedWaitUntil:
     visible: "Spend anything just now\\?"
     timeout: 15000
