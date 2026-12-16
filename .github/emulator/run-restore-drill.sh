@@ -16,21 +16,30 @@ trap 'rm -rf "$WORK"' EXIT
 
 echo "::group::restore drill"
 
-fail() { echo "::error::Restore drill: $*"; echo "::endgroup::"; exit 1; }
+fail() {
+  echo "::error::Restore drill: $*"
+  echo "What the app logged:"
+  adb logcat -d -s MoneyBackup:I MoneyRestore:I AndroidRuntime:E | tail -n 40 || true
+  adb shell run-as "$PKG" ls -la files 2>&1 | head -20 || true
+  echo "::endgroup::"
+  exit 1
+}
 
-# Writes a backup named $1 inside the app and copies it to $2.
+# Writes a backup named $1 inside the app and copies it to $2. The app logs a line when the file
+# is in place (MainActivity.backupTo), which is what this waits for.
 export_to() {
-  local name="$1" dest="$2"
-  adb shell run-as "$PKG" rm -f "files/$name" >/dev/null 2>&1 || true
+  local name="$1" dest="$2" line=""
+  adb logcat -c || true
   adb shell am start -W -n "$PKG/.ui.MainActivity" --es backup_to "$name" >/dev/null
   for _ in $(seq 1 30); do
-    if adb shell run-as "$PKG" ls "files/$name" >/dev/null 2>&1; then
-      adb exec-out run-as "$PKG" cat "files/$name" > "$dest"
-      [ -s "$dest" ] && return 0
-    fi
+    line="$(adb logcat -d -s MoneyBackup:I | grep "backup to $name:" | tail -n 1)"
+    [ -n "$line" ] && break
     sleep 1
   done
-  return 1
+  echo "$line"
+  echo "$line" | grep -q 'Success' || return 1
+  adb exec-out run-as "$PKG" cat "files/$name" > "$dest"
+  [ -s "$dest" ]
 }
 
 # Rows only: the export time differs by design, and row order is the database's business.
@@ -54,8 +63,9 @@ for key in accounts transactions loans sips goals lendings; do
   [ "$n" -gt 0 ] || fail "the screen walk left no $key to restore; the drill would prove nothing"
 done
 
-# A phone that has never seen this ledger.
-adb shell pm clear "$PKG" >/dev/null || fail "could not wipe the app"
+# A phone that has never seen this ledger: the app removed and installed again.
+adb uninstall "$PKG" >/dev/null || fail "could not remove the app"
+adb install "$ROOT/app/build/outputs/apk/debug/app-debug.apk" >/dev/null || fail "could not install the app again"
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 adb push "$WORK/source.json" /data/local/tmp/drill-source.json >/dev/null || fail "push failed"
 adb shell chmod 644 /data/local/tmp/drill-source.json

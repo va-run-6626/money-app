@@ -47,7 +47,10 @@ fi
 echo "::endgroup::"
 
 echo "::group::signature"
-if "$tools/apksigner" verify --print-certs "$APK" | grep -q 'Signer #1 certificate DN'; then
+# Read the whole output first: grep -q stops reading early, and under pipefail the cut-off
+# apksigner would make a signed APK look unsigned.
+certs="$("$tools/apksigner" verify --print-certs "$APK" 2>&1)" || echo "$certs"
+if echo "$certs" | grep -q 'Signer #1 certificate DN'; then
   echo "Signed."
 else
   echo "::error::The release APK is not signed"
