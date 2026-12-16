@@ -338,7 +338,10 @@ fun EndOfDaySheet(
     }
 }
 
-/** A text button with a 48dp touch area, reaching 6dp into the margin: Close, Add, "+ ₹509". */
+/**
+ * A text button with a 48dp touch area: Close, Add, "+ ₹509". The touch area reaches 6dp into the
+ * margin, but the text itself stays on the margin, in line with the rest of the sheet.
+ */
 @Composable
 private fun Tap(text: String, color: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
@@ -346,7 +349,8 @@ private fun Tap(text: String, color: Color, onClick: () -> Unit, modifier: Modif
             .offset(x = 6.dp)
             .widthIn(min = 48.dp)
             .heightIn(min = 48.dp)
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick)
+            .padding(end = 6.dp),
         contentAlignment = Alignment.CenterEnd,
     ) {
         Text(text, style = SheetType.tap, color = color, textAlign = TextAlign.End)
