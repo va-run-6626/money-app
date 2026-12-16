@@ -36,12 +36,18 @@ import com.moneytracker.ui.quickadd.QuickAddScreen
 import com.moneytracker.ui.settings.HelpScreen
 import com.moneytracker.ui.settings.SettingsScreen
 import com.moneytracker.ui.trackers.CardBillScreen
+import com.moneytracker.ui.trackers.LoanEditorScreen
+import com.moneytracker.ui.trackers.LoanScreen
+import com.moneytracker.ui.trackers.TrackersScreen
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 private const val ENTRY_ROUTE = "entry"
 private const val QUICK_ADD_ROUTE = "quickadd"
 private const val CARD_BILL_ROUTE = "trackers/card"
+private const val TRACKERS_ROUTE = "trackers"
+private const val LOAN_ROUTE = "trackers/loan"
+private const val LOAN_EDIT_ROUTE = "trackers/loan-edit"
 
 /**
  * Setup runs before anything else, and only once. While the flag is still being read the
@@ -107,10 +113,46 @@ private fun MainApp(openTxId: Long?) {
                 AccountsScreen(
                     onReconcile = { nav.navigate("accounts/reconcile") },
                     onCardBill = { nav.navigate(CARD_BILL_ROUTE) },
+                    onTrackers = { nav.navigate(TRACKERS_ROUTE) },
                 )
             }
             composable(CARD_BILL_ROUTE) {
                 CardBillScreen(onBack = { nav.popBackStack() })
+            }
+            composable(TRACKERS_ROUTE) {
+                TrackersScreen(
+                    onBack = { nav.popBackStack() },
+                    onLoan = { id -> nav.navigate("$LOAN_ROUTE/$id") },
+                    onAddLoan = { nav.navigate(LOAN_EDIT_ROUTE) },
+                    onCardBill = { nav.navigate(CARD_BILL_ROUTE) },
+                )
+            }
+            composable(
+                "$LOAN_ROUTE/{id}",
+                arguments = listOf(navArgument("id") { type = NavType.LongType }),
+            ) { entry ->
+                val id = entry.arguments?.getLong("id") ?: -1L
+                LoanScreen(
+                    loanId = id,
+                    onBack = { nav.popBackStack() },
+                    onEdit = { nav.navigate("$LOAN_EDIT_ROUTE?id=$id") },
+                )
+            }
+            composable(
+                "$LOAN_EDIT_ROUTE?id={id}",
+                arguments = listOf(navArgument("id") { type = NavType.LongType; defaultValue = -1L }),
+            ) { entry ->
+                val id = (entry.arguments?.getLong("id") ?: -1L).takeIf { it > 0 }
+                LoanEditorScreen(
+                    loanId = id,
+                    onBack = { nav.popBackStack() },
+                    // A new loan opens on its own screen; an edit goes back to the one it came from.
+                    onSaved = { savedId ->
+                        nav.popBackStack()
+                        if (id == null) nav.navigate("$LOAN_ROUTE/$savedId")
+                    },
+                    onDeleted = { nav.popBackStack(TRACKERS_ROUTE, inclusive = false) },
+                )
             }
             composable(
                 route = "$ENTRY_ROUTE?id={id}",

@@ -1005,3 +1005,21 @@ also settles the note above: quick add's save path is exercised end to end, twic
   no longer leaves the plan to open on the next launch.
 - **Still open from review:** no flow covers "Set it up now" yet, and leading zeros are grouped
   as typed ("₹00,01,000"); both are cosmetic or coverage, not bugs.
+
+## 16 December 2026 — Build plan Phase 2, part one: trackers and the loan
+
+- **Trackers list** (Accounts → "Trackers and planners"): what leaves every month before any
+  spending (the plan's bills and fixed moves, plus any loan EMI the plan doesn't already move),
+  then a line per loan and the card bill, and an "Add a loan" row.
+- **Loan repayment**: what is still owed, EMIs paid, when it clears, the owed line over the whole
+  loan with today marked, what it has cost so far and what is still to come, and a stepper for
+  paying a little more each month (₹500 steps) with how much sooner it clears and what it saves.
+- **Logging the EMI** writes a loan-payment move out of the account the loan leaves from (or the
+  hub), so the balance drops without counting as spending, and adds one payment to the loan.
+  A loan's payments are matched by its name, so renaming a loan mid-month forgets that month's.
+- **Loan form**: name, amount, rate, term, EMI (empty uses the bank's formula), EMI day, EMIs
+  already paid and the account it leaves from. No schema change.
+- **`LoanSchedule`** places the months around today, since a loan stores no start date; tested in
+  `LoanScheduleTest`.
+- **Flow 05_trackers** adds a demo loan, reads its screen, tries paying more, logs an EMI.
+- Net worth waits on the choice of whether lending is in the MVP.
