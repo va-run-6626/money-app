@@ -9,22 +9,42 @@ name: Tabs
 - takeScreenshot: screen-10-home
 - tapOn: "Activity"
 - waitForAnimationToEnd
+# Fails here if the tap missed, rather than saving a picture of the wrong screen.
+- extendedWaitUntil:
+    visible: "Search a payee.*"
+    timeout: 10000
 - takeScreenshot: screen-11-activity
 - tapOn: "Month"
 - waitForAnimationToEnd
+# Fails here if the tap missed, rather than saving a picture of the wrong screen.
+- extendedWaitUntil:
+    visible: "(?i)spent so far"
+    timeout: 10000
 - takeScreenshot: screen-12-month
 - tapOn: "Accounts"
 - waitForAnimationToEnd
+# Fails here if the tap missed, rather than saving a picture of the wrong screen.
+- extendedWaitUntil:
+    visible: "(?i)spendable right now"
+    timeout: 10000
 - takeScreenshot: screen-13-accounts
 - scrollUntilVisible:
     element: "What this month's bill will be"
 - tapOn: "What this month's bill will be"
 - waitForAnimationToEnd
+# Fails here if the tap missed, rather than saving a picture of the wrong screen.
+- extendedWaitUntil:
+    visible: "Spent on the card"
+    timeout: 10000
 - takeScreenshot: screen-14-card-bill
 - back
 - scrollUntilVisible:
     element: "Check these against your bank app"
 - tapOn: "Check these against your bank app"
 - waitForAnimationToEnd
+# Fails here if the tap missed, rather than saving a picture of the wrong screen.
+- extendedWaitUntil:
+    visible: "Difference"
+    timeout: 10000
 - takeScreenshot: screen-15-reconcile
 - back

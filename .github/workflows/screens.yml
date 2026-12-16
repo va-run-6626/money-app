@@ -46,6 +46,7 @@ jobs:
         run: |
           curl -fsSL "https://get.maestro.mobile.dev" | bash
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          "$HOME/.maestro/bin/maestro" --version
 
       - name: Walk the screens on the emulator
         uses: reactivecircus/android-emulator-runner@v2
@@ -62,7 +63,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: screens
-          path: screens-out/
+          path: |
+            screens-out/screens/
+            screens-out/maestro/*.xml
           if-no-files-found: warn
           # Screenshots are only for comparing with the design, so they are not kept in the
           # repository and the run's copy is deleted after a few days.

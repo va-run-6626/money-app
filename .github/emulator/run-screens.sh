@@ -13,7 +13,7 @@ adb wait-for-device
 # The emulator starts with a 1170 x 2532 screen (-skin in the workflow); 480 dpi makes it 390 x 844 dp.
 adb shell wm density 480
 adb shell wm size
-adb install -r "$ROOT/app/build/outputs/apk/debug/app-debug.apk"
+adb install -r "$ROOT/app/build/outputs/apk/debug/app-debug.apk" || { echo "::error::APK install failed"; exit 1; }
 
 adb logcat -c || true
 adb logcat -v time > "$OUT/logcat.txt" 2>&1 &
