@@ -72,6 +72,7 @@ fun HomeScreen(
     onUncategorised: () -> Unit,
     onPlan: () -> Unit,
     onSettings: () -> Unit,
+    onMonth: () -> Unit,
     onReminders: () -> Unit,
     onAllActivity: () -> Unit,
     onOpenTransaction: (Long) -> Unit,
@@ -168,20 +169,24 @@ fun HomeScreen(
                 left < 0 -> -left
                 else -> left
             }
-            Caption(headline, Modifier.gutter())
-            Spacer(Modifier.height(9.dp))
-            Text(
-                Money.format(figure),
-                style = type.hero,
-                color = if (tab == 0 && hasPlan && left < 0) palette.owed else palette.ink,
-                modifier = Modifier.gutter(),
-            )
-            Spacer(Modifier.height(11.dp))
-            DriftLine(report, hasPlan, state.daysInMonth - state.throughDay, tab, onPlan)
+            // The number is the way into the month: the month is where it is explained.
+            Column(Modifier.fillMaxWidth().clickable(onClick = onMonth)) {
+                Caption(headline, Modifier.gutter())
+                Spacer(Modifier.height(9.dp))
+                Text(
+                    Money.format(figure),
+                    style = type.hero,
+                    color = if (tab == 0 && hasPlan && left < 0) palette.owed else palette.ink,
+                    modifier = Modifier.gutter(),
+                )
+            }
+            // The drift line carries its own 14dp above and below, so the tap target is a full
+            // row tall while the line still sits where the board puts it.
+            DriftLine(report, hasPlan, state.daysInMonth - state.throughDay, tab, onPlan, onMonth)
 
             // you against the plan
             if (state.curve.isNotEmpty()) {
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(2.dp))
                 PlanCurve(spent = state.curve, daysInMonth = state.daysInMonth)
                 Row(
                     Modifier.fillMaxWidth().gutter().padding(top = 7.dp),
@@ -295,6 +300,7 @@ private fun DriftLine(
     daysLeft: Int,
     tab: Int,
     onPlan: () -> Unit,
+    onMonth: () -> Unit,
 ) {
     val palette = LocalMoney.current
     val type = LocalMoneyType.current
@@ -303,12 +309,15 @@ private fun DriftLine(
             "No plan yet — set what a day costs and this gets a line to beat",
             style = type.secondary,
             color = palette.accentQuiet,
-            modifier = Modifier.gutter().clickable(onClick = onPlan),
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onPlan).gutter().padding(vertical = 14.dp),
         )
         return
     }
     val drift = report?.total?.drift ?: 0L
-    Row(Modifier.gutter(), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onMonth).gutter().padding(vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Box(
             Modifier
                 .size(5.dp)

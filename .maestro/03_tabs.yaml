@@ -1,4 +1,4 @@
-# The four tabs, and the two screens reached from Accounts.
+# The four tabs, the month (reached from Home's headline), and two screens reached from Accounts.
 appId: com.moneytracker
 name: Tabs
 ---
@@ -14,7 +14,9 @@ name: Tabs
     visible: "Search a payee.*"
     timeout: 10000
 - takeScreenshot: screen-11-activity
-- tapOn: "Month"
+- tapOn: "Home"
+- waitForAnimationToEnd
+- tapOn: "(?i)spent this month"
 - waitForAnimationToEnd
 # Fails here if the tap missed, rather than saving a picture of the wrong screen.
 - extendedWaitUntil:
