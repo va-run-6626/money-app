@@ -30,7 +30,7 @@ name: Quick add
     visible: "(?i)spent this month"
     timeout: 10000
 - tapOn:
-    point: "50%,92%"
+    point: "50%,96%"
 - runFlow:
     when:
       notVisible: "(?i)quick add"
@@ -49,7 +49,7 @@ name: Quick add
     visible: "(?i)spent this month"
     timeout: 10000
 - tapOn:
-    point: "50%,92%"
+    point: "50%,96%"
 - runFlow:
     when:
       notVisible: "(?i)quick add"
