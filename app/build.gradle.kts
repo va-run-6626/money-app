@@ -11,6 +11,28 @@ val googleWebClientId: String = Properties().apply {
     if (file.exists()) file.inputStream().use { load(it) }
 }.getProperty("googleWebClientId", "")
 
+/**
+ * The release signing key stays on the owner's laptop, never in this repository. Its location and
+ * passwords come from Gradle properties, set in ~/.gradle/gradle.properties (outside the repo) or
+ * passed with -P. See docs/RELEASE.md. Unless all four are set, a release build is left unsigned,
+ * and setting only some of them is reported, since that is almost always a misspelt name.
+ */
+val releaseSigning: Map<String, String>? = listOf(
+    "moneyReleaseStoreFile",
+    "moneyReleaseStorePassword",
+    "moneyReleaseKeyAlias",
+    "moneyReleaseKeyPassword",
+).associateWith { (findProperty(it) as String?)?.takeIf(String::isNotBlank) }
+    .takeIf { props -> props.values.all { it != null } }
+    ?.mapValues { it.value!! }
+
+if (releaseSigning == null && listOf(
+        "moneyReleaseStoreFile", "moneyReleaseStorePassword", "moneyReleaseKeyAlias", "moneyReleaseKeyPassword",
+    ).any { findProperty(it) != null }
+) {
+    logger.warn("Release signing: only some of the four moneyRelease* properties are set, so the release APK will be unsigned.")
+}
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -28,8 +50,10 @@ android {
         applicationId = "com.moneytracker"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        // Raise versionCode by one for every build that goes on a phone; Android refuses to
+        // install a lower one over a higher one.
+        versionCode = 2
+        versionName = "1.0.0"
 
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
 
@@ -47,9 +71,24 @@ android {
         }
     }
 
+    signingConfigs {
+        releaseSigning?.let { props ->
+            create("release") {
+                storeFile = file(props.getValue("moneyReleaseStoreFile"))
+                storePassword = props.getValue("moneyReleaseStorePassword")
+                keyAlias = props.getValue("moneyReleaseKeyAlias")
+                keyPassword = props.getValue("moneyReleaseKeyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // Shrinking takes out unused code and resources; the keep rules in proguard-rules.pro
+            // cover what is only reached by name (the database classes and backup format).
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = signingConfigs.findByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

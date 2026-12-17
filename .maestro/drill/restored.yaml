@@ -1,0 +1,30 @@
+# After the restore drill: the app opens on the restored ledger, not on setup, and the made-up
+# accounts and trackers are there. The rows themselves are compared by the drill script.
+appId: com.moneytracker
+name: Restored ledger
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Accounts"
+    timeout: 30000
+- assertNotVisible: "(?i)step one of six"
+- tapOn: "Accounts"
+- extendedWaitUntil:
+    visible: "(?i)spendable right now"
+    timeout: 10000
+- assertVisible: "Demo Bank"
+- scrollUntilVisible:
+    element: "Trackers and planners"
+- tapOn: "Trackers and planners"
+- extendedWaitUntil:
+    visible: "(?i)committed every month"
+    timeout: 10000
+- scrollUntilVisible:
+    element: "Demo bike loan"
+# Lending lists the friend on its own page, not on Trackers.
+- scrollUntilVisible:
+    element: "Lent to friends"
+- tapOn: "Lent to friends"
+- extendedWaitUntil:
+    visible: "Demo friend"
+    timeout: 10000
