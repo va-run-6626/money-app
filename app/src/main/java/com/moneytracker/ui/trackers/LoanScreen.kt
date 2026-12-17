@@ -254,7 +254,7 @@ private fun OwedChart(curve: List<Long>, paymentsMade: Int) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
             if (fraction < 0.8f) {
                 Spacer(Modifier.fillMaxWidth(fraction.coerceIn(0f, 0.8f)))
-                Text("  TODAY", style = type.caption.copy(fontSize = 8.5.sp), color = palette.accent)
+                Text("  TODAY", style = type.caption, color = palette.accent)
             }
         }
     }
