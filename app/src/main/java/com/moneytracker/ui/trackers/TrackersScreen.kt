@@ -119,7 +119,6 @@ fun TrackersScreen(
             }
 
             if (state.loans.isNotEmpty() || state.card != null) Spacer(Modifier.height(16.dp))
-            Rule(faint = true)
             LedgerRow(
                 name = if (state.loans.isEmpty()) "Add a loan" else "Add another loan",
                 sub = "the EMI, what is left and when it clears",
@@ -129,7 +128,6 @@ fun TrackersScreen(
 
             state.sips.forEach { line ->
                 val sip = line.sip
-                Rule(faint = true)
                 val percent = Sip.gainPercent(sip.investedMinor, sip.valueMinor)
                 FigureRow(
                     name = sip.name,
@@ -148,7 +146,6 @@ fun TrackersScreen(
                     onClick = { onSip(sip.id) },
                 )
             }
-            Rule(faint = true)
             LedgerRow(
                 name = if (state.sips.isEmpty()) "Add a SIP" else "Add another SIP",
                 sub = "what goes in each month, against what you said",
@@ -158,7 +155,6 @@ fun TrackersScreen(
             state.holdings.forEach { line ->
                 val holding = line.holding
                 val added = Passbook.addedThisYear(holding.yourShareMinor, holding.employerShareMinor, holding.interestMinor)
-                Rule(faint = true)
                 FigureRow(
                     name = holding.name,
                     sub = if (line.due) {
@@ -171,7 +167,6 @@ fun TrackersScreen(
                 )
             }
             if (state.holdings.isEmpty() && state.loaded) {
-                Rule(faint = true)
                 LedgerRow(
                     name = "Add your EPF",
                     sub = "the balance from the passbook, asked for every three months",
@@ -180,7 +175,6 @@ fun TrackersScreen(
             }
 
             state.netWorth?.let { worth ->
-                Rule(faint = true)
                 FigureRow(
                     name = "Net worth",
                     sub = "everything you own, less what you owe",
@@ -191,7 +185,6 @@ fun TrackersScreen(
                     onClick = onNetWorth,
                 )
             }
-            Rule(faint = true)
             FigureRow(
                 name = "Lent to friends",
                 sub = if (state.lent.people == 0) {
@@ -203,7 +196,6 @@ fun TrackersScreen(
                 onClick = onLending,
             )
 
-            Rule(faint = true)
             val firstGoal = state.goals.firstOrNull()
             FigureRow(
                 name = "Goals",
@@ -247,7 +239,6 @@ private fun TrackRow(
     val palette = LocalMoney.current
     val type = LocalMoneyType.current
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        if (divider) Rule(faint = true)
         Row(
             Modifier.fillMaxWidth().gutter().padding(top = if (divider) 17.dp else 15.dp),
             verticalAlignment = Alignment.Bottom,
@@ -263,7 +254,7 @@ private fun TrackRow(
             )
         }
         Track(fraction = fraction.coerceIn(0f, 1f), color = trackColor, modifier = Modifier.gutter().padding(top = 10.dp))
-        Text(sub, style = type.caption, color = palette.faint, modifier = Modifier.gutter().padding(top = 7.dp))
+        Text(sub, style = type.secondary, color = palette.muted, modifier = Modifier.gutter().padding(top = 7.dp))
     }
 }
 
@@ -286,7 +277,7 @@ private fun FigureRow(
     ) {
         Column(Modifier.weight(1f)) {
             Text(name, style = type.row, color = palette.ink)
-            Text(sub, style = type.caption, color = palette.faint, modifier = Modifier.padding(top = 3.dp))
+            Text(sub, style = type.secondary, color = palette.muted, modifier = Modifier.padding(top = 3.dp))
         }
         Spacer(Modifier.width(10.dp))
         Column(horizontalAlignment = Alignment.End) {

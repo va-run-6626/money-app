@@ -116,7 +116,7 @@ fun LoanScreen(loanId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
                         color = palette.faint,
                         modifier = Modifier.weight(1f),
                     )
-                    Text("what you still owe", style = type.caption, color = palette.faint)
+                    Text("what you still owe", style = type.secondary, color = palette.muted)
                     Text(
                         state.firstMonth?.plusMonths((loan.months - 1).toLong().coerceAtLeast(0))
                             ?.format(shortMonthYear).orEmpty(),

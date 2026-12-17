@@ -119,13 +119,13 @@ fun SipScreen(sipId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
                 Spacer(Modifier.height(26.dp))
                 YearBars(state.year, sip.monthlyMinor)
                 Row(Modifier.fillMaxWidth().gutter().padding(top = 8.dp)) {
-                    Text("Jan", style = type.caption, color = palette.faint, modifier = Modifier.weight(1f))
+                    Text("Jan", style = type.secondary, color = palette.muted, modifier = Modifier.weight(1f))
                     Text(
                         "dashed · the ${Money.format(sip.monthlyMinor)} you said you would",
                         style = type.caption,
                         color = palette.faint,
                     )
-                    Text("Dec", style = type.caption, color = palette.faint, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                    Text("Dec", style = type.secondary, color = palette.muted, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
                 }
 
                 Spacer(Modifier.height(18.dp))

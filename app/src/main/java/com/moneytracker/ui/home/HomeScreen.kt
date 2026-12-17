@@ -142,13 +142,38 @@ fun HomeScreen(
                 }
             }
 
-            // the number
-            Caption(if (tab == 0) "Spent this month" else "Planned for this month", Modifier.gutter())
+            // The number is what is still safe to spend, not what has gone. "Spent" is a fact
+            // about the past and asks you to do the subtraction yourself; the question anyone
+            // opens this app with is whether there is room for the next payment.
+            //
+            // Three states, because one number cannot be honest about all of them: with no plan
+            // there is nothing to subtract from, and past the plan the figure has to change its
+            // name rather than go quietly negative.
+            val spent = report?.total?.actual ?: 0L
+            val planned = report?.total?.plan ?: 0L
+            // What is left is the whole month's plan less what has gone so far. On the first tab
+            // `report` runs only to today, so its plan is the plan to date, and subtracting from
+            // that gives how far under the line you are, which the drift line already says.
+            val monthPlan = state.wholeMonth?.total?.plan ?: planned
+            val left = monthPlan - spent
+            val headline = when {
+                tab != 0 -> "Planned for this month"
+                !hasPlan -> "Spent this month"
+                left < 0 -> "Over plan this month"
+                else -> "Left to spend this month"
+            }
+            val figure = when {
+                tab != 0 -> planned
+                !hasPlan -> spent
+                left < 0 -> -left
+                else -> left
+            }
+            Caption(headline, Modifier.gutter())
             Spacer(Modifier.height(9.dp))
             Text(
-                Money.format(report?.total?.actual ?: 0L),
+                Money.format(figure),
                 style = type.hero,
-                color = palette.ink,
+                color = if (tab == 0 && hasPlan && left < 0) palette.owed else palette.ink,
                 modifier = Modifier.gutter(),
             )
             Spacer(Modifier.height(11.dp))
@@ -162,9 +187,9 @@ fun HomeScreen(
                     Modifier.fillMaxWidth().gutter().padding(top = 7.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text("1", style = type.caption, color = palette.faint)
-                    Text("dashed — your plan", style = type.caption, color = palette.faint)
-                    Text("${state.daysInMonth}", style = type.caption, color = palette.faint)
+                    Text("1", style = type.secondary, color = palette.muted)
+                    Text("dashed — your plan", style = type.secondary, color = palette.muted)
+                    Text("${state.daysInMonth}", style = type.secondary, color = palette.muted)
                 }
                 Spacer(Modifier.height(14.dp))
             } else {
