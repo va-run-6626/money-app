@@ -10,6 +10,7 @@ import com.moneytracker.MoneyApp
 import com.moneytracker.capture.Notifier
 import com.moneytracker.data.repo.StateKeys
 import com.moneytracker.domain.MoneyClock
+import com.moneytracker.domain.nudge.EndOfDay
 import java.time.LocalTime
 import java.util.concurrent.TimeUnit
 
@@ -35,25 +36,26 @@ class EndOfDayWorker(context: Context, params: WorkerParameters) :
         private const val NAME = "end-of-day"
 
         /** Half past nine: late enough that the day is done, early enough to still be awake. */
-        val ASK_AT: LocalTime = LocalTime.of(21, 30)
+        val ASK_AT: LocalTime get() = EndOfDay.ASK_AT
 
         fun schedule(context: Context) {
             val request = PeriodicWorkRequestBuilder<EndOfDayWorker>(1, TimeUnit.DAYS)
                 .setInitialDelay(millisUntilNextAsk(MoneyClock.now()), TimeUnit.MILLISECONDS)
                 .build()
+            // UPDATE, not KEEP. KEEP discards the request when the work already exists, which
+            // means the delay computed just above — the one that aims at half past nine — was
+            // thrown away on every install that had ever scheduled this. The ask stayed pinned
+            // to whatever time the work was first enqueued, which is why it did not arrive at
+            // half past nine. UPDATE re-anchors it, and since millisUntilNextAsk always returns
+            // the time to the *next* 21:30, re-anchoring on launch cannot push the ask past it.
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
+                ExistingPeriodicWorkPolicy.UPDATE,
                 request,
             )
         }
 
-        /** How long from [now] until the next 21:30 in Asia/Kolkata, wherever the phone thinks it is. */
-        fun millisUntilNextAsk(now: Long): Long {
-            val here = MoneyClock.zoned(now)
-            val todayAsk = here.toLocalDate().atTime(ASK_AT).atZone(MoneyClock.ZONE)
-            val next = if (here.isBefore(todayAsk)) todayAsk else todayAsk.plusDays(1)
-            return next.toInstant().toEpochMilli() - now
-        }
+        /** How long from [now] until the next 21:30; the rule itself lives in [EndOfDay]. */
+        fun millisUntilNextAsk(now: Long): Long = EndOfDay.millisUntilNextAsk(now)
     }
 }

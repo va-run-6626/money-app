@@ -21,6 +21,11 @@ import com.moneytracker.domain.text.AppSource
 object NudgeCheck {
 
     const val KEY_LAST_CHECK = "usage_last_checked"
+
+    /** Thirty seconds while the watcher is running, four minutes when it is not. */
+    suspend fun settleFor(container: AppContainer): Long =
+        if (container.state.get(StateKeys.FAST_NUDGES) == "0") NudgeRules.SETTLE_MS
+        else NudgeRules.FAST_SETTLE_MS
     const val KEY_LAST_NUDGE = "usage_last_nudge"
 
     private const val DEFAULT_LOOKBACK_MS = 60 * 60 * 1000L
@@ -42,6 +47,7 @@ object NudgeCheck {
             val since = container.state.get(KEY_LAST_CHECK)?.toLongOrNull()
                 ?: (now - DEFAULT_LOOKBACK_MS)
 
+            val settleMs = settleFor(container)
             val visits = watcher.visitsSince(since, now, AppSource.WATCHED_PACKAGES)
             val recorded = container.transactions
                 .monthWindow(now - RECORDED_LOOKBACK_MS, now)
@@ -50,23 +56,29 @@ object NudgeCheck {
 
             // Remember when each finished visit ended, so the nudge can offer what you usually
             // pay right after that app.
-            visits.filter { now - it.endedAt >= NudgeRules.SETTLE_MS }
+            visits.filter { now - it.endedAt >= settleMs }
                 .groupBy { it.packageName }
                 .forEach { (pkg, done) ->
                     val key = visitsKey(pkg)
                     container.state.put(key, NudgeAmounts.remember(container.state.get(key), done.map { it.endedAt }))
                 }
 
-            NudgeRules.decide(visits, recorded, lastNudge, now)?.let { visit ->
+            NudgeRules.decide(visits, recorded, lastNudge, now, settleMs)?.let { visit ->
                 ask(context.applicationContext, container, visit.packageName, visit.endedAt)
                 container.state.put(KEY_LAST_NUDGE, now.toString())
             }
 
             // A visit still inside its settle window must stay visible to the next check, so
             // the watermark never moves past something we have not decided about yet.
-            val undecided = visits.filter { now - it.endedAt < NudgeRules.SETTLE_MS }
+            val undecided = visits.filter { now - it.endedAt < settleMs }
             val watermark = undecided.minOfOrNull { it.startedAt } ?: now
             container.state.put(KEY_LAST_CHECK, watermark.toString())
+
+            // Book the next look for the moment the earliest pending visit actually qualifies,
+            // rather than a flat interval from now. A visit that ripened just after a check used
+            // to wait a whole further cycle, which is where most of the delay came from.
+            val ripensAt = undecided.minOfOrNull { it.endedAt + settleMs }
+            NudgeAlarm.scheduleAt(context.applicationContext, ripensAt ?: (now + NudgeAlarm.INTERVAL_MS))
             true
         }.getOrElse { false }
     }
@@ -81,7 +93,16 @@ object NudgeCheck {
             .filter { it.kind == TxKind.SPENDING }
             .map { it.occurredAt to it.amountMinor }
         val amounts = NudgeAmounts.usual(NudgeAmounts.parse(container.state.get(visitsKey(packageName))), spending)
-        Notifier.askIfYouPaid(context, label, endedAt, accountFor(container, packageName), amounts, payee = known)
+        Notifier.askIfYouPaid(
+            context,
+            label,
+            endedAt,
+            accountFor(container, packageName),
+            amounts,
+            payee = known,
+            // Only the short settle can ask before the payment has cleared.
+            offerNotYet = settleFor(container) < NudgeRules.SETTLE_MS,
+        )
     }
 
     private fun visitsKey(packageName: String) = "usage_visits_$packageName"
