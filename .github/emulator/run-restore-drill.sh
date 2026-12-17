@@ -73,7 +73,10 @@ adb shell chmod 644 /data/local/tmp/drill-source.json
 # Open the app once and wait until it has finished seeding its first-run rows (categories),
 # so nothing it seeds can land after the restore. The export also creates the files directory.
 seeded=""
+# Each try starts the app afresh: a backup is only written from a fresh start, so a try made while
+# the app is already open would never answer, and the first try can land before the seeding is done.
 for _ in $(seq 1 10); do
+  adb shell am force-stop "$PKG"
   if export_to drill-seed.json "$WORK/seed.json" && [ "$(jq '.categories | length' "$WORK/seed.json")" -gt 0 ]; then
     seeded=yes; break
   fi
