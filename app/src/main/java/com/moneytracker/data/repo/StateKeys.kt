@@ -18,6 +18,12 @@ object StateKeys {
     /** Whether the four-minute nudge is on. */
     const val NUDGE_AFTER_PAYMENT = "nudge_after_payment"
 
+    /**
+     * Whether Quick add is offered when the app icon is long-pressed. Absent means on; "0" is
+     * off, switched from Settings.
+     */
+    const val HOME_SHORTCUT = "home_shortcut"
+
     /** Whether the end-of-day prompt is on. */
     const val NUDGE_END_OF_DAY = "nudge_end_of_day"
     /** The date (yyyy-mm-dd) the end-of-day screen was last closed with the day done. */

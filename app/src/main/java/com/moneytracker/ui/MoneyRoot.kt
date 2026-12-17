@@ -41,6 +41,7 @@ import com.moneytracker.ui.plan.PlanSettingsScreen
 import com.moneytracker.ui.quickadd.QuickAddScreen
 import com.moneytracker.ui.settings.HelpScreen
 import com.moneytracker.ui.settings.SettingsScreen
+import com.moneytracker.ui.summary.SummaryScreen
 import com.moneytracker.ui.trackers.CardBillScreen
 import com.moneytracker.ui.trackers.GoalEditorScreen
 import com.moneytracker.ui.trackers.GoalsScreen
@@ -56,13 +57,13 @@ import com.moneytracker.ui.trackers.SipScreen
 import com.moneytracker.ui.trackers.TrackersScreen
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.time.YearMonth
 
 private const val ENTRY_ROUTE = "entry"
 private const val QUICK_ADD_ROUTE = "quickadd"
 /** Before the saved "day done" mark has been read, so the sheet doesn't flash on a rebuild. */
 private const val END_OF_DAY_LOADING = "\u0000"
 private const val CARD_BILL_ROUTE = "trackers/card"
-private const val TRACKERS_ROUTE = "trackers"
 private const val LOAN_ROUTE = "trackers/loan"
 private const val LOAN_EDIT_ROUTE = "trackers/loan-edit"
 private const val NET_WORTH_ROUTE = "trackers/net-worth"
@@ -74,6 +75,7 @@ private const val HOLDING_ROUTE = "trackers/holding"
 private const val HOLDING_EDIT_ROUTE = "trackers/holding-edit"
 private const val GOALS_ROUTE = "trackers/goals"
 private const val GOAL_EDIT_ROUTE = "trackers/goal-edit"
+private const val SUMMARY_ROUTE = "month/summary"
 
 /**
  * Setup runs before anything else, and only once. While the flag is still being read the
@@ -149,7 +151,22 @@ private fun MainApp(openTxId: Long?, openEndOfDay: String?) {
     }
 
     val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route
-    val onTab = TopLevel.tabs.any { it.route == currentRoute }
+
+    // A tab is a place, not a step: going to one keeps each tab's own history. The month opens
+    // over Home but is not part of Home's history: leaving it for any tab drops it first, or
+    // the tab switch would save it under Home and tapping Home later would bring it back.
+    fun goTab(destination: TopLevel) {
+        if (currentRoute == TopLevel.MONTH.route) {
+            nav.popBackStack(TopLevel.HOME.route, inclusive = false)
+            if (destination == TopLevel.HOME) return
+        }
+        nav.navigate(destination.route) {
+            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+    val onTab = TopLevel.tabFor(currentRoute) != null
 
     Box(Modifier.fillMaxSize().background(LocalMoney.current.page)) {
         NavHost(navController = nav, startDestination = TopLevel.HOME.route) {
@@ -158,6 +175,7 @@ private fun MainApp(openTxId: Long?, openEndOfDay: String?) {
                     onUncategorised = { nav.navigate(TopLevel.ACTIVITY.route) },
                     onPlan = { nav.navigate("settings/plan") },
                     onSettings = { nav.navigate(TopLevel.SETTINGS.route) },
+                    onMonth = { nav.navigate(TopLevel.MONTH.route) { launchSingleTop = true } },
                     onReminders = { nav.navigate("settings/permissions") },
                     onAllActivity = { nav.navigate(TopLevel.ACTIVITY.route) },
                     onOpenTransaction = { id -> nav.navigate("$ENTRY_ROUTE?id=$id") },
@@ -166,20 +184,31 @@ private fun MainApp(openTxId: Long?, openEndOfDay: String?) {
             composable(TopLevel.ACTIVITY.route) {
                 ActivityScreen(onEdit = { id -> nav.navigate("$ENTRY_ROUTE?id=$id") })
             }
-            composable(TopLevel.MONTH.route) { MonthScreen() }
+            composable(TopLevel.MONTH.route) {
+                MonthScreen(onSummary = { month -> nav.navigate("$SUMMARY_ROUTE?month=$month") })
+            }
+            composable(
+                "$SUMMARY_ROUTE?month={month}",
+                arguments = listOf(navArgument("month") { type = NavType.StringType; defaultValue = "" }),
+            ) { entry ->
+                // A month that can't be read falls back to last month, the summary's usual subject.
+                val month = entry.arguments?.getString("month")
+                    ?.let { runCatching { YearMonth.parse(it) }.getOrNull() }
+                    ?: MoneyClock.monthOf(MoneyClock.now()).minusMonths(1)
+                SummaryScreen(month = month, onBack = { nav.popBackStack() })
+            }
             composable(TopLevel.ACCOUNTS.route) {
                 AccountsScreen(
                     onReconcile = { nav.navigate("accounts/reconcile") },
                     onCardBill = { nav.navigate(CARD_BILL_ROUTE) },
-                    onTrackers = { nav.navigate(TRACKERS_ROUTE) },
+                    onTrackers = { goTab(TopLevel.TRACKERS) },
                 )
             }
             composable(CARD_BILL_ROUTE) {
                 CardBillScreen(onBack = { nav.popBackStack() })
             }
-            composable(TRACKERS_ROUTE) {
+            composable(TopLevel.TRACKERS.route) {
                 TrackersScreen(
-                    onBack = { nav.popBackStack() },
                     onLoan = { id -> nav.navigate("$LOAN_ROUTE/$id") },
                     onAddLoan = { nav.navigate(LOAN_EDIT_ROUTE) },
                     onCardBill = { nav.navigate(CARD_BILL_ROUTE) },
@@ -221,7 +250,7 @@ private fun MainApp(openTxId: Long?, openEndOfDay: String?) {
                             if (id == null) nav.navigate("$SIP_ROUTE/$savedId")
                         }
                     },
-                    onDeleted = { if (onTop()) nav.popBackStack(TRACKERS_ROUTE, inclusive = false) },
+                    onDeleted = { if (onTop()) nav.popBackStack(TopLevel.TRACKERS.route, inclusive = false) },
                 )
             }
             composable(
@@ -250,7 +279,7 @@ private fun MainApp(openTxId: Long?, openEndOfDay: String?) {
                             if (id == null) nav.navigate("$HOLDING_ROUTE/$savedId")
                         }
                     },
-                    onDeleted = { if (onTop()) nav.popBackStack(TRACKERS_ROUTE, inclusive = false) },
+                    onDeleted = { if (onTop()) nav.popBackStack(TopLevel.TRACKERS.route, inclusive = false) },
                 )
             }
             composable(
@@ -321,7 +350,7 @@ private fun MainApp(openTxId: Long?, openEndOfDay: String?) {
                         nav.popBackStack()
                         if (id == null) nav.navigate("$LOAN_ROUTE/$savedId")
                     },
-                    onDeleted = { nav.popBackStack(TRACKERS_ROUTE, inclusive = false) },
+                    onDeleted = { nav.popBackStack(TopLevel.TRACKERS.route, inclusive = false) },
                 )
             }
             composable(
@@ -361,6 +390,9 @@ private fun MainApp(openTxId: Long?, openEndOfDay: String?) {
                     onPlan = { nav.navigate("settings/plan") },
                     onBackup = { nav.navigate("settings/backup") },
                     onHelp = { nav.navigate("settings/help") },
+                    // Opened over Settings rather than as a tab, so Back comes back here.
+                    onAccounts = { nav.navigate(TopLevel.ACCOUNTS.route) },
+                    onTrackers = { nav.navigate(TopLevel.TRACKERS.route) },
                 )
             }
             composable("settings/merchants") {
@@ -383,13 +415,7 @@ private fun MainApp(openTxId: Long?, openEndOfDay: String?) {
         if (onTab) {
             MoneyNavBar(
                 current = currentRoute,
-                onSelect = { destination ->
-                    nav.navigate(destination.route) {
-                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                },
+                onSelect = { destination -> goTab(destination) },
                 onAdd = { nav.navigate(QUICK_ADD_ROUTE) },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )

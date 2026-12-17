@@ -116,7 +116,7 @@ fun LoanScreen(loanId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
                         color = palette.faint,
                         modifier = Modifier.weight(1f),
                     )
-                    Text("what you still owe", style = type.caption, color = palette.faint)
+                    Text("what you still owe", style = type.secondary, color = palette.muted)
                     Text(
                         state.firstMonth?.plusMonths((loan.months - 1).toLong().coerceAtLeast(0))
                             ?.format(shortMonthYear).orEmpty(),
@@ -254,7 +254,7 @@ private fun OwedChart(curve: List<Long>, paymentsMade: Int) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
             if (fraction < 0.8f) {
                 Spacer(Modifier.fillMaxWidth(fraction.coerceIn(0f, 0.8f)))
-                Text("  TODAY", style = type.caption.copy(fontSize = 8.5.sp), color = palette.accent)
+                Text("  TODAY", style = type.caption, color = palette.accent)
             }
         }
     }
