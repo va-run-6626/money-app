@@ -37,9 +37,13 @@ import com.moneytracker.ui.design.MoneyScreen
 import com.moneytracker.ui.design.Rule
 import com.moneytracker.ui.design.Track
 import com.moneytracker.ui.design.gutter
+import com.moneytracker.domain.MoneyClock
 import java.time.format.DateTimeFormatter
 
 private val monthYear = DateTimeFormatter.ofPattern("MMMM yyyy")
+
+
+private val trackerMonth = DateTimeFormatter.ofPattern("MMMM")
 
 /**
  * Everything that runs on its own clock rather than the month's: the loan, the card bill and,
@@ -48,7 +52,6 @@ private val monthYear = DateTimeFormatter.ofPattern("MMMM yyyy")
  */
 @Composable
 fun TrackersScreen(
-    onBack: () -> Unit,
     onLoan: (Long) -> Unit,
     onAddLoan: () -> Unit,
     onCardBill: () -> Unit,
@@ -68,13 +71,24 @@ fun TrackersScreen(
 
     MoneyScreen(washAtX = 0.18f) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            BackBar(back = "Accounts", title = "Trackers", onBack = onBack)
+            // A tab of its own now, so there is nothing to go back to: just say where you are.
+            Row(
+                Modifier.fillMaxWidth().gutter().padding(top = 12.dp).height(48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Trackers", style = type.title, color = palette.ink, modifier = Modifier.weight(1f))
+                Text(
+                    MoneyClock.dateOf(MoneyClock.now()).format(trackerMonth),
+                    style = type.secondary,
+                    color = palette.dim,
+                )
+            }
 
-            Caption("Committed before you spend a rupee", Modifier.gutter().padding(top = 24.dp))
+            Caption("Committed every month", Modifier.gutter().padding(top = 12.dp))
             Spacer(Modifier.height(8.dp))
             Text(whole(state.committedMinor), style = type.figure, color = palette.ink, modifier = Modifier.gutter())
             Text(
-                "the EMI, the SIP, the bills and the FD move, every month, whatever else happens",
+                "EMI, SIP, bills and the FD, taken out first",
                 style = type.footnote,
                 color = palette.dim,
                 modifier = Modifier.gutter().padding(top = 10.dp, end = 24.dp),
@@ -218,7 +232,7 @@ fun TrackersScreen(
                 color = palette.faint,
                 modifier = Modifier.gutter().padding(top = 9.dp, end = 12.dp),
             )
-            Spacer(Modifier.height(40.dp))
+            Spacer(Modifier.height(104.dp))  // clears the tab bar
         }
     }
 }

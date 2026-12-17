@@ -62,7 +62,6 @@ private const val QUICK_ADD_ROUTE = "quickadd"
 /** Before the saved "day done" mark has been read, so the sheet doesn't flash on a rebuild. */
 private const val END_OF_DAY_LOADING = "\u0000"
 private const val CARD_BILL_ROUTE = "trackers/card"
-private const val TRACKERS_ROUTE = "trackers"
 private const val LOAN_ROUTE = "trackers/loan"
 private const val LOAN_EDIT_ROUTE = "trackers/loan-edit"
 private const val NET_WORTH_ROUTE = "trackers/net-worth"
@@ -149,7 +148,22 @@ private fun MainApp(openTxId: Long?, openEndOfDay: String?) {
     }
 
     val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route
-    val onTab = TopLevel.tabs.any { it.route == currentRoute }
+
+    // A tab is a place, not a step: going to one keeps each tab's own history. The month opens
+    // over Home but is not part of Home's history: leaving it for any tab drops it first, or
+    // the tab switch would save it under Home and tapping Home later would bring it back.
+    fun goTab(destination: TopLevel) {
+        if (currentRoute == TopLevel.MONTH.route) {
+            nav.popBackStack(TopLevel.HOME.route, inclusive = false)
+            if (destination == TopLevel.HOME) return
+        }
+        nav.navigate(destination.route) {
+            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+    val onTab = TopLevel.tabFor(currentRoute) != null
 
     Box(Modifier.fillMaxSize().background(LocalMoney.current.page)) {
         NavHost(navController = nav, startDestination = TopLevel.HOME.route) {
@@ -158,6 +172,7 @@ private fun MainApp(openTxId: Long?, openEndOfDay: String?) {
                     onUncategorised = { nav.navigate(TopLevel.ACTIVITY.route) },
                     onPlan = { nav.navigate("settings/plan") },
                     onSettings = { nav.navigate(TopLevel.SETTINGS.route) },
+                    onMonth = { nav.navigate(TopLevel.MONTH.route) { launchSingleTop = true } },
                     onReminders = { nav.navigate("settings/permissions") },
                     onAllActivity = { nav.navigate(TopLevel.ACTIVITY.route) },
                     onOpenTransaction = { id -> nav.navigate("$ENTRY_ROUTE?id=$id") },
@@ -171,15 +186,14 @@ private fun MainApp(openTxId: Long?, openEndOfDay: String?) {
                 AccountsScreen(
                     onReconcile = { nav.navigate("accounts/reconcile") },
                     onCardBill = { nav.navigate(CARD_BILL_ROUTE) },
-                    onTrackers = { nav.navigate(TRACKERS_ROUTE) },
+                    onTrackers = { goTab(TopLevel.TRACKERS) },
                 )
             }
             composable(CARD_BILL_ROUTE) {
                 CardBillScreen(onBack = { nav.popBackStack() })
             }
-            composable(TRACKERS_ROUTE) {
+            composable(TopLevel.TRACKERS.route) {
                 TrackersScreen(
-                    onBack = { nav.popBackStack() },
                     onLoan = { id -> nav.navigate("$LOAN_ROUTE/$id") },
                     onAddLoan = { nav.navigate(LOAN_EDIT_ROUTE) },
                     onCardBill = { nav.navigate(CARD_BILL_ROUTE) },
@@ -221,7 +235,7 @@ private fun MainApp(openTxId: Long?, openEndOfDay: String?) {
                             if (id == null) nav.navigate("$SIP_ROUTE/$savedId")
                         }
                     },
-                    onDeleted = { if (onTop()) nav.popBackStack(TRACKERS_ROUTE, inclusive = false) },
+                    onDeleted = { if (onTop()) nav.popBackStack(TopLevel.TRACKERS.route, inclusive = false) },
                 )
             }
             composable(
@@ -250,7 +264,7 @@ private fun MainApp(openTxId: Long?, openEndOfDay: String?) {
                             if (id == null) nav.navigate("$HOLDING_ROUTE/$savedId")
                         }
                     },
-                    onDeleted = { if (onTop()) nav.popBackStack(TRACKERS_ROUTE, inclusive = false) },
+                    onDeleted = { if (onTop()) nav.popBackStack(TopLevel.TRACKERS.route, inclusive = false) },
                 )
             }
             composable(
@@ -321,7 +335,7 @@ private fun MainApp(openTxId: Long?, openEndOfDay: String?) {
                         nav.popBackStack()
                         if (id == null) nav.navigate("$LOAN_ROUTE/$savedId")
                     },
-                    onDeleted = { nav.popBackStack(TRACKERS_ROUTE, inclusive = false) },
+                    onDeleted = { nav.popBackStack(TopLevel.TRACKERS.route, inclusive = false) },
                 )
             }
             composable(
@@ -383,13 +397,7 @@ private fun MainApp(openTxId: Long?, openEndOfDay: String?) {
         if (onTab) {
             MoneyNavBar(
                 current = currentRoute,
-                onSelect = { destination ->
-                    nav.navigate(destination.route) {
-                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                },
+                onSelect = { destination -> goTab(destination) },
                 onAdd = { nav.navigate(QUICK_ADD_ROUTE) },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
