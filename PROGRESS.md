@@ -1118,3 +1118,25 @@ also settles the note above: quick add's save path is exercised end to end, twic
   the redesign's foundations move every screen onto them.
 - Not checked yet: the nudge's timing on a real phone (four to seven minutes after leaving the
   app). That needs one real-phone check.
+
+## 16 December 2026 — Build plan Phase 5: Settings, the month against the last, Again, the summary
+
+- **Settings** is the grouped page from the board: who you are (initial, name, "Google" when the
+  sign-in brought a picture, the app version), then *How payments get in* (the nudge and the
+  21:30 ask as switches on the stored settings, the home screen shortcut, usage access, automatic
+  capture off), *Your money* (the plan with this month's planned figure, Accounts with a count,
+  Trackers), *Your data* (back up, restore, start fresh), *What leaves this phone*, and a small
+  *More* group with the auto-categorize rules and how this works. Every screen Settings opened
+  before still opens from a row: usage access opens reminders and permissions, automatic capture
+  and "How this works" open the help screen.
+- **The home screen shortcut** is now a dynamic shortcut set at start-up, so the switch can take
+  it away (`StateKeys.HOME_SHORTCUT`, absent means on). The manifest shortcut is gone.
+- **Month** has a third tab, "Vs last month": each group this month next to last month and the
+  change, the month under way against the same days of the last one. "Paid for other people" now
+  reads "Pass-through settled". The foot of the month opens the summary.
+- **Quick add**'s "Again" row offers the last three different payments, newest first; one with no
+  payee goes by its group. A tap fills in the payee, amount, group and account.
+- **Monthly summary** (new screen, from the month): spent against the plan, where most of it went,
+  what moved to savings, what was kept (money in less spending), and every month of the year by
+  what it kept. The sums are in `domain/MonthSummary.kt` with `MonthSummaryTest`.
+- No database or backup format change.

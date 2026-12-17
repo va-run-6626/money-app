@@ -41,6 +41,7 @@ import com.moneytracker.ui.plan.PlanSettingsScreen
 import com.moneytracker.ui.quickadd.QuickAddScreen
 import com.moneytracker.ui.settings.HelpScreen
 import com.moneytracker.ui.settings.SettingsScreen
+import com.moneytracker.ui.summary.SummaryScreen
 import com.moneytracker.ui.trackers.CardBillScreen
 import com.moneytracker.ui.trackers.GoalEditorScreen
 import com.moneytracker.ui.trackers.GoalsScreen
@@ -56,6 +57,7 @@ import com.moneytracker.ui.trackers.SipScreen
 import com.moneytracker.ui.trackers.TrackersScreen
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.time.YearMonth
 
 private const val ENTRY_ROUTE = "entry"
 private const val QUICK_ADD_ROUTE = "quickadd"
@@ -73,6 +75,7 @@ private const val HOLDING_ROUTE = "trackers/holding"
 private const val HOLDING_EDIT_ROUTE = "trackers/holding-edit"
 private const val GOALS_ROUTE = "trackers/goals"
 private const val GOAL_EDIT_ROUTE = "trackers/goal-edit"
+private const val SUMMARY_ROUTE = "month/summary"
 
 /**
  * Setup runs before anything else, and only once. While the flag is still being read the
@@ -181,7 +184,19 @@ private fun MainApp(openTxId: Long?, openEndOfDay: String?) {
             composable(TopLevel.ACTIVITY.route) {
                 ActivityScreen(onEdit = { id -> nav.navigate("$ENTRY_ROUTE?id=$id") })
             }
-            composable(TopLevel.MONTH.route) { MonthScreen() }
+            composable(TopLevel.MONTH.route) {
+                MonthScreen(onSummary = { month -> nav.navigate("$SUMMARY_ROUTE?month=$month") })
+            }
+            composable(
+                "$SUMMARY_ROUTE?month={month}",
+                arguments = listOf(navArgument("month") { type = NavType.StringType; defaultValue = "" }),
+            ) { entry ->
+                // A month that can't be read falls back to last month, the summary's usual subject.
+                val month = entry.arguments?.getString("month")
+                    ?.let { runCatching { YearMonth.parse(it) }.getOrNull() }
+                    ?: MoneyClock.monthOf(MoneyClock.now()).minusMonths(1)
+                SummaryScreen(month = month, onBack = { nav.popBackStack() })
+            }
             composable(TopLevel.ACCOUNTS.route) {
                 AccountsScreen(
                     onReconcile = { nav.navigate("accounts/reconcile") },
@@ -375,6 +390,9 @@ private fun MainApp(openTxId: Long?, openEndOfDay: String?) {
                     onPlan = { nav.navigate("settings/plan") },
                     onBackup = { nav.navigate("settings/backup") },
                     onHelp = { nav.navigate("settings/help") },
+                    // Opened over Settings rather than as a tab, so Back comes back here.
+                    onAccounts = { nav.navigate(TopLevel.ACCOUNTS.route) },
+                    onTrackers = { nav.navigate(TopLevel.TRACKERS.route) },
                 )
             }
             composable("settings/merchants") {

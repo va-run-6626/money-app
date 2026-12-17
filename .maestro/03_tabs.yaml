@@ -1,4 +1,5 @@
-# The four tabs, the month (reached from Home's headline), and two screens reached from Accounts.
+# The four tabs, the month (reached from Home's headline) with its comparison and last month's
+# summary, and two screens reached from Accounts.
 appId: com.moneytracker
 name: Tabs
 ---
@@ -23,6 +24,27 @@ name: Tabs
     visible: "(?i)spent so far"
     timeout: 10000
 - takeScreenshot: screen-12-month
+# The month against the one before, group by group.
+- tapOn: "Vs last month"
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: "(?i)group by group"
+    timeout: 10000
+- takeScreenshot: screen-12b-month-vs-last-month
+# Last month in short, from the foot of the month.
+- scrollUntilVisible:
+    element: "Last month's summary"
+    centerElement: true
+- tapOn: "Last month's summary"
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: "(?i)where most of it went"
+    timeout: 10000
+- takeScreenshot: screen-12c-summary
+- back
+- extendedWaitUntil:
+    visible: "(?i)group by group"
+    timeout: 10000
 - tapOn: "Accounts"
 - waitForAnimationToEnd
 # Fails here if the tap missed, rather than saving a picture of the wrong screen.

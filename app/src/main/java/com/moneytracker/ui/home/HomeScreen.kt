@@ -136,7 +136,7 @@ fun HomeScreen(
                     ) {
                         Text(
                             initialOf(name),
-                            style = type.footnote.copy(fontSize = 10.5.sp),
+                            style = type.footnote.copy(fontSize = 12.sp),
                             color = palette.muted,
                         )
                     }
