@@ -190,8 +190,8 @@ fun PermissionsScreen(onBack: () -> Unit) {
             )
             Text(
                 "Link an app to an account on the Accounts screen and the reminder will suggest " +
-                    "that account. Reminders come at most once every ten minutes, and never when " +
-                    "something is already recorded around that time.",
+                    "that account. Each payment is asked about once, at least two minutes " +
+                    "apart, and not at all if you have already logged it.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 32.dp),
