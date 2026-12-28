@@ -5,7 +5,8 @@ import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.os.Process
-import com.moneytracker.domain.nudge.AppVisit
+import com.moneytracker.domain.nudge.ScreenStep
+import com.moneytracker.domain.nudge.VisitLog
 
 /**
  * Reads Android's usage statistics to find out when a payment app was open.
@@ -25,28 +26,28 @@ class UsageWatcher(private val context: Context) {
         return mode == AppOpsManager.MODE_ALLOWED
     }
 
-    /** Finished visits to [packages] between [since] and [now], newest last. */
-    fun visitsSince(since: Long, now: Long, packages: Set<String>): List<AppVisit> {
-        if (!hasAccess()) return emptyList()
-        val usage = context.getSystemService(UsageStatsManager::class.java) ?: return emptyList()
-        val events = runCatching { usage.queryEvents(since, now) }.getOrNull() ?: return emptyList()
+    /** Visits to [packages] between [since] and [now], over and still going on. */
+    fun visitsSince(since: Long, now: Long, packages: Set<String>): VisitLog {
+        if (!hasAccess()) return NOTHING
+        val usage = context.getSystemService(UsageStatsManager::class.java) ?: return NOTHING
+        val events = runCatching { usage.queryEvents(since, now) }.getOrNull() ?: return NOTHING
 
-        val openedAt = HashMap<String, Long>()
-        val visits = mutableListOf<AppVisit>()
+        val steps = mutableListOf<ScreenStep>()
         val event = UsageEvents.Event()
         while (events.getNextEvent(event)) {
             val name = event.packageName ?: continue
             if (name !in packages) continue
-            when (event.eventType) {
-                UsageEvents.Event.ACTIVITY_RESUMED -> openedAt[name] = event.timeStamp
-                UsageEvents.Event.ACTIVITY_PAUSED -> {
-                    val started = openedAt.remove(name) ?: continue
-                    if (event.timeStamp > started) {
-                        visits += AppVisit(name, started, event.timeStamp)
-                    }
-                }
+            val opened = when (event.eventType) {
+                UsageEvents.Event.ACTIVITY_RESUMED -> true
+                UsageEvents.Event.ACTIVITY_PAUSED -> false
+                else -> continue
             }
+            steps += ScreenStep(name, event.className.orEmpty(), opened, event.timeStamp)
         }
-        return visits.sortedBy { it.endedAt }
+        return VisitLog.of(steps, now)
+    }
+
+    private companion object {
+        val NOTHING = VisitLog(emptyList(), emptyList())
     }
 }

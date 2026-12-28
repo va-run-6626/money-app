@@ -105,6 +105,7 @@ class PaymentWatchService : Service() {
                     val settle = NudgeCheck.settleFor(app.container)
                     val ripe = watcher
                         .visitsSince(now - LOOKBACK_MS, now, AppSource.WATCHED_PACKAGES)
+                        .finished
                         .filter { it.lengthMs >= NudgeRules.MIN_VISIT_MS }
                         .filter { now - it.endedAt >= settle }
                         .maxByOrNull { it.endedAt }

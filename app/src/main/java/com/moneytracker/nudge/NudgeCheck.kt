@@ -95,7 +95,8 @@ object NudgeCheck {
                 ?: (now - DEFAULT_LOOKBACK_MS)
 
             val settleMs = settleFor(container)
-            val visits = watcher.visitsSince(since, now, AppSource.WATCHED_PACKAGES)
+            val log = watcher.visitsSince(since, now, AppSource.WATCHED_PACKAGES)
+            val visits = log.finished
             val recorded = container.transactions
                 .monthWindow(now - RECORDED_LOOKBACK_MS, now)
                 .map { it.occurredAt }
@@ -110,22 +111,17 @@ object NudgeCheck {
                     container.state.put(key, NudgeAmounts.remember(container.state.get(key), done.map { it.endedAt }))
                 }
 
-            NudgeRules.decide(visits, recorded, lastNudge, now, settleMs)?.let { visit ->
+            val asked = NudgeRules.decide(visits, recorded, lastNudge, now, settleMs)
+            asked?.let { visit ->
                 ask(context.applicationContext, container, visit.packageName, visit.endedAt, visit.startedAt)
                 container.state.put(KEY_LAST_NUDGE, now.toString())
                 // Asked: any earlier "Not yet" has had its answer.
                 container.state.put(KEY_RETRY_AT, "0")
             }
 
-            // A visit still inside its settle window must stay visible to the next check, so
-            // the watermark never moves past something we have not decided about yet.
             val undecided = visits.filter { now - it.endedAt < settleMs }
             val retryAt = container.state.get(KEY_RETRY_AT)?.toLongOrNull()?.takeIf { it > now }
-            val pendingWatermark = undecided.minOfOrNull { it.startedAt } ?: now
-            // While a "Not yet" is waiting, the quiet period it set keeps this check from asking,
-            // and moving the watermark past the visit it rewound to would lose that visit before
-            // the retry comes. So the watermark stays where the rewind put it until then.
-            val watermark = if (retryAt != null) minOf(pendingWatermark, since) else pendingWatermark
+            val watermark = NudgeRules.watermark(log, asked, now, settleMs, since, retryWaiting = retryAt != null)
             container.state.put(KEY_LAST_CHECK, watermark.toString())
 
             // Book the next look for the moment the earliest pending visit actually qualifies,

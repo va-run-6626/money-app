@@ -59,6 +59,13 @@ object NudgeRules {
     const val STALE_AFTER_MS: Long = 2 * 60 * 60 * 1000
 
     /**
+     * How long an app that has not been seen to close is believed to be open. Android does not
+     * always log the close (a crash, a restart), and without a limit one lost event would hold
+     * every later check in the past.
+     */
+    const val MAX_OPEN_MS: Long = 10 * 60 * 1000
+
+    /**
      * @param visits finished visits to watched payment apps
      * @param recordedAt when transactions already in the ledger happened
      * @param lastNudgeAt when the user was last asked, if ever
@@ -83,5 +90,29 @@ object NudgeRules {
                 }
             }
             .maxByOrNull { it.endedAt }
+    }
+
+    /**
+     * Where the next check should start reading, so that nothing undecided is skipped and nothing
+     * already asked about is offered twice.
+     *
+     * A visit still settling, or still going on, is read again from its beginning: the log only
+     * rebuilds a visit whose opening it can see. While a "Not yet" is waiting ([retryWaiting]),
+     * the quiet period it set keeps this check from asking, so reading stays at [since], where the
+     * rewind put it. And once a visit has been [asked] about, reading always moves past it.
+     */
+    fun watermark(
+        log: VisitLog,
+        asked: AppVisit?,
+        now: Long,
+        settleMs: Long,
+        since: Long,
+        retryWaiting: Boolean,
+    ): Long {
+        val settling = log.finished.filter { now - it.endedAt < settleMs }
+        val goingOn = log.open.filter { now - it.startedAt <= MAX_OPEN_MS }
+        val pending = (settling + goingOn).minOfOrNull { it.startedAt } ?: now
+        val held = if (retryWaiting) minOf(pending, since) else pending
+        return if (asked != null) maxOf(held, asked.endedAt + 1) else held
     }
 }

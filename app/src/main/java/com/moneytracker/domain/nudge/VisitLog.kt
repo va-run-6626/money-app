@@ -1,0 +1,66 @@
+package com.moneytracker.domain.nudge
+
+/** One screen of a watched app coming to the front, or leaving it. */
+data class ScreenStep(
+    val packageName: String,
+    val screen: String,
+    val opened: Boolean,
+    val at: Long,
+)
+
+/**
+ * What the usage log says about the watched apps: visits that are over, and visits still going on,
+ * whose [AppVisit.endedAt] is only the moment we looked.
+ */
+data class VisitLog(val finished: List<AppVisit>, val open: List<AppVisit>) {
+
+    companion object {
+        /**
+         * How long an app may be away from the front and still be on the same visit.
+         *
+         * Android logs screens, not visits. One payment is a home screen, a PIN, a confirmation
+         * and a receipt, each closing as the next opens, sometimes with the phone's own lock
+         * screen in between. Measured a screen at a time, a 43-second payment came out as eight
+         * pieces of six seconds or less, and all eight were thrown away as glances.
+         *
+         * It must stay shorter than [NudgeRules.FAST_SETTLE_MS], so that a visit old enough to
+         * ask about can no longer be continued.
+         */
+        const val JOIN_GAP_MS: Long = 15_000
+
+        /** Joins [steps], oldest first, into visits. */
+        fun of(steps: List<ScreenStep>, now: Long): VisitLog {
+            val finished = mutableListOf<AppVisit>()
+            val current = HashMap<String, Running>()
+
+            for (step in steps) {
+                val running = current[step.packageName]
+                if (step.opened) {
+                    if (running != null && running.isOverBy(step.at)) {
+                        finished += running.asVisit(step.packageName)
+                        current.remove(step.packageName)
+                    }
+                    current.getOrPut(step.packageName) { Running(step.at) }.screens += step.screen
+                } else if (running != null && running.screens.remove(step.screen)) {
+                    // Screens can overlap, so the app has only left once its last one has.
+                    if (running.screens.isEmpty()) running.leftAt = step.at
+                }
+            }
+
+            val (open, over) = current.entries.partition { it.value.screens.isNotEmpty() }
+            finished += over.map { it.value.asVisit(it.key) }
+            return VisitLog(
+                finished = finished.filter { it.lengthMs > 0 }.sortedBy { it.endedAt },
+                open = open.map { AppVisit(it.key, it.value.startedAt, now) },
+            )
+        }
+
+        private class Running(val startedAt: Long) {
+            val screens = mutableSetOf<String>()
+            var leftAt = startedAt
+
+            fun isOverBy(at: Long) = screens.isEmpty() && at - leftAt > JOIN_GAP_MS
+            fun asVisit(packageName: String) = AppVisit(packageName, startedAt, leftAt)
+        }
+    }
+}

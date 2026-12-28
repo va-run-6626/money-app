@@ -62,7 +62,7 @@ be reachable from inside the app rather than only from another app's share sheet
 ### M13 — Usage nudge and quick add
 
 - `NudgeRules` (pure, tested): a visit to a payment app is worth asking about only if it lasted
-  more than 8 seconds, nothing is already recorded within half an hour of it, the user was not
+  more than 8 seconds (its screens joined into one visit), nothing is already recorded within three minutes of it, the user was not
   asked in the last ten minutes, and the visit is less than two hours old. A nudge that fires when
   nothing was paid trains the user to dismiss it, so the rules are deliberately shy.
 - `UsageWatcher` reads Android's usage statistics — which app, for how long, and nothing else.
