@@ -33,6 +33,7 @@ for flow in "$ROOT"/.maestro/0[1-6]_*.yaml; do
     echo "::error::Release build: flow $name failed"
     status=1
     adb logcat -d | grep -A25 "FATAL EXCEPTION" | head -60 || true
+    app_hangs
   fi
   echo "::endgroup::"
 done
