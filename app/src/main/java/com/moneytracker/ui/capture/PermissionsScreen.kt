@@ -131,7 +131,7 @@ fun PermissionsScreen(onBack: () -> Unit) {
                 )
             }
             Text(
-                "On, the nudge arrives about half a minute after you close a payment app, and " +
+                "On, the nudge arrives a few seconds after you close a payment app, and " +
                     "Money keeps a silent notification to say it is watching. Android gives no " +
                     "other way to notice that quickly, and will not let the notification be " +
                     "hidden. Off, the nudge still comes, but minutes later — and with the screen " +

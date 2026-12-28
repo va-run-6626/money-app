@@ -78,8 +78,22 @@ class VisitLogTest {
     }
 
     @Test
-    fun `a visit old enough to ask about can no longer be continued`() {
-        assertTrue(VisitLog.JOIN_GAP_MS < NudgeRules.FAST_SETTLE_MS)
+    fun `a visit is clear only once something else is seen after it`() {
+        val steps = listOf(open(0, "main"), close(20, "main"))
+        fun clear(vararg elsewhere: Int) =
+            VisitLog.of(steps, at(60), elsewhere.map { at(it) }).finished.single().clear
+        assertFalse(clear())
+        assertFalse(clear(-5))
+        assertTrue(clear(20))
+        assertTrue(clear(-5, 24))
+    }
+
+    @Test
+    fun `the phone need not stay awake past the quick wait`() {
+        val steps = listOf(open(0, "main"), close(20, "main"))
+        fun underWay(s: Int) = VisitLog.of(steps, at(s), listOf(at(20))).isUnderWay(at(s), NudgeRules.FAST_SETTLE_MS)
+        assertTrue(underWay(25))
+        assertFalse(underWay(26))
     }
 
     @Test

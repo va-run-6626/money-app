@@ -1,10 +1,17 @@
 package com.moneytracker.domain.nudge
 
-/** A visit to a payment app, as Android's usage statistics report it. */
+/**
+ * A visit to a payment app, as Android's usage statistics report it.
+ *
+ * @param clear the user is known to have gone: something else came to the front after the app, or
+ *   the screen went off. Without that the app has only lost the front to something Android does not
+ *   log, the notification shade say, and is as likely as not still in use.
+ */
 data class AppVisit(
     val packageName: String,
     val startedAt: Long,
     val endedAt: Long,
+    val clear: Boolean = false,
 ) {
     val lengthMs: Long get() = endedAt - startedAt
 }
@@ -42,6 +49,20 @@ object NudgeRules {
      * offers "Not yet" as well as an amount.
      */
     const val FAST_SETTLE_MS: Long = 30_000
+
+    /**
+     * The wait when the watcher is running and the user has clearly left the app. Short enough
+     * that the nudge comes while the payment is still in hand.
+     *
+     * Too short to be sure they will not be back: people leave a payment half way to work out a
+     * sum, and return. So a nudge this quick can be wrong, and [NudgeStep.check] takes it away
+     * again when the app is reopened.
+     */
+    const val QUICK_SETTLE_MS: Long = 6_000
+
+    /** How long to wait before asking about [visit], when the wait is otherwise [settleMs]. */
+    fun waitFor(visit: AppVisit, settleMs: Long): Long =
+        if (visit.clear && settleMs <= FAST_SETTLE_MS) minOf(settleMs, QUICK_SETTLE_MS) else settleMs
 
     /**
      * A payment logged before the visit it was for, at the till say, belongs to it when it is this
@@ -90,7 +111,7 @@ object NudgeRules {
         val covered = covered(visits, recordedAt)
         return visits
             .filter { it.lengthMs >= MIN_VISIT_MS }
-            .filter { now - it.endedAt >= settleMs }
+            .filter { now - it.endedAt >= waitFor(it, settleMs) }
             .filter { now - it.endedAt <= STALE_AFTER_MS }
             .filterNot { it in covered }
     }

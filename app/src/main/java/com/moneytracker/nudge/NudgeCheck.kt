@@ -7,6 +7,8 @@ import com.moneytracker.data.repo.StateKeys
 import com.moneytracker.di.AppContainer
 import com.moneytracker.domain.MoneyClock
 import com.moneytracker.domain.model.TxKind
+import com.moneytracker.domain.nudge.AppVisit
+import com.moneytracker.domain.nudge.AskedVisits
 import com.moneytracker.domain.nudge.NudgeAmounts
 import com.moneytracker.domain.nudge.NudgeRules
 import com.moneytracker.domain.nudge.NudgeState
@@ -32,7 +34,7 @@ object NudgeCheck {
         else NudgeRules.FAST_SETTLE_MS
     const val KEY_LAST_NUDGE = "usage_last_nudge"
 
-    /** The ends of the visits already asked about in the last two hours. */
+    /** The visits already asked about in the last two hours. */
     const val KEY_ASKED = "usage_asked"
 
     /**
@@ -41,6 +43,11 @@ object NudgeCheck {
      */
     @Volatile
     var nextLookAt: Long? = null
+        private set
+
+    /** The visits asked about, for the watcher to notice one being gone back to. */
+    @Volatile
+    var asked: Set<AppVisit> = emptySet()
         private set
 
     /**
@@ -70,13 +77,15 @@ object NudgeCheck {
     private suspend fun load(container: AppContainer, now: Long) = NudgeState(
         since = container.state.get(KEY_LAST_CHECK)?.toLongOrNull() ?: (now - DEFAULT_LOOKBACK_MS),
         lastNudgeAt = container.state.get(KEY_LAST_NUDGE)?.toLongOrNull(),
-        asked = NudgeAmounts.parse(container.state.get(KEY_ASKED)).toSet(),
+        asked = AskedVisits.parse(container.state.get(KEY_ASKED)),
     )
 
     private suspend fun save(container: AppContainer, state: NudgeState) {
         container.state.put(KEY_LAST_CHECK, state.since.toString())
-        state.lastNudgeAt?.let { container.state.put(KEY_LAST_NUDGE, it.toString()) }
-        container.state.put(KEY_ASKED, state.asked.joinToString(","))
+        // Written even when there is none: a nudge taken back must not leave its quiet period behind.
+        container.state.put(KEY_LAST_NUDGE, (state.lastNudgeAt ?: 0L).toString())
+        container.state.put(KEY_ASKED, AskedVisits.format(state.asked))
+        asked = state.asked
     }
 
     private suspend fun checkNow(context: Context): Boolean {
@@ -111,7 +120,7 @@ object NudgeCheck {
 
             // Remember when each finished visit ended, so the nudge can offer what you usually
             // pay right after that app.
-            log.finished.filter { now - it.endedAt >= settleMs && it.endedAt >= state.since }
+            log.finished.filter { now - it.endedAt >= NudgeRules.waitFor(it, settleMs) && it.endedAt >= state.since }
                 .groupBy { it.packageName }
                 .forEach { (pkg, done) ->
                     val key = visitsKey(pkg)
@@ -119,6 +128,7 @@ object NudgeCheck {
                 }
 
             val outcome = NudgeStep.check(state, log, recorded, now, settleMs)
+            outcome.withdraw.forEach { Notifier.cancelNudge(context.applicationContext, it.endedAt) }
             outcome.ask?.let { ask(context.applicationContext, container, it.packageName, it.endedAt, it.startedAt) }
             save(container, outcome.state)
 

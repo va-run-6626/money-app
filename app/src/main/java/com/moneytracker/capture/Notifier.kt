@@ -134,7 +134,7 @@ object Notifier {
         return NotificationCompat.Builder(context, WATCH_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Watching for payments")
-            .setContentText("So the nudge arrives about half a minute after you pay.")
+            .setContentText("So the nudge arrives a few seconds after you pay.")
             .setOngoing(true)
             .setSilent(true)
             .setShowWhen(false)

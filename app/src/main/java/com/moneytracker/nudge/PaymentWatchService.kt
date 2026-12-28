@@ -13,6 +13,7 @@ import com.moneytracker.capture.Notifier
 import com.moneytracker.data.repo.StateKeys
 import com.moneytracker.domain.MoneyClock
 import com.moneytracker.domain.nudge.NudgeRules
+import com.moneytracker.domain.nudge.NudgeStep
 import com.moneytracker.domain.text.AppSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +25,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * Watches for a payment app being closed, so the nudge can arrive about half a minute later.
+ * Watches for a payment app being closed, so the nudge can arrive a few seconds later.
  *
  * Why a foreground service at all: Android gives a third-party app no callback for "the user left
  * that app". [android.app.usage.UsageStatsManager] is entirely poll-based — queryEvents and its
@@ -94,7 +95,7 @@ class PaymentWatchService : Service() {
 
     /**
      * Looks every [POLL_MS] for a finished visit that has sat for the settle window, then hands
-     * over to [NudgeCheck]. Latency is the settle window plus at most one poll.
+     * over to [NudgeCheck]. Latency is the wait plus at most one short poll.
      */
     private suspend fun watch() {
         val app = applicationContext as? MoneyApp ?: run {
@@ -106,6 +107,7 @@ class PaymentWatchService : Service() {
         Log.i(TAG, "watcher loop started")
 
         while (scope.isActive) {
+            var pause = POLL_MS
             runCatching {
                 // Nothing to watch for once fast nudges or nudges themselves are off, or usage
                 // access was taken back: a notification that says "watching" would then be false.
@@ -121,32 +123,40 @@ class PaymentWatchService : Service() {
                 // the middle of the half minute it is counting. So the phone is kept awake, but
                 // only from a payment app opening until its nudge has gone out.
                 val underWay = log.isUnderWay(now, settle)
-                if (underWay) awake.acquire(AWAKE_MS)
+                if (underWay) {
+                    awake.acquire(AWAKE_MS)
+                    pause = BUSY_POLL_MS
+                }
 
                 val ripe = log.finished
                     .filter { it.lengthMs >= NudgeRules.MIN_VISIT_MS }
-                    .filter { now - it.endedAt >= settle }
+                    .filter { now - it.endedAt >= NudgeRules.waitFor(it, settle) }
                     .maxByOrNull { it.endedAt }
                 val due = NudgeCheck.nextLookAt?.let { now >= it } == true
 
                 // One hand-over per visit, and one whenever something held back comes due: there
                 // is no reason to wake the database every five seconds otherwise.
-                if (due || (ripe != null && ripe.endedAt > handledEnd)) {
-                    Log.i(TAG, "handing to NudgeCheck: ripe=${ripe?.endedAt} due=$due")
+                // Back in an app whose nudge is already up: it came too soon, and must go at once.
+                val tooSoon = NudgeStep.continued(NudgeCheck.asked, log).isNotEmpty()
+                if (due || tooSoon || (ripe != null && ripe.endedAt > handledEnd)) {
+                    Log.i(TAG, "handing to NudgeCheck: ripe=${ripe?.endedAt} due=$due tooSoon=$tooSoon")
                     if (ripe != null) handledEnd = ripe.endedAt
                     NudgeCheck.runOnce(applicationContext)
                 }
                 if (!underWay) letSleep()
             }.onFailure { Log.w(TAG, "watch poll failed", it) }
-            delay(POLL_MS)
+            delay(pause)
         }
     }
 
     companion object {
         private const val TAG = "PaymentWatch"
 
-        /** Five seconds: the whole of the error on top of the settle window. */
+        /** How often to look when no payment app is open. */
         const val POLL_MS: Long = 5_000
+
+        /** And while one is, or its nudge is due: this is what the nudge can be late by. */
+        private const val BUSY_POLL_MS: Long = 2_000
 
         /** Renewed at every look while a visit is under way, so it only has to outlast a few. */
         private const val AWAKE_MS: Long = 4 * POLL_MS

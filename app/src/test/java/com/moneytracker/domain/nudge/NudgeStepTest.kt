@@ -14,6 +14,8 @@ class NudgeStepTest {
     private inner class Evening(val settleMs: Long = NudgeRules.FAST_SETTLE_MS) {
         val steps = mutableListOf<ScreenStep>()
         val ledger = mutableListOf<Long>()
+        val elsewhere = mutableListOf<Long>()
+        val withdrawn = mutableListOf<Int>()
         var state = NudgeState(since = at(-60))
         var nextLookAt: Long? = null
 
@@ -25,9 +27,10 @@ class NudgeStepTest {
         fun check(s: Int): AppVisit? {
             val now = at(s)
             val seen = steps.filter { it.at in (state.since - NudgeStep.CONTEXT_MS)..now }.sortedBy { it.at }
-            val outcome = NudgeStep.check(state, VisitLog.of(seen, now), ledger.filter { it <= now }, now, settleMs)
+            val outcome = NudgeStep.check(state, VisitLog.of(seen, now, elsewhere.filter { it <= now }), ledger.filter { it <= now }, now, settleMs)
             state = outcome.state
             nextLookAt = outcome.nextLookAt
+            if (outcome.withdraw.isNotEmpty()) withdrawn += s
             return outcome.ask
         }
 
@@ -36,11 +39,79 @@ class NudgeStepTest {
         }
 
         /** Checks every five seconds, as the watcher does, and says when it asked about what. */
-        fun watch(from: Int, to: Int): List<Pair<Int, AppVisit>> =
-            (from..to step 5).mapNotNull { s -> check(s)?.let { s to it } }
+        fun watch(from: Int, to: Int, every: Int = 5): List<Pair<Int, AppVisit>> =
+            (from..to step every).mapNotNull { s -> check(s)?.let { s to it } }
     }
 
     private fun visit(from: Int, to: Int, app: String = "pay") = AppVisit(app, at(from), at(to))
+
+    // --- the quick wait ----------------------------------------------------------------------
+
+    @Test
+    fun `leaving for another app is asked about within ten seconds`() {
+        for (offset in 0..1) {
+            val e = Evening()
+            e.visit(0, 20)
+            e.elsewhere += at(20)
+            val (asked, visit) = e.watch(offset, 600, every = 2).single()
+            assertTrue("asked ${asked - 20}s after", asked - 20 in 5..10)
+            assertEquals(visit(0, 20).copy(clear = true), visit)
+        }
+    }
+
+    @Test
+    fun `losing the front to nothing in particular waits, and a return is one visit`() {
+        // Tonight's 20:35 payment: eleven seconds away in the middle, and nothing else opened.
+        val e = Evening()
+        listOf(1 to 2, 3 to 12, 23 to 30, 30 to 34, 34 to 36).forEach { (from, to) -> e.visit(from, to) }
+        e.elsewhere += at(36)
+        assertEquals(listOf(42 to visit(1, 36).copy(clear = true)), e.watch(0, 600, every = 2))
+        assertEquals(emptyList<Int>(), e.withdrawn)
+    }
+
+    @Test
+    fun `a nudge that came in the middle of a payment is taken back, and comes again at the end`() {
+        // The 19:52 payment: out to the calculator for twelve seconds, then back to pay.
+        val e = Evening()
+        e.visit(0, 19)
+        e.elsewhere += at(19)
+        e.visit(31, 43)
+        e.elsewhere += at(43)
+        assertEquals(
+            listOf(26 to visit(0, 19).copy(clear = true), 50 to visit(0, 43).copy(clear = true)),
+            e.watch(0, 900, every = 2),
+        )
+        assertEquals(listOf(32), e.withdrawn)
+    }
+
+    @Test
+    fun `a nudge answered before going back is not asked again`() {
+        val e = Evening()
+        e.visit(0, 19)
+        e.elsewhere += at(19)
+        assertEquals(visit(0, 19).copy(clear = true), e.check(25))
+        e.ledger += at(19)
+        e.visit(31, 43)
+        e.elsewhere += at(43)
+        assertEquals(emptyList<Any>(), e.watch(32, 900, every = 2))
+    }
+
+    @Test
+    fun `without the watcher a clear departure still waits four minutes`() {
+        val e = Evening(NudgeRules.SETTLE_MS)
+        e.visit(0, 20)
+        e.elsewhere += at(20)
+        assertNull(e.check(200))
+        assertEquals(visit(0, 20).copy(clear = true), e.check(260))
+    }
+
+    @Test
+    fun `the visits asked about survive being stored, and the first build's are still read`() {
+        val visits = setOf(visit(0, 20), visit(30, 50, "other"))
+        assertEquals(visits, AskedVisits.parse(AskedVisits.format(visits)))
+        assertEquals(emptySet<AppVisit>(), AskedVisits.parse(""))
+        assertTrue(NudgeState(0, null, AskedVisits.parse("${at(20)}")).wasAsked(visit(0, 20)))
+    }
 
     // --- a check while the app is open -------------------------------------------------------
 

@@ -22,7 +22,7 @@ object StateKeys {
     const val NUDGE_END_OF_DAY = "nudge_end_of_day"
 
     /**
-     * "Fast nudges": keep a foreground service watching, so the nudge arrives about half a minute
+     * "Fast nudges": keep a foreground service watching, so the nudge arrives a few seconds
      * after a payment app is closed instead of minutes later. Costs a permanent notification.
      * Absent means on.
      */

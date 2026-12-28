@@ -33,19 +33,30 @@ class UsageWatcher(private val context: Context) {
         val events = runCatching { usage.queryEvents(since, now) }.getOrNull() ?: return NOTHING
 
         val steps = mutableListOf<ScreenStep>()
+        val elsewhere = mutableListOf<Long>()
+        var inMoney = false
         val event = UsageEvents.Event()
         while (events.getNextEvent(event)) {
+            if (event.eventType == UsageEvents.Event.SCREEN_NON_INTERACTIVE) elsewhere += event.timeStamp
             val name = event.packageName ?: continue
-            if (name !in packages) continue
             val opened = when (event.eventType) {
                 UsageEvents.Event.ACTIVITY_RESUMED -> true
                 UsageEvents.Event.ACTIVITY_PAUSED -> false
                 else -> continue
             }
-            steps += ScreenStep(name, event.className.orEmpty(), opened, event.timeStamp)
+            val screen = event.className.orEmpty()
+            if (name in packages) steps += ScreenStep(name, screen, opened, event.timeStamp)
+            if (name == context.packageName) inMoney = opened
+            if (opened && !isAskingWhoYouAre(name, screen)) elsewhere += event.timeStamp
         }
-        return VisitLog.of(steps, now)
+        // Someone who came straight here is probably logging the payment. Asking them about it
+        // while they type is the one time the quick nudge can only get in the way.
+        return VisitLog.of(steps, now, if (inMoney) emptyList() else elsewhere)
     }
+
+    /** The phone's own PIN or fingerprint page, which payment apps put up over themselves. */
+    private fun isAskingWhoYouAre(packageName: String, screen: String) =
+        packageName == "com.android.settings" && screen.contains(".password.")
 
     private companion object {
         val NOTHING = VisitLog(emptyList(), emptyList())

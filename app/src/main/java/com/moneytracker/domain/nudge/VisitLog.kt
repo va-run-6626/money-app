@@ -17,7 +17,7 @@ data class VisitLog(val finished: List<AppVisit>, val open: List<AppVisit>) {
     /** A visit is going on, or its wait before the nudge is still running. */
     fun isUnderWay(now: Long, settleMs: Long): Boolean =
         open.any { now - it.startedAt <= NudgeRules.MAX_OPEN_MS } ||
-            finished.any { it.lengthMs >= NudgeRules.MIN_VISIT_MS && now - it.endedAt < settleMs }
+            finished.any { it.lengthMs >= NudgeRules.MIN_VISIT_MS && now - it.endedAt < NudgeRules.waitFor(it, settleMs) }
 
     companion object {
         /**
@@ -28,13 +28,18 @@ data class VisitLog(val finished: List<AppVisit>, val open: List<AppVisit>) {
          * screen in between. Measured a screen at a time, a 43-second payment came out as eight
          * pieces of six seconds or less, and all eight were thrown away as glances.
          *
-         * It must stay shorter than [NudgeRules.FAST_SETTLE_MS], so that a visit old enough to
-         * ask about can no longer be continued.
+         * It is longer than [NudgeRules.QUICK_SETTLE_MS], so a visit can be continued after it was
+         * asked about. [NudgeStep.check] is what puts that right.
          */
         const val JOIN_GAP_MS: Long = 15_000
 
-        /** Joins [steps], oldest first, into visits. */
-        fun of(steps: List<ScreenStep>, now: Long): VisitLog {
+        /**
+         * Joins [steps], oldest first, into visits.
+         *
+         * @param elsewhere when something else came to the front, or the screen went off
+         */
+        fun of(steps: List<ScreenStep>, now: Long, elsewhere: List<Long> = emptyList()): VisitLog {
+            val lastElsewhere = elsewhere.maxOrNull() ?: Long.MIN_VALUE
             val finished = mutableListOf<AppVisit>()
             val current = HashMap<String, Running>()
 
@@ -42,7 +47,7 @@ data class VisitLog(val finished: List<AppVisit>, val open: List<AppVisit>) {
                 val running = current[step.packageName]
                 if (step.opened) {
                     if (running != null && running.isOverBy(step.at)) {
-                        finished += running.asVisit(step.packageName)
+                        finished += running.asVisit(step.packageName, lastElsewhere)
                         current.remove(step.packageName)
                     }
                     current.getOrPut(step.packageName) { Running(step.at) }.screens += step.screen
@@ -53,7 +58,7 @@ data class VisitLog(val finished: List<AppVisit>, val open: List<AppVisit>) {
             }
 
             val (open, over) = current.entries.partition { it.value.screens.isNotEmpty() }
-            finished += over.map { it.value.asVisit(it.key) }
+            finished += over.map { it.value.asVisit(it.key, lastElsewhere) }
             return VisitLog(
                 finished = finished.filter { it.lengthMs > 0 }.sortedBy { it.endedAt },
                 open = open.map { AppVisit(it.key, it.value.startedAt, now) },
@@ -65,7 +70,8 @@ data class VisitLog(val finished: List<AppVisit>, val open: List<AppVisit>) {
             var leftAt = startedAt
 
             fun isOverBy(at: Long) = screens.isEmpty() && at - leftAt > JOIN_GAP_MS
-            fun asVisit(packageName: String) = AppVisit(packageName, startedAt, leftAt)
+            fun asVisit(packageName: String, lastElsewhere: Long) =
+                AppVisit(packageName, startedAt, leftAt, clear = lastElsewhere >= leftAt)
         }
     }
 }
