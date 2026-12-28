@@ -4,6 +4,7 @@ import com.moneytracker.data.local.TransactionEntity
 import com.moneytracker.domain.model.CategoryGroup
 import com.moneytracker.domain.model.TxKind
 import com.moneytracker.domain.model.TxSource
+import com.moneytracker.nudge.NudgeLog
 import java.time.LocalDate
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
@@ -37,6 +38,12 @@ class TxDisplayTest {
     fun `with no payee what it was for is the title and is not said twice`() {
         assertEquals("Tea", txTitle(payment(null, "Tea")))
         assertEquals("Daily · Savings", sub(null, "Tea"))
+    }
+
+    @Test
+    fun `the label on a one-tap answer is not what the payment was for`() {
+        assertEquals("Daily · Savings", sub("Slice", NudgeLog.NOTE))
+        assertEquals("Payment", txTitle(payment(null, NudgeLog.NOTE)))
     }
 
     @Test

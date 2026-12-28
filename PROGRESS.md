@@ -1143,6 +1143,8 @@ also settles the note above: quick add's save path is exercised end to end, twic
   the nudge too. The board has none of these rows; they were added after use. What for shows on
   the second line in Home and Activity, or as the title when there is no payee, and names the
   payment under "Again". The part above the keys scrolls on a short screen.
+  The label a one-tap nudge answer carries, "Logged from the nudge", is not shown or offered as
+  what a payment was for (`txWhatFor`). A picked day can never put a payment later than now.
 - **Monthly summary** (new screen, from the month): spent against the plan, where most of it went,
   what moved to savings, what was kept (money in less spending), and every month of the year by
   what it kept. The sums are in `domain/MonthSummary.kt` with `MonthSummaryTest`.

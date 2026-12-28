@@ -59,6 +59,7 @@ import com.moneytracker.ui.common.container
 import com.moneytracker.ui.common.formatDay
 import com.moneytracker.ui.common.formatTime
 import com.moneytracker.ui.common.label
+import com.moneytracker.ui.common.txWhatFor
 import com.moneytracker.ui.common.utcMidnightOf
 import com.moneytracker.ui.common.withPickedDate
 import com.moneytracker.ui.design.Caption
@@ -91,7 +92,7 @@ private const val AGAIN_COUNT = 3
  * A recent payment, offered again as it was: what it was for, the payee, the amount, the group
  * and the account. It goes by what it was for, or failing that the payee, or the group's name.
  */
-private data class Recent(
+internal data class Recent(
     val whatFor: String?,
     val payee: String?,
     val amountMinor: Long,
@@ -139,22 +140,7 @@ fun QuickAddScreen(
     // offered once, however often it was paid.
     val recents by produceState(initialValue = emptyList<Recent>()) {
         val now = MoneyClock.now()
-        value = appContainer.transactions
-            .monthWindow(now - MEMORY_WINDOW_MS, now)
-            .filter { it.kind == TxKind.SPENDING && it.amountMinor > 0 }
-            .sortedByDescending { it.occurredAt }
-            .map {
-                Recent(
-                    whatFor = it.note?.trim()?.takeIf { note -> note.isNotEmpty() },
-                    payee = it.counterparty?.trim()?.takeIf { name -> name.isNotEmpty() },
-                    amountMinor = it.amountMinor,
-                    group = it.categoryGroup,
-                    accountId = it.accountId,
-                )
-            }
-            .filter { it.name.isNotEmpty() }
-            .distinctBy { it.name.lowercase() to it.amountMinor }
-            .take(AGAIN_COUNT)
+        value = recentsOf(appContainer.transactions.monthWindow(now - MEMORY_WINDOW_MS, now))
     }
 
     var digits by remember { mutableStateOf("") }
@@ -169,7 +155,7 @@ fun QuickAddScreen(
     var showDatePicker by remember { mutableStateOf(false) }
 
     val suggested = suggestedTime ?: MoneyClock.now()
-    val occurredAt = pickedDay?.let { withPickedDate(suggested, it) } ?: suggested
+    val occurredAt = entryTime(suggested, pickedDay, MoneyClock.now())
     val minor = Money.parse(digits)
     val account = accounts.firstOrNull { it.id == accountId } ?: accounts.firstOrNull()
 
@@ -371,7 +357,7 @@ fun QuickAddScreen(
             FieldRow(
                 label = "Date",
                 value = "${formatDay(occurredAt)}, ${formatTime(occurredAt)}",
-                valueColor = if (pickedDay == null) null else palette.accent,
+                valueColor = if (MoneyClock.dateOf(occurredAt) == MoneyClock.dateOf(suggested)) null else palette.accent,
                 onClick = { showDatePicker = true },
             )
         }
@@ -432,6 +418,30 @@ fun QuickAddScreen(
         }
     }
 }
+
+/** The last few different payments, newest first, as the "Again" row offers them. */
+internal fun recentsOf(payments: List<TransactionEntity>): List<Recent> = payments
+    .filter { it.kind == TxKind.SPENDING && it.amountMinor > 0 }
+    .sortedByDescending { it.occurredAt }
+    .map {
+        Recent(
+            whatFor = txWhatFor(it),
+            payee = it.counterparty?.trim()?.takeIf { name -> name.isNotEmpty() },
+            amountMinor = it.amountMinor,
+            group = it.categoryGroup,
+            accountId = it.accountId,
+        )
+    }
+    .filter { it.name.isNotEmpty() }
+    .distinctBy { it.name.lowercase() to it.amountMinor }
+    .take(AGAIN_COUNT)
+
+/**
+ * When the entry is for: the suggested time, on the day picked from the calendar if there is one.
+ * Never later than [now]: 23:50 last night, moved to today, would otherwise be tonight.
+ */
+internal fun entryTime(suggested: Long, pickedDay: Long?, now: Long): Long =
+    pickedDay?.let { withPickedDate(suggested, it).coerceAtMost(now) } ?: suggested
 
 /** What it was for, typed. The whole row takes the tap, not just the words at the end of it. */
 @Composable
