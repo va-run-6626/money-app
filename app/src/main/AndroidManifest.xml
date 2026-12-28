@@ -24,7 +24,7 @@
     -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-    <!-- Counts out the half minute after a payment with the screen off. Held for no longer. -->
+    <!-- Counts out the wait after a payment with the screen off. Held for no longer. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- Tells the app only that a payment app was open, never what was paid. -->
@@ -95,7 +95,7 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Watches for a payment app closing so the user can be asked what they
-                    spent, about thirty seconds later. Reads only which app was open, never any
+                    spent, usually within ten seconds. Reads only which app was open, never any
                     amount, and sends nothing anywhere." />
         </service>
 
