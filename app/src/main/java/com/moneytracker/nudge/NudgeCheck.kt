@@ -9,6 +9,8 @@ import com.moneytracker.domain.MoneyClock
 import com.moneytracker.domain.model.TxKind
 import com.moneytracker.domain.nudge.NudgeAmounts
 import com.moneytracker.domain.nudge.NudgeRules
+import com.moneytracker.domain.nudge.NudgeState
+import com.moneytracker.domain.nudge.NudgeStep
 import com.moneytracker.domain.text.AppSource
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -30,12 +32,16 @@ object NudgeCheck {
         else NudgeRules.FAST_SETTLE_MS
     const val KEY_LAST_NUDGE = "usage_last_nudge"
 
+    /** The ends of the visits already asked about in the last two hours. */
+    const val KEY_ASKED = "usage_asked"
+
     /**
-     * When "Not yet" wants the question back. The alarm has one slot, and any later booking
-     * replaces it, so the retry time is kept here too and every booking aims at whichever of the
-     * two comes first.
+     * When a visit already seen needs another look, for the watcher: the alarm booked for the same
+     * moment is inexact. Null when nothing is waiting.
      */
-    const val KEY_RETRY_AT = "usage_retry_at"
+    @Volatile
+    var nextLookAt: Long? = null
+        private set
 
     /**
      * The watcher and the alarm can both arrive here at once. Each reads and then writes the
@@ -51,23 +57,27 @@ object NudgeCheck {
     suspend fun runOnce(context: Context): Boolean = running.withLock { checkNow(context) }
 
     /**
-     * "Not yet" on a nudge: wind back the quiet period and the watermark so the same visit is
-     * offered again in [retryMs]. Done under the same lock as a check, so a check already under
-     * way cannot write over the rewind.
+     * "Not yet" on a nudge: the same visit is offered again shortly. Done under the same lock as a
+     * check, so a check already under way cannot write over it.
      */
-    suspend fun askAgainLater(app: MoneyApp, visitStart: Long, visitEnd: Long, retryMs: Long) =
-        running.withLock {
-            val now = MoneyClock.now()
-            app.container.state.put(KEY_LAST_NUDGE, (now - NudgeRules.QUIET_PERIOD_MS + retryMs).toString())
-            val rewindTo = when {
-                visitStart > 0 -> visitStart - 1_000
-                visitEnd > 0 -> visitEnd - 60_000
-                else -> 0L
-            }
-            if (rewindTo > 0) app.container.state.put(KEY_LAST_CHECK, rewindTo.toString())
-            app.container.state.put(KEY_RETRY_AT, (now + retryMs).toString())
-            NudgeAlarm.scheduleAt(app, now + retryMs)
-        }
+    suspend fun askAgainLater(app: MoneyApp, visitStart: Long, visitEnd: Long) = running.withLock {
+        val now = MoneyClock.now()
+        save(app.container, NudgeStep.notYet(load(app.container, now), visitStart, visitEnd, now))
+        nextLookAt = now + NudgeStep.RETRY_MS
+        NudgeAlarm.scheduleAt(app, now + NudgeStep.RETRY_MS)
+    }
+
+    private suspend fun load(container: AppContainer, now: Long) = NudgeState(
+        since = container.state.get(KEY_LAST_CHECK)?.toLongOrNull() ?: (now - DEFAULT_LOOKBACK_MS),
+        lastNudgeAt = container.state.get(KEY_LAST_NUDGE)?.toLongOrNull(),
+        asked = NudgeAmounts.parse(container.state.get(KEY_ASKED)).toSet(),
+    )
+
+    private suspend fun save(container: AppContainer, state: NudgeState) {
+        container.state.put(KEY_LAST_CHECK, state.since.toString())
+        state.lastNudgeAt?.let { container.state.put(KEY_LAST_NUDGE, it.toString()) }
+        container.state.put(KEY_ASKED, state.asked.joinToString(","))
+    }
 
     private suspend fun checkNow(context: Context): Boolean {
         val app = context.applicationContext as? MoneyApp ?: run {
@@ -75,6 +85,7 @@ object NudgeCheck {
             return true
         }
         val container = app.container
+        nextLookAt = null
 
         // The switch on the last setup screen, and in Settings. The alarm chain keeps going
         // either way, so turning it back on, or granting usage access later, needs nothing else.
@@ -91,45 +102,30 @@ object NudgeCheck {
 
         return runCatching {
             val now = MoneyClock.now()
-            val since = container.state.get(KEY_LAST_CHECK)?.toLongOrNull()
-                ?: (now - DEFAULT_LOOKBACK_MS)
-
+            val state = load(container, now)
             val settleMs = settleFor(container)
-            val log = watcher.visitsSince(since, now, AppSource.WATCHED_PACKAGES)
-            val visits = log.finished
+            val log = watcher.visitsSince(state.since - NudgeStep.CONTEXT_MS, now, AppSource.WATCHED_PACKAGES)
             val recorded = container.transactions
                 .monthWindow(now - RECORDED_LOOKBACK_MS, now)
                 .map { it.occurredAt }
-            val lastNudge = container.state.get(KEY_LAST_NUDGE)?.toLongOrNull()
 
             // Remember when each finished visit ended, so the nudge can offer what you usually
             // pay right after that app.
-            visits.filter { now - it.endedAt >= settleMs }
+            log.finished.filter { now - it.endedAt >= settleMs && it.endedAt >= state.since }
                 .groupBy { it.packageName }
                 .forEach { (pkg, done) ->
                     val key = visitsKey(pkg)
                     container.state.put(key, NudgeAmounts.remember(container.state.get(key), done.map { it.endedAt }))
                 }
 
-            val asked = NudgeRules.decide(visits, recorded, lastNudge, now, settleMs)
-            asked?.let { visit ->
-                ask(context.applicationContext, container, visit.packageName, visit.endedAt, visit.startedAt)
-                container.state.put(KEY_LAST_NUDGE, now.toString())
-                // Asked: any earlier "Not yet" has had its answer.
-                container.state.put(KEY_RETRY_AT, "0")
-            }
+            val outcome = NudgeStep.check(state, log, recorded, now, settleMs)
+            outcome.ask?.let { ask(context.applicationContext, container, it.packageName, it.endedAt, it.startedAt) }
+            save(container, outcome.state)
 
-            val undecided = visits.filter { now - it.endedAt < settleMs }
-            val retryAt = container.state.get(KEY_RETRY_AT)?.toLongOrNull()?.takeIf { it > now }
-            val watermark = NudgeRules.watermark(log, asked, now, settleMs, since, retryWaiting = retryAt != null)
-            container.state.put(KEY_LAST_CHECK, watermark.toString())
-
-            // Book the next look for the moment the earliest pending visit actually qualifies,
-            // rather than a flat interval from now. A visit that ripened just after a check used
-            // to wait a whole further cycle, which is where most of the delay came from.
-            val ripensAt = undecided.minOfOrNull { it.endedAt + settleMs }
-            val next = listOfNotNull(ripensAt, retryAt).minOrNull() ?: (now + NudgeAlarm.INTERVAL_MS)
-            NudgeAlarm.scheduleAt(context.applicationContext, next)
+            // Book the next look for the moment something actually needs one, rather than a flat
+            // interval from now, which is where most of the delay used to come from.
+            nextLookAt = outcome.nextLookAt
+            NudgeAlarm.scheduleAt(context.applicationContext, outcome.nextLookAt ?: (now + NudgeAlarm.INTERVAL_MS))
             true
         }.getOrElse { false }
     }

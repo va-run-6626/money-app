@@ -44,16 +44,19 @@ object NudgeRules {
     const val FAST_SETTLE_MS: Long = 30_000
 
     /**
-     * A payment already recorded this close to the visit means there is nothing to ask about.
-     *
-     * Three minutes, not thirty. At thirty a single payment logged by hand silenced every other
-     * payment for the next half hour — pay, log it, pay again at the next shop, and the second one
-     * was never asked about.
+     * A payment logged before the visit it was for, at the till say, belongs to it when it is this
+     * close to the visit's end. One logged afterwards belongs to it however late it is logged:
+     * see [covered].
      */
     const val COVERED_WINDOW_MS: Long = 3 * 60 * 1000
 
-    /** Never ask twice inside this window, however many apps were opened. */
-    const val QUIET_PERIOD_MS: Long = 10 * 60 * 1000
+    /**
+     * Leave this long between two nudges. It holds the second one back; it does not drop it.
+     *
+     * It was ten minutes, and a payment made inside them was never asked about at all. Every visit
+     * is now asked about once, so this only has to keep two nudges from landing together.
+     */
+    const val QUIET_PERIOD_MS: Long = 2 * 60 * 1000
 
     /** A visit older than this is history; asking about it now would be noise. */
     const val STALE_AFTER_MS: Long = 2 * 60 * 60 * 1000
@@ -79,40 +82,37 @@ object NudgeRules {
         settleMs: Long = SETTLE_MS,
     ): AppVisit? {
         if (lastNudgeAt != null && now - lastNudgeAt < QUIET_PERIOD_MS) return null
+        return worthAsking(visits, recordedAt, now, settleMs).maxByOrNull { it.endedAt }
+    }
 
+    /** Every visit that was long enough, has settled, is not history, and is not in the ledger. */
+    fun worthAsking(visits: List<AppVisit>, recordedAt: List<Long>, now: Long, settleMs: Long): List<AppVisit> {
+        val covered = covered(visits, recordedAt)
         return visits
             .filter { it.lengthMs >= MIN_VISIT_MS }
             .filter { now - it.endedAt >= settleMs }
             .filter { now - it.endedAt <= STALE_AFTER_MS }
-            .filterNot { visit ->
-                recordedAt.any { recorded ->
-                    kotlin.math.abs(recorded - visit.endedAt) <= COVERED_WINDOW_MS
-                }
-            }
-            .maxByOrNull { it.endedAt }
+            .filterNot { it in covered }
     }
 
     /**
-     * Where the next check should start reading, so that nothing undecided is skipped and nothing
-     * already asked about is offered twice.
-     *
-     * A visit still settling, or still going on, is read again from its beginning: the log only
-     * rebuilds a visit whose opening it can see. While a "Not yet" is waiting ([retryWaiting]),
-     * the quiet period it set keeps this check from asking, so reading stays at [since], where the
-     * rewind put it. And once a visit has been [asked] about, reading always moves past it.
+     * The visits whose payment is already in the ledger. Each payment answers for one visit: the
+     * latest one begun before it was logged that nothing else answers for yet. So logging late
+     * still counts, and logging one payment never hides another. Only a payment with no visit
+     * before it is taken to have been logged ahead of the next.
      */
-    fun watermark(
-        log: VisitLog,
-        asked: AppVisit?,
-        now: Long,
-        settleMs: Long,
-        since: Long,
-        retryWaiting: Boolean,
-    ): Long {
-        val settling = log.finished.filter { now - it.endedAt < settleMs }
-        val goingOn = log.open.filter { now - it.startedAt <= MAX_OPEN_MS }
-        val pending = (settling + goingOn).minOfOrNull { it.startedAt } ?: now
-        val held = if (retryWaiting) minOf(pending, since) else pending
-        return if (asked != null) maxOf(held, asked.endedAt + 1) else held
+    private fun covered(visits: List<AppVisit>, recordedAt: List<Long>): Set<AppVisit> {
+        val real = visits.filter { it.lengthMs >= MIN_VISIT_MS }.sortedBy { it.endedAt }
+        val covered = mutableSetOf<AppVisit>()
+        for (at in recordedAt.sorted()) {
+            val before = real.filter { it.startedAt <= at && at - it.endedAt <= STALE_AFTER_MS }
+            val match = if (before.isNotEmpty()) {
+                before.lastOrNull { it !in covered }
+            } else {
+                real.firstOrNull { it !in covered && it.startedAt > at && it.endedAt - at <= COVERED_WINDOW_MS }
+            }
+            if (match != null) covered += match
+        }
+        return covered
     }
 }

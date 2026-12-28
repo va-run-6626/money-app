@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.moneytracker.R
@@ -147,6 +148,9 @@ object Notifier {
      * can't say how much, so it offers what you usually pay right after that app as one-tap
      * answers and "Other amount" to type it: three actions, Android's limit. Swiping it away
      * means nothing was spent, so there is no button for that.
+     *
+     * Each visit has a notification of its own, told apart by when it ended. Two payments a few
+     * minutes apart are two questions, and the second must not replace the first unanswered.
      */
     fun askIfYouPaid(
         context: Context,
@@ -171,6 +175,7 @@ object Notifier {
 
         // "Other amount": Quick add with the keypad up and the app filled in as the payee.
         val intent = Intent(context, QuickAddActivity::class.java)
+            .setData(visitUri(at))
             .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(EXTRA_ACCOUNT_ID, accountId ?: -1L)
             .putExtra(EXTRA_WHEN, at)
@@ -202,8 +207,14 @@ object Notifier {
         }
         builder.addAction(0, "Other amount", open)
 
-        runCatching { manager.notify(NUDGE_ID, builder.build()) }
+        runCatching { manager.notify(at.toString(), NUDGE_ID, builder.build()) }
     }
+
+    /**
+     * Android treats two pending intents that differ only in their extras as one, and would point
+     * the first nudge's buttons at the second nudge's payment. The address keeps them apart.
+     */
+    private fun visitUri(at: Long): Uri = Uri.parse("money:nudge/$at")
 
     /** The nudge has a channel of its own, so it can be turned off without losing the others. */
     private fun ensureNudgeChannel(context: Context) {
@@ -229,6 +240,7 @@ object Notifier {
         visitStart: Long = 0L,
     ): PendingIntent {
         val intent = Intent(context, NudgeAnswerReceiver::class.java)
+            .setData(visitUri(at))
             .putExtra(EXTRA_AMOUNT, amount)
             .putExtra(EXTRA_WHEN, at)
             .putExtra(EXTRA_VISIT_START, visitStart)
@@ -276,8 +288,14 @@ object Notifier {
         NotificationManagerCompat.from(context).cancel(END_OF_DAY_ID)
     }
 
-    fun cancelNudge(context: Context) {
-        NotificationManagerCompat.from(context).cancel(NUDGE_ID)
+    /** Puts away the nudge for the visit that ended at [visitEnd], or every nudge when it is null. */
+    fun cancelNudge(context: Context, visitEnd: Long? = null) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (visitEnd != null) {
+            manager.cancel(visitEnd.toString(), NUDGE_ID)
+        } else {
+            manager.activeNotifications.filter { it.id == NUDGE_ID }.forEach { manager.cancel(it.tag, it.id) }
+        }
     }
 
     fun cancel(context: Context, txId: Long) {

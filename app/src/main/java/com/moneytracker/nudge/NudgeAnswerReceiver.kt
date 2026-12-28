@@ -24,16 +24,16 @@ import kotlinx.coroutines.sync.withLock
 class NudgeAnswerReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        Notifier.cancelNudge(context)
         val amount = intent.getLongExtra(Notifier.EXTRA_AMOUNT, 0L)
         val visitEnd = intent.getLongExtra(Notifier.EXTRA_WHEN, 0L)
         val visitStart = intent.getLongExtra(Notifier.EXTRA_VISIT_START, 0L)
+        Notifier.cancelNudge(context, visitEnd)
         if (amount == Notifier.AMOUNT_NOT_YET) {
             val notYetApp = context.applicationContext as? MoneyApp ?: return
             val notYetPending = goAsync()
             notYetApp.container.scope.launch {
                 try {
-                    askAgainLater(notYetApp, visitStart, visitEnd)
+                    NudgeCheck.askAgainLater(notYetApp, visitStart, visitEnd)
                 } finally {
                     notYetPending.finish()
                 }
@@ -55,24 +55,6 @@ class NudgeAnswerReceiver : BroadcastReceiver() {
         }
     }
 }
-
-/**
- * "Not yet" — the payment had not gone through when we asked, which a thirty-second settle makes
- * likely enough to need an answer of its own.
- *
- * Two things have to be undone for the same visit to be offered again: the quiet period, which
- * would hold the next ask for ten minutes, and the watermark, which the answered ask moved past
- * this visit. Both are wound back to just enough, so the question returns once and soon.
- *
- * The watermark goes back to just before the visit *began*: the usage log only rebuilds a visit
- * whose opening falls after the watermark, so winding back to a minute before it ended loses
- * any visit longer than a minute, which is most payments with a PIN.
- */
-private suspend fun askAgainLater(app: MoneyApp, visitStart: Long, visitEnd: Long) =
-    NudgeCheck.askAgainLater(app, visitStart, visitEnd, RETRY_MS)
-
-/** Ninety seconds: long enough for a payment to clear, short enough to still be the same errand. */
-private const val RETRY_MS: Long = 90_000
 
 /** Writes a payment answered from the nudge, the same way Quick add writes one. */
 object NudgeLog {

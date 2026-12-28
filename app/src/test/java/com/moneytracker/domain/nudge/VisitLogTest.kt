@@ -1,6 +1,7 @@
 package com.moneytracker.domain.nudge
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -81,32 +82,15 @@ class VisitLogTest {
         assertTrue(VisitLog.JOIN_GAP_MS < NudgeRules.FAST_SETTLE_MS)
     }
 
-    // --- where the next check starts reading --------------------------------------------------
-
-    private fun mark(steps: List<ScreenStep>, now: Long, asked: AppVisit? = null, retry: Boolean = false) =
-        NudgeRules.watermark(VisitLog.of(steps, now), asked, now, NudgeRules.FAST_SETTLE_MS, at(-5), retry)
-
     @Test
-    fun `a check during a payment does not lose how it began`() {
-        assertEquals(at(0), mark(listOf(open(0, "main")), at(40)))
-        assertEquals(at(0), mark(payment.takeWhile { it.at < at(31) }, at(25)))
-    }
-
-    @Test
-    fun `an app never seen to close is given up on`() {
-        val now = at(0) + NudgeRules.MAX_OPEN_MS + 1
-        assertEquals(now, mark(listOf(open(0, "main")), now))
-    }
-
-    @Test
-    fun `a visit asked about is never read again, whatever else is open`() {
-        val steps = listOf(open(0, "main", "other")) + listOf(open(5, "main"), close(20, "main"))
-        val asked = AppVisit(app, at(5), at(20))
-        assertEquals(asked.endedAt + 1, mark(steps, at(60), asked))
-    }
-
-    @Test
-    fun `a waiting retry keeps the reading where it was wound back to`() {
-        assertEquals(at(-5), mark(emptyList(), at(60), retry = true))
+    fun `the phone is kept awake from the app opening until the nudge is due, and no longer`() {
+        fun underWay(s: Int) = VisitLog.of(payment.filter { it.at <= at(s) }, at(s))
+            .isUnderWay(at(s), NudgeRules.FAST_SETTLE_MS)
+        assertTrue(underWay(0))
+        assertTrue(underWay(25))
+        assertTrue(underWay(72))
+        assertFalse(underWay(73))
+        assertFalse(VisitLog.of(listOf(open(0, "main"), close(2, "main")), at(5)).isUnderWay(at(5), 30_000))
+        assertFalse(VisitLog.of(listOf(open(0, "main")), at(601)).isUnderWay(at(601), 30_000))
     }
 }

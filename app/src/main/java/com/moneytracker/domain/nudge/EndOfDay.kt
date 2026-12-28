@@ -15,10 +15,8 @@ object EndOfDay {
      * How long from [now] until the next [ASK_AT] in the app's zone, wherever the phone thinks
      * it is.
      *
-     * This lives here rather than on the worker because it is the part that was silently
-     * discarded: the worker handed WorkManager a fresh delay on every launch and KEEP threw it
-     * away, so on any install that already had the work the ask stayed anchored to whatever time
-     * it was first scheduled. The delay is only correct if something checks it.
+     * Every run books the next one with this, so an ask that comes late does not make the next one
+     * late too.
      */
     fun millisUntilNextAsk(now: Long): Long {
         val here = MoneyClock.zoned(now)

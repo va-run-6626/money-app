@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.util.Log
 import com.moneytracker.MoneyApp
 import com.moneytracker.capture.Notifier
@@ -74,8 +75,20 @@ class PaymentWatchService : Service() {
         return START_STICKY
     }
 
+    /** Held only while a visit is under way; it lets go by itself if the loop ever stops. */
+    private val awake: PowerManager.WakeLock by lazy {
+        getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Money:payment-visit")
+            .apply { setReferenceCounted(false) }
+    }
+
+    private fun letSleep() {
+        if (awake.isHeld) awake.release()
+    }
+
     override fun onDestroy() {
         scope.cancel()
+        letSleep()
         super.onDestroy()
     }
 
@@ -100,25 +113,30 @@ class PaymentWatchService : Service() {
                     stopSelf()
                     return
                 }
-                run {
-                    val now = MoneyClock.now()
-                    val settle = NudgeCheck.settleFor(app.container)
-                    val ripe = watcher
-                        .visitsSince(now - LOOKBACK_MS, now, AppSource.WATCHED_PACKAGES)
-                        .finished
-                        .filter { it.lengthMs >= NudgeRules.MIN_VISIT_MS }
-                        .filter { now - it.endedAt >= settle }
-                        .maxByOrNull { it.endedAt }
+                val now = MoneyClock.now()
+                val settle = NudgeCheck.settleFor(app.container)
+                val log = watcher.visitsSince(now - LOOKBACK_MS, now, AppSource.WATCHED_PACKAGES)
 
-                    // One hand-over per visit: NudgeCheck keeps its own quiet period, but there is
-                    // no reason to wake the database every five seconds for a visit already dealt
-                    // with.
-                    if (ripe != null && ripe.endedAt > handledEnd) {
-                        Log.i(TAG, "visit ripe, handing to NudgeCheck: ended=" + ripe.endedAt)
-                        handledEnd = ripe.endedAt
-                        NudgeCheck.runOnce(applicationContext)
-                    }
+                // Pay, press the power button, and the processor sleeps, and this loop with it, in
+                // the middle of the half minute it is counting. So the phone is kept awake, but
+                // only from a payment app opening until its nudge has gone out.
+                val underWay = log.isUnderWay(now, settle)
+                if (underWay) awake.acquire(AWAKE_MS)
+
+                val ripe = log.finished
+                    .filter { it.lengthMs >= NudgeRules.MIN_VISIT_MS }
+                    .filter { now - it.endedAt >= settle }
+                    .maxByOrNull { it.endedAt }
+                val due = NudgeCheck.nextLookAt?.let { now >= it } == true
+
+                // One hand-over per visit, and one whenever something held back comes due: there
+                // is no reason to wake the database every five seconds otherwise.
+                if (due || (ripe != null && ripe.endedAt > handledEnd)) {
+                    Log.i(TAG, "handing to NudgeCheck: ripe=${ripe?.endedAt} due=$due")
+                    if (ripe != null) handledEnd = ripe.endedAt
+                    NudgeCheck.runOnce(applicationContext)
                 }
+                if (!underWay) letSleep()
             }.onFailure { Log.w(TAG, "watch poll failed", it) }
             delay(POLL_MS)
         }
@@ -129,6 +147,9 @@ class PaymentWatchService : Service() {
 
         /** Five seconds: the whole of the error on top of the settle window. */
         const val POLL_MS: Long = 5_000
+
+        /** Renewed at every look while a visit is under way, so it only has to outlast a few. */
+        private const val AWAKE_MS: Long = 4 * POLL_MS
 
         /** Far enough back to catch a visit the service was started just after. */
         private const val LOOKBACK_MS: Long = 10 * 60 * 1000

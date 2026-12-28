@@ -14,6 +14,11 @@ data class ScreenStep(
  */
 data class VisitLog(val finished: List<AppVisit>, val open: List<AppVisit>) {
 
+    /** A visit is going on, or its wait before the nudge is still running. */
+    fun isUnderWay(now: Long, settleMs: Long): Boolean =
+        open.any { now - it.startedAt <= NudgeRules.MAX_OPEN_MS } ||
+            finished.any { it.lengthMs >= NudgeRules.MIN_VISIT_MS && now - it.endedAt < settleMs }
+
     companion object {
         /**
          * How long an app may be away from the front and still be on the same visit.

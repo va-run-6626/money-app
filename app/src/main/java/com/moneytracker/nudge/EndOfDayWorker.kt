@@ -2,8 +2,8 @@ package com.moneytracker.nudge
 
 import android.content.Context
 import androidx.work.CoroutineWorker
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.moneytracker.MoneyApp
@@ -11,8 +11,8 @@ import com.moneytracker.capture.Notifier
 import com.moneytracker.data.repo.StateKeys
 import com.moneytracker.domain.MoneyClock
 import com.moneytracker.domain.nudge.EndOfDay
-import java.time.LocalTime
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Money that came in is the half of the ledger nobody logs in the moment: you are handed cash,
@@ -23,46 +23,43 @@ class EndOfDayWorker(context: Context, params: WorkerParameters) :
     CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val app = applicationContext as? MoneyApp ?: return Result.success()
-        if (app.container.state.get(StateKeys.NUDGE_END_OF_DAY) == "0") return Result.success()
-        // Already gone through today from the app: nothing to ask.
-        val today = MoneyClock.dateOf(MoneyClock.now()).toString()
-        if (app.container.state.get(StateKeys.END_OF_DAY_DONE) == today) return Result.success()
-        Notifier.askWhatCameIn(applicationContext)
+        runCatching { askIfWanted() }.onFailure { if (it is CancellationException) throw it }
+        // Last, so a run that Android stops half way and starts again books only one more.
+        bookNext(applicationContext, ExistingWorkPolicy.APPEND_OR_REPLACE)
         return Result.success()
     }
 
+    private suspend fun askIfWanted() {
+        val app = applicationContext as? MoneyApp ?: return
+        if (app.container.state.get(StateKeys.NUDGE_END_OF_DAY) == "0") return
+        // Already gone through today from the app: nothing to ask.
+        val today = MoneyClock.dateOf(MoneyClock.now()).toString()
+        if (app.container.state.get(StateKeys.END_OF_DAY_DONE) == today) return
+        Notifier.askWhatCameIn(applicationContext)
+    }
+
     companion object {
-        private const val NAME = "end-of-day"
+        private const val NAME = "end-of-day-ask"
 
-        /** Half past nine: late enough that the day is done, early enough to still be awake. */
-        val ASK_AT: LocalTime get() = EndOfDay.ASK_AT
+        /**
+         * The daily repeating work this replaces. A repeat is timed from the run before it, so one
+         * late run, a phone switched off or asleep at half past nine, moved every ask after it.
+         */
+        private const val OLD_REPEATING_NAME = "end-of-day"
 
+        /** Makes sure an ask is booked. One already waiting, or running, is left alone. */
         fun schedule(context: Context) {
-            val request = PeriodicWorkRequestBuilder<EndOfDayWorker>(1, TimeUnit.DAYS)
-                .setInitialDelay(millisUntilNextAsk(MoneyClock.now()), TimeUnit.MILLISECONDS)
-                .build()
-            // KEEP on every launch, so a run that is about to fire is never pushed back. But KEEP
-            // also kept the first anchor forever: installs that scheduled this before the ask was
-            // aimed at half past nine stayed pinned to whenever it was first enqueued. UPDATE does
-            // not fix that, because WorkManager keeps the old enqueue time and period count and
-            // ignores the new initial delay once the work has run. So the work is cancelled and
-            // enqueued afresh exactly once per anchor, recorded below, and kept after that.
-            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            val reanchor = prefs.getString(KEY_ANCHOR, null) != ANCHOR
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-                NAME,
-                if (reanchor) ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE else ExistingPeriodicWorkPolicy.KEEP,
-                request,
-            )
-            if (reanchor) prefs.edit().putString(KEY_ANCHOR, ANCHOR).apply()
+            WorkManager.getInstance(context).cancelUniqueWork(OLD_REPEATING_NAME)
+            bookNext(context, ExistingWorkPolicy.KEEP)
         }
 
-        private const val PREFS = "scheduled_work"
-        private const val KEY_ANCHOR = "end_of_day_anchor"
-
-        /** Change this whenever [ASK_AT] changes, so existing installs move to the new time once. */
-        private val ANCHOR: String get() = "at-$ASK_AT"
+        /** Every run books the next, aimed at half past nine afresh, so lateness never carries over. */
+        private fun bookNext(context: Context, ifBooked: ExistingWorkPolicy) {
+            val request = OneTimeWorkRequestBuilder<EndOfDayWorker>()
+                .setInitialDelay(millisUntilNextAsk(MoneyClock.now()), TimeUnit.MILLISECONDS)
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(NAME, ifBooked, request)
+        }
 
         /** How long from [now] until the next 21:30; the rule itself lives in [EndOfDay]. */
         fun millisUntilNextAsk(now: Long): Long = EndOfDay.millisUntilNextAsk(now)
