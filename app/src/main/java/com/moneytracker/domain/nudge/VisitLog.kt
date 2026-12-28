@@ -36,7 +36,8 @@ data class VisitLog(val finished: List<AppVisit>, val open: List<AppVisit>) {
         /**
          * Joins [steps], oldest first, into visits.
          *
-         * @param elsewhere when something else came to the front, or the screen went off
+         * @param elsewhere when something came to the front, or the screen went off. The app's own
+         * screens may be among them; only what came after the last of those counts.
          */
         fun of(steps: List<ScreenStep>, now: Long, elsewhere: List<Long> = emptyList()): VisitLog {
             val lastElsewhere = elsewhere.maxOrNull() ?: Long.MIN_VALUE
@@ -50,7 +51,7 @@ data class VisitLog(val finished: List<AppVisit>, val open: List<AppVisit>) {
                         finished += running.asVisit(step.packageName, lastElsewhere)
                         current.remove(step.packageName)
                     }
-                    current.getOrPut(step.packageName) { Running(step.at) }.screens += step.screen
+                    current.getOrPut(step.packageName) { Running(step.at) }.open(step)
                 } else if (running != null && running.screens.remove(step.screen)) {
                     // Screens can overlap, so the app has only left once its last one has.
                     if (running.screens.isEmpty()) running.leftAt = step.at
@@ -68,10 +69,19 @@ data class VisitLog(val finished: List<AppVisit>, val open: List<AppVisit>) {
         private class Running(val startedAt: Long) {
             val screens = mutableSetOf<String>()
             var leftAt = startedAt
+            private var lastOpenedAt = startedAt
+
+            fun open(step: ScreenStep) {
+                screens += step.screen
+                lastOpenedAt = step.at
+            }
 
             fun isOverBy(at: Long) = screens.isEmpty() && at - leftAt > JOIN_GAP_MS
+
+            // Measured from the app's last screen opening, not from it closing: going home, Android
+            // logs the home screen opening first and the app closing a moment later.
             fun asVisit(packageName: String, lastElsewhere: Long) =
-                AppVisit(packageName, startedAt, leftAt, clear = lastElsewhere >= leftAt)
+                AppVisit(packageName, startedAt, leftAt, clear = lastElsewhere > lastOpenedAt)
         }
     }
 }

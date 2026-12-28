@@ -69,8 +69,11 @@ be reachable from inside the app rather than only from another app's share sheet
 - **How soon it asks.** With fast nudges on, six seconds after the user has clearly gone (another
   app in front, or the screen off), and thirty when that is not certain: nothing else has opened,
   or they went straight to Money. The watcher looks every two seconds while a visit is under way,
-  so a clear leave is asked about in roughly six to nine seconds; the timing is tested in code,
-  not yet measured on the phone. With fast nudges off it is still minutes.
+  so a clear leave is asked about in roughly six to nine seconds. The first payment on a phone
+  took 31: going home, Android logs the home screen opening 0.7 seconds before the payment app
+  closes, and only something opened after the close counted as gone. It is now measured from the
+  app's last screen opening. That fix is tested in code, not yet on the phone. With fast nudges
+  off it is still minutes.
 - **A nudge that came too soon is taken back.** Back in the app within the 15 seconds that make it
   one visit, the nudge goes away and the visit is asked about again at its real end, unless the
   payment is already logged by then. `AskedVisits` keeps which visits were asked about, start and

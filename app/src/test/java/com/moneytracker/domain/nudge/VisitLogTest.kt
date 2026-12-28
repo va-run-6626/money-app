@@ -89,6 +89,19 @@ class VisitLogTest {
     }
 
     @Test
+    fun `the home screen opening a moment before the app closes still means they left`() {
+        // How Android logs going home: the next app opens, and only then does this one close.
+        val steps = listOf(open(0, "main"), close(9, "main"), open(9, "receipt"), close(15, "receipt"))
+        fun visit(vararg elsewhere: Long) =
+            VisitLog.of(steps, at(60), elsewhere.toList()).finished.single()
+        val home = visit(at(15) - 40)
+        assertTrue(home.clear)
+        assertEquals(NudgeRules.QUICK_SETTLE_MS, NudgeRules.waitFor(home, NudgeRules.FAST_SETTLE_MS))
+        // The app's own screens opening are not somewhere else.
+        assertFalse(visit(at(0), at(9)).clear)
+    }
+
+    @Test
     fun `the phone need not stay awake past the quick wait`() {
         val steps = listOf(open(0, "main"), close(20, "main"))
         fun underWay(s: Int) = VisitLog.of(steps, at(s), listOf(at(20))).isUnderWay(at(s), NudgeRules.FAST_SETTLE_MS)
