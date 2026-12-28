@@ -1,10 +1,7 @@
 package com.moneytracker.ui.onboarding
 
-import android.app.Activity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.moneytracker.auth.SignIn
-import com.moneytracker.auth.SignInOutcome
 import com.moneytracker.data.local.AccountEntity
 import com.moneytracker.data.repo.StateKeys
 import com.moneytracker.di.AppContainer
@@ -53,11 +50,6 @@ data class DraftCard(
 data class SetupState(
     val step: Int = 1,
     val name: String = "",
-    val pictureUri: String? = null,
-    /** Why Google sign-in did not happen, when it did not. Shown plainly, never as an error. */
-    val signInNote: String? = null,
-    val signingIn: Boolean = false,
-    val googleConfigured: Boolean = false,
     val accounts: List<DraftAccount> = emptyList(),
     val draftName: String = "",
     val draftKind: AccountKind = AccountKind.BANK,
@@ -96,7 +88,7 @@ data class SetupState(
      */
     val canContinue: Boolean
         get() = when (step) {
-            STEP_SIGN_IN -> name.isNotBlank()
+            STEP_NAME -> name.isNotBlank()
             STEP_ACCOUNTS -> accounts.any { typeFor(it).isSpendable }
             STEP_ROLES -> (roleCandidates.isEmpty() || hubKey != null) && spendKeys.isNotEmpty()
             STEP_CARD -> hasCard == false ||
@@ -107,7 +99,7 @@ data class SetupState(
         }
 }
 
-const val STEP_SIGN_IN = 1
+const val STEP_NAME = 1
 const val STEP_ACCOUNTS = 2
 const val STEP_ROLES = 3
 const val STEP_CARD = 4
@@ -121,39 +113,14 @@ const val STEP_COUNT = 6
  */
 class OnboardingViewModel(
     private val container: AppContainer,
-    private val signIn: SignIn,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(SetupState(googleConfigured = signIn.isConfigured))
+    private val _state = MutableStateFlow(SetupState())
     val state: StateFlow<SetupState> = _state.asStateFlow()
 
     private var nextKey = 1L
 
     fun setName(value: String) = _state.update { it.copy(name = value) }
-
-    fun signInWithGoogle(activity: Activity) {
-        if (_state.value.signingIn) return
-        _state.update { it.copy(signingIn = true, signInNote = null) }
-        viewModelScope.launch {
-            when (val outcome = signIn.signIn(activity)) {
-                is SignInOutcome.Success -> _state.update {
-                    it.copy(
-                        name = outcome.profile.name,
-                        pictureUri = outcome.profile.pictureUri,
-                        signingIn = false,
-                        signInNote = null,
-                    )
-                }
-                SignInOutcome.Cancelled -> _state.update { it.copy(signingIn = false) }
-                is SignInOutcome.Unavailable -> _state.update {
-                    it.copy(signingIn = false, signInNote = outcome.reason)
-                }
-                is SignInOutcome.Failed -> _state.update {
-                    it.copy(signingIn = false, signInNote = outcome.reason)
-                }
-            }
-        }
-    }
 
     fun setDraftName(value: String) = _state.update { it.copy(draftName = value) }
 
@@ -219,7 +186,7 @@ class OnboardingViewModel(
             current.step == STEP_CARD && current.roleCandidates.isEmpty() -> STEP_ACCOUNTS
             else -> current.step - 1
         }
-        current.copy(step = step.coerceAtLeast(STEP_SIGN_IN))
+        current.copy(step = step.coerceAtLeast(STEP_NAME))
     }
 
     /** The only write in the whole flow. Runs in the ViewModel's scope, not a screen's. */
@@ -269,7 +236,6 @@ class OnboardingViewModel(
             }
 
             container.state.put(StateKeys.PROFILE_NAME, current.name.trim())
-            current.pictureUri?.let { container.state.put(StateKeys.PROFILE_PICTURE, it) }
             container.state.put(StateKeys.NUDGE_AFTER_PAYMENT, if (current.nudgeAfterPayment) "1" else "0")
             container.state.put(StateKeys.NUDGE_END_OF_DAY, if (current.nudgeEndOfDay) "1" else "0")
             if (current.planNow) container.state.put(StateKeys.OPEN_PLAN_ONCE, "1")

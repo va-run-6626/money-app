@@ -1,15 +1,4 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import java.util.Properties
-
-/**
- * The OAuth web client id for Google sign-in. It is personal to whoever builds this, so it
- * lives in local.properties (untracked) rather than in the repo. With no id configured the
- * app still builds and runs: the sign-in screen falls back to typing your name.
- */
-val googleWebClientId: String = Properties().apply {
-    val file = rootProject.file("local.properties")
-    if (file.exists()) file.inputStream().use { load(it) }
-}.getProperty("googleWebClientId", "")
 
 /**
  * The release signing key stays on the owner's laptop, never in this repository. Its location and
@@ -54,8 +43,6 @@ android {
         // install a lower one over a higher one.
         versionCode = 2
         versionName = "1.0.0"
-
-        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
 
         // The bundled recogniser ships native code for four architectures; three are dead weight,
         // since every phone this is sideloaded onto is arm64.
@@ -152,10 +139,6 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     implementation(libs.androidx.navigation.compose)
-
-    implementation(libs.androidx.credentials)
-    implementation(libs.androidx.credentials.play.services)
-    implementation(libs.google.identity.googleid)
 
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)

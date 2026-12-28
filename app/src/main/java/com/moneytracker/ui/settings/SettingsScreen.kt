@@ -88,8 +88,6 @@ fun SettingsScreen(
 
     val name by remember(appContainer) { appContainer.state.observe(StateKeys.PROFILE_NAME) }
         .collectAsStateWithLifecycle(initialValue = null)
-    val picture by remember(appContainer) { appContainer.state.observe(StateKeys.PROFILE_PICTURE) }
-        .collectAsStateWithLifecycle(initialValue = null)
     // Absent means on: that is what setup and the nudge itself assume.
     val nudgeOn by remember(appContainer) {
         appContainer.state.observe(StateKeys.NUDGE_AFTER_PAYMENT).map { it != "0" }
@@ -178,15 +176,12 @@ fun SettingsScreen(
                     Text(initialOf(name), style = type.secondary, color = palette.muted)
                 }
                 Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(name?.takeIf { it.isNotBlank() } ?: "You", style = type.row, color = palette.ink)
-                    // Only a Google sign-in brings a picture with it, so that is the tell.
-                    Text(
-                        if (picture.isNullOrBlank()) "name typed, not signed in" else "Google",
-                        style = type.footnote,
-                        color = palette.label,
-                    )
-                }
+                Text(
+                    name?.takeIf { it.isNotBlank() } ?: "You",
+                    style = type.row,
+                    color = palette.ink,
+                    modifier = Modifier.weight(1f),
+                )
                 Text("v" + BuildConfig.VERSION_NAME, style = type.footnote, color = palette.label)
             }
 
@@ -278,7 +273,11 @@ fun SettingsScreen(
             ) {
                 Tick(palette.good, Modifier.padding(top = 4.dp))
                 Spacer(Modifier.width(9.dp))
-                Text("Only your sign-in. Nothing else.", style = type.secondary, color = palette.muted)
+                Text(
+                    "Nothing. A backup goes only where you save it.",
+                    style = type.secondary,
+                    color = palette.muted,
+                )
             }
 
             GroupHeading("More")

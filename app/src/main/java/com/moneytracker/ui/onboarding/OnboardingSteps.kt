@@ -1,6 +1,5 @@
 package com.moneytracker.ui.onboarding
 
-import android.app.Activity
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.background
@@ -30,7 +29,6 @@ import com.moneytracker.ui.design.AmountGrouping
 import com.moneytracker.ui.design.Caption
 import com.moneytracker.ui.design.LocalMoney
 import com.moneytracker.ui.design.LocalMoneyType
-import com.moneytracker.ui.design.OutlineButton
 import com.moneytracker.ui.design.PickRow
 import com.moneytracker.ui.design.PrimaryButton
 import com.moneytracker.ui.design.QuietButton
@@ -40,51 +38,21 @@ import com.moneytracker.ui.design.MoneySwitch
 import com.moneytracker.ui.design.TextTabs
 import com.moneytracker.ui.design.gutter
 
-/* ----------------------------------------------------------------- 1. sign in */
+/* ----------------------------------------------------------------- 1. your name */
 
 @Composable
-internal fun SignInStep(state: SetupState, viewModel: OnboardingViewModel, activity: Activity?) {
+internal fun NameStep(state: SetupState, viewModel: OnboardingViewModel) {
     val palette = LocalMoney.current
     val type = LocalMoneyType.current
     StepScaffold(
-        step = STEP_SIGN_IN,
+        step = STEP_NAME,
         caption = "Step one of six",
         question = "Let us set this up\nonce, properly.",
         blurb = "Six questions, one to a screen. Two minutes. After that the app mostly leaves " +
             "you alone and waits for your payments.",
         content = {
             Spacer(Modifier.height(34.dp))
-            OutlineButton(
-                label = if (state.signingIn) "Opening Google…" else "Continue with Google",
-                onClick = { activity?.let(viewModel::signInWithGoogle) },
-                modifier = Modifier.gutter(),
-                leading = {
-                    Box(
-                        Modifier.size(20.dp).border(1.dp, palette.outline, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("G", style = type.footnote, color = palette.ink)
-                    }
-                },
-            )
-            Spacer(Modifier.height(11.dp))
-            Text(
-                state.signInNote ?: "for your name and picture, nothing else",
-                style = type.footnote,
-                color = if (state.signInNote != null) palette.accentQuiet else palette.faint,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().gutter(),
-            )
-
-            Spacer(Modifier.height(26.dp))
-            Row(Modifier.gutter(), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f).height(1.dp).background(palette.hairline))
-                Caption("or", Modifier.padding(horizontal = 14.dp))
-                Box(Modifier.weight(1f).height(1.dp).background(palette.hairline))
-            }
-
-            Spacer(Modifier.height(24.dp))
-            Caption("Just tell me your name", Modifier.gutter())
+            Caption("First, your name", Modifier.gutter())
             Spacer(Modifier.height(12.dp))
             Column(Modifier.gutter()) {
                 SerifInput(
@@ -105,8 +73,8 @@ internal fun SignInStep(state: SetupState, viewModel: OnboardingViewModel, activ
             Rule()
             Spacer(Modifier.height(16.dp))
             Text(
-                "Signing in is the only thing this app ever sends. Your ledger is a file on this " +
-                    "phone — no server, no sync, no analytics.",
+                "This app has no internet permission, so it cannot send anything. Your ledger is " +
+                    "a file on this phone: no server, no sync, no analytics.",
                 style = type.footnote,
                 color = palette.dim,
             )

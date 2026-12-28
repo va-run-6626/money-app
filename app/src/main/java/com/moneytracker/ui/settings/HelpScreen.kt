@@ -124,9 +124,9 @@ fun HelpScreen(onBack: () -> Unit) {
 
             Section("What it cannot do")
             Text(
-                "It has no connection to any bank. It holds internet permission for one thing, " +
-                    "signing you in, and sends nothing else. There is no server, no sync and no " +
-                    "analytics: your ledger is a file on this phone, so back it up.",
+                "It has no connection to any bank, and no internet permission to send anything " +
+                    "anywhere. There is no server, no sync and no analytics: your ledger is a " +
+                    "file on this phone, so back it up.",
                 style = type.secondary,
                 color = palette.dim,
                 modifier = Modifier.gutter().padding(top = 14.dp, end = 16.dp),

@@ -3,13 +3,13 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!--
-      INTERNET is declared for exactly one thing: Google sign-in on the first screen, through
-      Credential Manager. Nothing else in the app opens a connection — there is no HTTP client,
-      no analytics SDK and no backend in the dependency list, and text recognition is bundled
-      and runs on the device. The ledger is a file on this phone and never leaves it except
-      through a backup the user writes themselves.
+      Money has no internet permission, so nothing in it can open a connection. These two are
+      named only to be taken out: a library's permissions are added to the app's own, and ML Kit's
+      usage logging asks for both, WorkManager for the second. Neither is needed. The text
+      recognition model is bundled, and no background job here waits for a network.
     -->
-    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
     <!-- Capture asks what each payment was for; it needs no other permission in the manifest. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

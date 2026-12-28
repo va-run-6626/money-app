@@ -8,8 +8,13 @@ object StateKeys {
     /** "1" once the six setup screens have been completed. Nothing else gates the app. */
     const val SETUP_DONE = "setup_done"
 
-    /** From Google sign-in, or typed. Used to greet you and for nothing else. */
+    /** Typed on the first setup screen. Used to greet you and for nothing else. */
     const val PROFILE_NAME = "profile_name"
+
+    /**
+     * Written by Google sign-in, which the app no longer has. Nothing reads it now, but a phone
+     * or a backup may still hold it, so the name is not to be used for anything else.
+     */
     const val PROFILE_PICTURE = "profile_picture"
 
     /** Account ids quick add offers first, in order — the answer to "what do you spend from". */
