@@ -187,7 +187,7 @@ fun HomeScreen(
             // you against the plan
             if (state.curve.isNotEmpty()) {
                 Spacer(Modifier.height(2.dp))
-                PlanCurve(spent = state.curve, daysInMonth = state.daysInMonth)
+                PlanCurve(spent = state.curve, daysInMonth = state.daysInMonth, planFromDay = state.planFromDay)
                 Row(
                     Modifier.fillMaxWidth().gutter().padding(top = 7.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,

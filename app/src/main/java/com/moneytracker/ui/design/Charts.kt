@@ -38,6 +38,8 @@ fun PlanCurve(
     daysInMonth: Int,
     modifier: Modifier = Modifier,
     height: Dp = 112.dp,
+    /** The first day the plan counts: its line leaves the ground there, not on the 1st. */
+    planFromDay: Int = 1,
 ) {
     val palette = LocalMoney.current
     Canvas(modifier.fillMaxWidth().height(height)) {
@@ -52,7 +54,7 @@ fun PlanCurve(
         // the plan: a straight dashed line reaching the full month's budget on the last day
         drawLine(
             color = palette.ink.copy(alpha = 0.16f),
-            start = Offset(0f, baseline),
+            start = Offset(x((planFromDay - 1).coerceIn(0, daysInMonth - 2)), baseline),
             end = Offset(size.width, y(1f)),
             strokeWidth = 1.dp.toPx(),
             pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 4.dp.toPx())),

@@ -46,7 +46,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.moneytracker.BuildConfig
 import com.moneytracker.data.backup.BackupResult
 import com.moneytracker.data.repo.StateKeys
-import com.moneytracker.domain.FunState
 import com.moneytracker.domain.Money
 import com.moneytracker.domain.MoneyClock
 import com.moneytracker.domain.PlanCalculator
@@ -404,12 +403,14 @@ private fun Tick(color: Color, modifier: Modifier = Modifier) {
 /** This month's whole plan: the daily budgets, the fun pot and the bills. */
 private fun wholeMonthPlan(plan: PlanInput): Long {
     val month = MoneyClock.monthOf(MoneyClock.now())
+    // What a full month is planned at, even in the part month someone starts in.
+    val whole = plan.copy(startsOn = null)
     return PlanCalculator.report(
         month = month,
         throughDay = month.lengthOfMonth(),
-        plan = plan,
+        plan = whole,
         monthTransactions = emptyList(),
-        funState = FunState(0, plan.funPerMonthMinor, plan.funPerMonthMinor, 0, plan.funPerMonthMinor),
+        funState = PlanCalculator.funAlone(month, whole),
     ).total.plan
 }
 

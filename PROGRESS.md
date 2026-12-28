@@ -1188,3 +1188,15 @@ also settles the note above: quick add's save path is exercised end to end, twic
   `docs/RECEIPT_OCR_PLAN.md` says what to bring back from git history.
 - **The release check** now fails, rather than warns, if the usage-logging library returns.
 - No database or backup format change.
+
+## 29 December 2026 — The plan starts the day you do
+
+- **Someone who starts part way through a month** was held to the whole of it: set up on the 29th
+  with a plan, Home said a month's budget "under plan", because nothing before that day was logged.
+- The plan now counts from the first account's opening balance, or the first spending logged if
+  that is earlier (`PlanInput.startsOn`, worked out from what is already stored). Daily budgets
+  and bills from before that day are left out, and that month adds its share of the fun pot, so an
+  unlogged half month is not carried into the next. Months before it plan nothing.
+- Home's dashed line starts on that day, and Month's average day is over the days counted. The
+  plan screen and Settings still show what a full month is planned at.
+- `PlanFromFirstDayTest`. No database or backup format change.

@@ -156,7 +156,7 @@ fun MonthScreen(onSummary: (YearMonth) -> Unit = {}) {
                 if (state.dailySpend.any { it > 0 }) {
                     val peak = state.dailySpend.max().toFloat()
                     val average = if (state.hasPlan) {
-                        state.wholeMonthPlanMinor.toFloat() / state.month.lengthOfMonth()
+                        state.wholeMonthPlanMinor.toFloat() / state.plannedDays.coerceAtLeast(1)
                     } else {
                         0f
                     }
