@@ -4,9 +4,9 @@
 
     <!--
       Money has no internet permission, so nothing in it can open a connection. These two are
-      named only to be taken out: a library's permissions are added to the app's own, and ML Kit's
-      usage logging asks for both, WorkManager for the second. Neither is needed. The text
-      recognition model is bundled, and no background job here waits for a network.
+      named only to be taken out: a library's permissions are added to the app's own. WorkManager
+      asks for the second, and no background job here waits for a network. The first is so that no
+      library can bring it back unnoticed.
     -->
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
@@ -49,16 +49,6 @@
             </intent-filter>
         </activity>
 
-
-        <!-- Share a receipt — parked for the MVP (docs/MVP_PLAN.md). The screen and the receipt
-             reader stay in the code; to bring the entry back, restore exported="true" and the
-             SEND / SEND_MULTIPLE and PROCESS_TEXT intent filters from git history. -->
-        <activity
-            android:name=".share.ShareCaptureActivity"
-            android:exported="false"
-            android:label="@string/share_target_label"
-            android:theme="@style/Theme.MoneyTracker"
-            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".ui.quickadd.QuickAddActivity"

@@ -1,5 +1,9 @@
 # Plan — reading a shared receipt with per-app templates
 
+> **28 December 2026:** the sharing screen and ML Kit are out of the app, since nothing opened
+> them. The reading rules in `domain/receipt` and their tests stay. To pick this up again, bring
+> back the `share` folder, its manifest entry and the ML Kit library from git history.
+
 ## Why this, and why it failed the first time
 
 Sharing a receipt is the only capture route left standing. Bank SMS works but SBI has been silent

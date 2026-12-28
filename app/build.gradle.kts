@@ -44,8 +44,8 @@ android {
         versionCode = 2
         versionName = "1.0.0"
 
-        // The bundled recogniser ships native code for four architectures; three are dead weight,
-        // since every phone this is sideloaded onto is arm64.
+        // Libraries ship native code for four architectures; three are dead weight, since every
+        // phone this is sideloaded onto is arm64.
         ndk {
             abiFilters += listOf("arm64-v8a")
             // CI's emulator is x86_64, so the screen workflow builds with -PextraAbis=x86_64.
@@ -146,7 +146,6 @@ dependencies {
 
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.documentfile)
-    implementation(libs.mlkit.text.recognition)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

@@ -1156,3 +1156,13 @@ also settles the note above: quick add's save path is exercised end to end, twic
 - ML Kit stays: its text model is bundled and needs no network. Whether to keep it while shared
   receipts are parked is a separate decision.
 - No database or backup format change. The stored `profile_picture` key is left alone, unread.
+
+## 28 December 2026 — ML Kit is out
+
+- **ML Kit**, the on-device text reader for shared receipts, is gone, with the sharing screen that
+  used it (`share/`). Nothing had opened that screen since the MVP plan. The debug APK drops from
+  28.9 MB to 14.5 MB, and Google's usage-logging library goes with it.
+- **The reading rules stay**: `domain/receipt` and its tests need no ML Kit.
+  `docs/RECEIPT_OCR_PLAN.md` says what to bring back from git history.
+- **The release check** now fails, rather than warns, if the usage-logging library returns.
+- No database or backup format change.
