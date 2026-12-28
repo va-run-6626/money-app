@@ -35,6 +35,7 @@ for flow in "$ROOT"/.maestro/[0-9]*.yaml; do
     # Enough to tell a crash from a slow screen without opening the run's files.
     echo "App crashes so far:"
     grep -A25 "FATAL EXCEPTION" "$OUT/logcat.txt" | head -80 || true
+    app_hangs
     echo "On screen now:"
     if adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; then
       adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]*"\|content-desc="[^"]*"' | grep -v '=""' | head -60 || true

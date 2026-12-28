@@ -16,6 +16,18 @@ name: Quick add
 - tapOn: "4"
 - tapOn: "2"
 - tapOn: "5"
+# Every guess is on a labelled row, and the day opens a calendar.
+- assertVisible: "What for"
+- assertVisible: "Paid from"
+- assertVisible: "Today, .*"
+- tapOn: "Date"
+- extendedWaitUntil:
+    visible: "OK"
+    timeout: 10000
+- pressKey: Back
+- extendedWaitUntil:
+    notVisible: "OK"
+    timeout: 10000
 - takeScreenshot: screen-08b-quick-add-filled
 - tapOn: "Add .*425.*"
 
@@ -47,6 +59,14 @@ name: Quick add
 - takeScreenshot: screen-08c-quick-add-again
 - tapOn: "Daily ₹425"
 - assertVisible: "Add ₹425 to Daily"
+# What it was for is typed on the phone's own keyboard, which takes the keypad's place and gives
+# it back. Nothing is saved here, so the payments the later flows count on stay as they are.
+- tapOn: "What for"
+- inputText: "Demo tea"
+- takeScreenshot: screen-08d-quick-add-what-for
+- assertVisible: "Add ₹425 to Daily"
+- hideKeyboard
+- assertVisible: "Demo tea"
 - tapOn: "Something else.*"
 - waitForAnimationToEnd
 - takeScreenshot: screen-09-entry

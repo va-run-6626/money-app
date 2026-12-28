@@ -1149,6 +1149,15 @@ also settles the note above: quick add's save path is exercised end to end, twic
   reads "Pass-through settled". The foot of the month opens the summary.
 - **Quick add**'s "Again" row offers the last three different payments, newest first; one with no
   payee goes by its group. A tap fills in the payee, amount, group and account.
+- **Quick add's form is labelled.** The first real payment logged from the nudge had nowhere to
+  say what it was for, and an unlabelled "today" that did nothing to the saved date. The form is
+  now headed "Add a payment", with rows for What for (optional, saved as the note), Group, Paid
+  from and Date. Date shows the day and time and opens a calendar, up to today; it now works from
+  the nudge too. The board has none of these rows; they were added after use. What for shows on
+  the second line in Home and Activity, or as the title when there is no payee, and names the
+  payment under "Again". The part above the keys scrolls on a short screen.
+  The label a one-tap nudge answer carries, "Logged from the nudge", is not shown or offered as
+  what a payment was for (`txWhatFor`). A picked day can never put a payment later than now.
 - **Monthly summary** (new screen, from the month): spent against the plan, where most of it went,
   what moved to savings, what was kept (money in less spending), and every month of the year by
   what it kept. The sums are in `domain/MonthSummary.kt` with `MonthSummaryTest`.

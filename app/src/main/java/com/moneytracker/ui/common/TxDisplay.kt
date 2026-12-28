@@ -6,6 +6,7 @@ import com.moneytracker.data.local.TransactionEntity
 import com.moneytracker.domain.Money
 import com.moneytracker.domain.MoneyClock
 import com.moneytracker.domain.model.TxKind
+import com.moneytracker.nudge.NudgeLog
 import com.moneytracker.ui.design.LocalMoney
 import java.time.format.DateTimeFormatter
 
@@ -16,9 +17,16 @@ import java.time.format.DateTimeFormatter
 
 private val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
 
+/**
+ * What a payment was for, if anyone said. A one-tap answer to the nudge carries a note of its own,
+ * [NudgeLog.NOTE], which says where the row came from and not what it was for.
+ */
+fun txWhatFor(tx: TransactionEntity): String? =
+    tx.note?.trim()?.takeIf { it.isNotEmpty() && it != NudgeLog.NOTE }
+
 fun txTitle(tx: TransactionEntity): String =
     tx.counterparty?.takeIf { it.isNotBlank() }
-        ?: tx.note?.takeIf { it.isNotBlank() }
+        ?: txWhatFor(tx)
         ?: when (tx.kind) {
             TxKind.MOVE -> "Move between your accounts"
             TxKind.MONEY_IN -> "Money in"
@@ -45,6 +53,8 @@ fun txSub(
         tx.kind == TxKind.MONEY_IN -> parts += tx.incomeKind?.label() ?: "money in"
         else -> tx.categoryGroup?.let { parts += it.label() }
     }
+    // With no payee the note is already the title.
+    if (!tx.counterparty.isNullOrBlank()) txWhatFor(tx)?.let { parts += it }
     accountNames[tx.accountId]?.let { parts += it }
     if (withTime) parts += MoneyClock.zoned(tx.occurredAt).format(timeFormat)
     return parts.joinToString(" · ")
