@@ -55,7 +55,22 @@ data class PlanInput(
     val weekdays: Map<Int, Long?> = emptyMap(),
     val bills: List<BillDef> = emptyList(),
     val moves: List<PlannedMoveDef> = emptyList(),
-)
+    /**
+     * The first day the plan is held against, or null to hold it against every day. Someone who
+     * starts on the 29th has spent all month and logged none of it; without this the app says
+     * they are a month's budget under plan. See [firstDay].
+     */
+    val startsOn: LocalDate? = null,
+) {
+    companion object {
+        /**
+         * The day the app starts to know what was spent: the first account's opening balance, or
+         * the first spending logged if someone went back further than that. Null with neither.
+         */
+        fun firstDay(firstOpening: Long?, firstSpending: Long?): LocalDate? =
+            listOfNotNull(firstOpening, firstSpending).minOrNull()?.let(MoneyClock::dateOf)
+    }
+}
 
 sealed interface PaydayStatus {
     /** Salary already landed this month on [onDate]. */
@@ -185,11 +200,35 @@ object PlanCalculator {
     }
 
 
-    /** Sum of the daily budget for days 1..[throughDay], by each day's weekday type. */
+    /** The first day of [month] the plan counts, or one past its last day when it counts none. */
+    fun firstPlannedDay(month: YearMonth, startsOn: LocalDate?): Int = when {
+        startsOn == null || month.isAfter(YearMonth.from(startsOn)) -> 1
+        month == YearMonth.from(startsOn) -> startsOn.dayOfMonth
+        else -> month.lengthOfMonth() + 1
+    }
+
+    /** How many days of [month] the plan counts. */
+    fun plannedDays(month: YearMonth, startsOn: LocalDate?): Int =
+        month.lengthOfMonth() - firstPlannedDay(month, startsOn) + 1
+
+    /** The fun money [month] adds to the pot: the whole of it, or its share of a part month. */
+    fun funBudget(month: YearMonth, funPerMonth: Long, startsOn: LocalDate?): Long =
+        funPerMonth * plannedDays(month, startsOn) / month.lengthOfMonth()
+
+    /** The fun pot of a month on its own, with nothing carried in and nothing spent. */
+    fun funAlone(month: YearMonth, plan: PlanInput): FunState {
+        val budget = funBudget(month, plan.funPerMonthMinor, plan.startsOn)
+        return FunState(carryIn = 0, perMonth = budget, available = budget, actual = 0, left = budget)
+    }
+
+    /**
+     * Sum of the daily budget for days 1..[throughDay], by each day's weekday type, from the
+     * day the plan starts.
+     */
     fun dailyPlan(month: YearMonth, throughDay: Int, plan: PlanInput): Long {
         val byId = plan.dayTypes.associateBy { it.id }
         var total = 0L
-        for (day in 1..throughDay.coerceIn(0, month.lengthOfMonth())) {
+        for (day in firstPlannedDay(month, plan.startsOn)..throughDay.coerceIn(0, month.lengthOfMonth())) {
             val weekday = month.atDay(day).dayOfWeek.value
             val amount = plan.weekdays[weekday]?.let { byId[it]?.amountMinor } ?: 0L
             total += amount
@@ -210,10 +249,19 @@ object PlanCalculator {
         return total
     }
 
-    /** Bills whose scheduled date falls on or before [throughDay], with peak-month overrides. */
-    fun billsPlan(month: YearMonth, throughDay: Int, bills: List<BillDef>): Long {
+    /**
+     * Bills whose scheduled date falls on or before [throughDay], with peak-month overrides, and
+     * not before [startsOn].
+     */
+    fun billsPlan(
+        month: YearMonth,
+        throughDay: Int,
+        bills: List<BillDef>,
+        startsOn: LocalDate? = null,
+    ): Long {
+        val firstDay = firstPlannedDay(month, startsOn)
         val lastDay = throughDay.coerceIn(0, month.lengthOfMonth())
-        if (lastDay == 0) return 0
+        if (lastDay < firstDay) return 0
         var total = 0L
         for (bill in bills.filter { it.enabled }) {
             val amount = if (month.monthValue in bill.peakMonths) {
@@ -221,15 +269,15 @@ object PlanCalculator {
             } else {
                 bill.amountMinor
             }
-            total += amount * occurrences(bill, month, lastDay)
+            total += amount * occurrences(bill, month, firstDay, lastDay)
         }
         return total
     }
 
-    private fun occurrences(bill: BillDef, month: YearMonth, lastDay: Int): Int = when (bill.schedule) {
+    private fun occurrences(bill: BillDef, month: YearMonth, firstDay: Int, lastDay: Int): Int = when (bill.schedule) {
         BillSchedule.DAY_OF_MONTH -> {
             val day = bill.dayOfMonth?.let { MoneyClock.clampDay(month, it).dayOfMonth }
-            if (day != null && day <= lastDay) 1 else 0
+            if (day != null && day in firstDay..lastDay) 1 else 0
         }
 
         BillSchedule.EVERY_N_DAYS -> {
@@ -239,7 +287,7 @@ object PlanCalculator {
                 0
             } else {
                 val anchor = MoneyClock.dateOf(anchorMillis)
-                val start = month.atDay(1)
+                val start = month.atDay(firstDay)
                 val end = month.atDay(lastDay)
                 var date = if (!anchor.isBefore(start)) {
                     anchor
@@ -259,22 +307,25 @@ object PlanCalculator {
 
     /**
      * Fun is one pot that rolls forward: what is left at the end of a month is added to the next,
-     * and an overspend carries as a negative, so it eats into next month on purpose.
+     * and an overspend carries as a negative, so it eats into next month on purpose. Nothing is
+     * added for days before [startsOn], so a part month cannot hand its unlogged half on.
      */
     fun funChain(
         from: YearMonth,
         to: YearMonth,
         funPerMonth: Long,
         actualByMonth: Map<YearMonth, Long>,
+        startsOn: LocalDate? = null,
     ): Map<YearMonth, FunState> {
         val out = LinkedHashMap<YearMonth, FunState>()
         var carry = 0L
         var month = from
         while (!month.isAfter(to)) {
-            val available = carry + funPerMonth
+            val budget = funBudget(month, funPerMonth, startsOn)
+            val available = carry + budget
             val actual = actualByMonth[month] ?: 0L
             val left = available - actual
-            out[month] = FunState(carry, funPerMonth, available, actual, left)
+            out[month] = FunState(carry, budget, available, actual, left)
             carry = left
             month = month.plusMonths(1)
         }
@@ -301,11 +352,11 @@ object PlanCalculator {
             actual = actual[CategoryGroup.DAILY] ?: 0,
         )
         val funFigures = GroupFigures(
-            plan = plan.funPerMonthMinor,
+            plan = funBudget(month, plan.funPerMonthMinor, plan.startsOn),
             actual = actual[CategoryGroup.FUN] ?: 0,
         )
         val bills = GroupFigures(
-            plan = billsPlan(month, throughDay, plan.bills),
+            plan = billsPlan(month, throughDay, plan.bills, plan.startsOn),
             actual = actual[CategoryGroup.BILLS] ?: 0,
         )
         // A one-off is by definition unplanned, so every rupee of it is drift.

@@ -7,6 +7,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Upsert
 import com.moneytracker.domain.model.CategoryGroup
+import com.moneytracker.domain.model.TxKind
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -28,6 +29,9 @@ interface AccountDao {
 
     @Query("SELECT COUNT(*) FROM accounts")
     suspend fun count(): Int
+
+    @Query("SELECT MIN(openingAt) FROM accounts")
+    fun observeFirstOpening(): Flow<Long?>
 
     @Upsert
     suspend fun upsert(account: AccountEntity): Long
@@ -91,6 +95,9 @@ interface TransactionDao {
 
     @Query("SELECT * FROM transactions ORDER BY occurredAt, id")
     fun observeAll(): Flow<List<TransactionEntity>>
+
+    @Query("SELECT MIN(occurredAt) FROM transactions WHERE kind = :kind")
+    fun observeFirst(kind: TxKind): Flow<Long?>
 
     @Query("SELECT * FROM transactions ORDER BY occurredAt, id")
     suspend fun all(): List<TransactionEntity>

@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.moneytracker.data.local.TransactionEntity
 import com.moneytracker.di.AppContainer
-import com.moneytracker.domain.FunState
 import com.moneytracker.domain.MoneyClock
 import com.moneytracker.domain.MonthInShort
 import com.moneytracker.domain.MonthSummary
@@ -60,6 +59,7 @@ class SummaryViewModel(container: AppContainer, private val month: YearMonth) : 
             to = maxOf(month, thisMonth),
             funPerMonth = plan.funPerMonthMinor,
             actualByMonth = funActuals,
+            startsOn = plan.startsOn,
         )
         val rows = byMonth[month].orEmpty()
         val report = PlanCalculator.report(
@@ -67,8 +67,7 @@ class SummaryViewModel(container: AppContainer, private val month: YearMonth) : 
             throughDay = month.lengthOfMonth(),
             plan = plan,
             monthTransactions = rows,
-            funState = chain[month]
-                ?: FunState(0, plan.funPerMonthMinor, plan.funPerMonthMinor, 0, plan.funPerMonthMinor),
+            funState = chain[month] ?: PlanCalculator.funAlone(month, plan),
         )
 
         // The year the summary belongs to, from January or the first month with anything in it,

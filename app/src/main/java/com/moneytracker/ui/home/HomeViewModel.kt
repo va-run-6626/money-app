@@ -8,7 +8,6 @@ import com.moneytracker.di.AppContainer
 import com.moneytracker.domain.AccountAlert
 import com.moneytracker.domain.AccountSnapshot
 import com.moneytracker.domain.BalanceCalculator
-import com.moneytracker.domain.FunState
 import com.moneytracker.domain.MoneyClock
 import com.moneytracker.domain.MonthReport
 import com.moneytracker.domain.PaydayStatus
@@ -34,6 +33,8 @@ data class HomeState(
     val curve: List<Float> = emptyList(),
     val throughDay: Int = 1,
     val daysInMonth: Int = 30,
+    /** The first day of this month the plan counts, which is where its line starts. */
+    val planFromDay: Int = 1,
     val today: List<TransactionEntity> = emptyList(),
     val accountNames: Map<Long, String> = emptyMap(),
     val balances: List<Pair<AccountEntity, Long>> = emptyList(),
@@ -70,6 +71,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             to = month,
             funPerMonth = plan.funPerMonthMinor,
             actualByMonth = funActuals,
+            startsOn = plan.startsOn,
         )
         val report = PlanCalculator.report(
             month = month,
@@ -77,11 +79,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             plan = plan,
             monthTransactions = monthLines,
             funState = chain[month]
-                ?: FunState(0, plan.funPerMonthMinor, plan.funPerMonthMinor, 0, plan.funPerMonthMinor),
+                ?: PlanCalculator.funAlone(month, plan),
         )
 
         val funState = chain[month]
-            ?: FunState(0, plan.funPerMonthMinor, plan.funPerMonthMinor, 0, plan.funPerMonthMinor)
+            ?: PlanCalculator.funAlone(month, plan)
         val daysInMonth = MoneyClock.daysInMonth(month)
         val wholeMonth = PlanCalculator.report(
             month = month,
@@ -144,6 +146,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             ),
             throughDay = MoneyClock.dayOfMonth(now),
             daysInMonth = daysInMonth,
+            planFromDay = PlanCalculator.firstPlannedDay(month, plan.startsOn),
             today = todayRows,
             accountNames = accounts.associate { it.id to it.name },
             balances = accounts.map { it to (balanceMap[it.id] ?: it.openingMinor) },

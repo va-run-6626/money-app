@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.moneytracker.data.local.TransactionEntity
 import com.moneytracker.di.AppContainer
-import com.moneytracker.domain.FunState
 import com.moneytracker.domain.MoneyClock
 import com.moneytracker.domain.MonthComparison
 import com.moneytracker.domain.MonthSummary
@@ -32,6 +31,8 @@ data class MonthState(
     val elapsed: Int = 0,
     /** The whole month's plan, which is what "a day left" is measured against. */
     val wholeMonthPlanMinor: Long = 0,
+    /** The days that plan is spread over: all of them, or from the first day anything was known. */
+    val plannedDays: Int = 30,
     /** Last month, whole, so each group can say which way it moved. */
     val previous: MonthReport? = null,
     /** Each group this month next to last month, over the same days. */
@@ -95,9 +96,9 @@ class MonthViewModel(container: AppContainer) : ViewModel() {
             to = maxOf(month, thisMonth),
             funPerMonth = plan.funPerMonthMinor,
             actualByMonth = funActuals,
+            startsOn = plan.startsOn,
         )
-        val funState = chain[month]
-            ?: FunState(0, plan.funPerMonthMinor, plan.funPerMonthMinor, 0, plan.funPerMonthMinor)
+        val funState = chain[month] ?: PlanCalculator.funAlone(month, plan)
 
         val rows = byMonth[month].orEmpty()
         val report = PlanCalculator.report(
@@ -124,8 +125,7 @@ class MonthViewModel(container: AppContainer) : ViewModel() {
             throughDay = previousMonth.lengthOfMonth(),
             plan = plan,
             monthTransactions = byMonth[previousMonth].orEmpty(),
-            funState = chain[previousMonth]
-                ?: FunState(0, plan.funPerMonthMinor, plan.funPerMonthMinor, 0, plan.funPerMonthMinor),
+            funState = chain[previousMonth] ?: PlanCalculator.funAlone(previousMonth, plan),
         ).takeIf { byMonth[previousMonth].orEmpty().isNotEmpty() }
 
         // A month still under way is set against the same days of the one before; a finished
@@ -146,6 +146,7 @@ class MonthViewModel(container: AppContainer) : ViewModel() {
             dailySpend = PlanCalculator.dailySpend(month, rows),
             elapsed = if (isCurrent) MoneyClock.dayOfMonth(now) else month.lengthOfMonth(),
             wholeMonthPlanMinor = wholePlan,
+            plannedDays = PlanCalculator.plannedDays(month, plan.startsOn),
             previous = previous,
             comparison = comparison,
         )

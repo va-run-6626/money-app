@@ -1,20 +1,29 @@
 package com.moneytracker.data.repo
 
+import com.moneytracker.data.local.AccountDao
 import com.moneytracker.data.local.BillEntity
 import com.moneytracker.data.local.DayTypeEntity
 import com.moneytracker.data.local.PlanDao
 import com.moneytracker.data.local.PlanSettingsEntity
 import com.moneytracker.data.local.PlannedMoveEntity
+import com.moneytracker.data.local.TransactionDao
 import com.moneytracker.data.local.WeekdayMapEntity
 import com.moneytracker.domain.BillDef
 import com.moneytracker.domain.DayTypeDef
 import com.moneytracker.domain.PlanInput
 import com.moneytracker.domain.PlannedMoveDef
 import com.moneytracker.domain.model.SalaryMode
+import com.moneytracker.domain.model.TxKind
+import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 
-class PlanRepository(private val dao: PlanDao) {
+class PlanRepository(
+    private val dao: PlanDao,
+    accounts: AccountDao,
+    transactions: TransactionDao,
+) {
 
     val settings: Flow<PlanSettingsEntity?> = dao.observeSettings()
     val dayTypes: Flow<List<DayTypeEntity>> = dao.observeDayTypes()
@@ -22,8 +31,11 @@ class PlanRepository(private val dao: PlanDao) {
     val bills: Flow<List<BillEntity>> = dao.observeBills()
     val moves: Flow<List<PlannedMoveEntity>> = dao.observeMoves()
 
-    /** Everything the plan maths needs, in one stream. */
-    val planInput: Flow<PlanInput> =
+    private val startsOn: Flow<LocalDate?> =
+        combine(accounts.observeFirstOpening(), transactions.observeFirst(TxKind.SPENDING), PlanInput::firstDay)
+            .distinctUntilChanged()
+
+    private val asEntered: Flow<PlanInput> =
         combine(settings, dayTypes, weekdays, bills, moves) { settings, dayTypes, weekdays, bills, moves ->
             PlanInput(
                 netSalaryMinor = settings?.netSalaryMinor ?: 0,
@@ -38,6 +50,9 @@ class PlanRepository(private val dao: PlanDao) {
                 moves = moves.map { it.toDef() },
             )
         }
+
+    /** Everything the plan maths needs, in one stream. */
+    val planInput: Flow<PlanInput> = combine(asEntered, startsOn) { plan, startsOn -> plan.copy(startsOn = startsOn) }
 
     suspend fun currentSettings(): PlanSettingsEntity = dao.settings() ?: PlanSettingsEntity()
 

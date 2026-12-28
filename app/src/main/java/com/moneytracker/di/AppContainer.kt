@@ -43,7 +43,7 @@ class AppContainer(context: Context) {
 
     val state: StateRepository by lazy { StateRepository(db.state()) }
 
-    val plan: PlanRepository by lazy { PlanRepository(db.plan()) }
+    val plan: PlanRepository by lazy { PlanRepository(db.plan(), db.accounts(), db.transactions()) }
 
     val trackers: TrackerRepository by lazy { TrackerRepository(db.trackers()) }
 
