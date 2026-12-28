@@ -45,6 +45,8 @@ fun txSub(
         tx.kind == TxKind.MONEY_IN -> parts += tx.incomeKind?.label() ?: "money in"
         else -> tx.categoryGroup?.let { parts += it.label() }
     }
+    // With no payee the note is already the title.
+    if (!tx.counterparty.isNullOrBlank()) tx.note?.trim()?.takeIf { it.isNotEmpty() }?.let { parts += it }
     accountNames[tx.accountId]?.let { parts += it }
     if (withTime) parts += MoneyClock.zoned(tx.occurredAt).format(timeFormat)
     return parts.joinToString(" · ")
