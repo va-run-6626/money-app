@@ -1,10 +1,29 @@
 package com.moneytracker.domain.nudge
 
 import com.moneytracker.domain.Money
+import com.moneytracker.domain.MoneyClock
 import com.moneytracker.domain.model.CategoryGroup
+import java.time.LocalTime
 
 /** The rules behind the end-of-day sheet: who is listed, and the one line about the day. */
 object EndOfDay {
+
+    /** Half past nine: late enough that the day is done, early enough to still be awake. */
+    val ASK_AT: LocalTime = LocalTime.of(21, 30)
+
+    /**
+     * How long from [now] until the next [ASK_AT] in the app's zone, wherever the phone thinks
+     * it is.
+     *
+     * Every run books the next one with this, so an ask that comes late does not make the next one
+     * late too.
+     */
+    fun millisUntilNextAsk(now: Long): Long {
+        val here = MoneyClock.zoned(now)
+        val todayAsk = here.toLocalDate().atTime(ASK_AT).atZone(MoneyClock.ZONE)
+        val next = if (here.isBefore(todayAsk)) todayAsk else todayAsk.plusDays(1)
+        return next.toInstant().toEpochMilli() - now
+    }
 
     /** Positive when today stayed under its share of the plan, negative when it went over. */
     fun underBy(spentMinor: Long, todayPlanMinor: Long): Long = todayPlanMinor - spentMinor

@@ -50,4 +50,26 @@ class EndOfDayTimingTest {
             assertTrue("within a day at minute $minutes", delay <= day)
         }
     }
+
+    @Test
+    fun `a late run does not make the next one late`() {
+        val tomorrow = at(24 + 21, 30)
+        // Seconds late, hours late, and the phone off until just before midnight.
+        for (ran in listOf(at(21, 31), at(23, 10), at(23, 59))) {
+            assertEquals(tomorrow, ran + EndOfDayWorker.millisUntilNextAsk(ran))
+        }
+        // Off all night: the ask that comes in the morning still leaves that evening's in place.
+        val morning = at(24 + 7)
+        assertEquals(tomorrow, morning + EndOfDayWorker.millisUntilNextAsk(morning))
+    }
+
+    @Test
+    fun `lateness never adds up over a week of late runs`() {
+        var booked = at(21, 30)
+        repeat(7) { night ->
+            val ran = booked + (night + 1) * 17 * 60_000L
+            booked = ran + EndOfDayWorker.millisUntilNextAsk(ran)
+            assertEquals(at(24L * (night + 1) + 21, 30), booked)
+        }
+    }
 }

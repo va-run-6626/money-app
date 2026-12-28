@@ -5,7 +5,8 @@ import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.os.Process
-import com.moneytracker.domain.nudge.AppVisit
+import com.moneytracker.domain.nudge.ScreenStep
+import com.moneytracker.domain.nudge.VisitLog
 
 /**
  * Reads Android's usage statistics to find out when a payment app was open.
@@ -25,28 +26,39 @@ class UsageWatcher(private val context: Context) {
         return mode == AppOpsManager.MODE_ALLOWED
     }
 
-    /** Finished visits to [packages] between [since] and [now], newest last. */
-    fun visitsSince(since: Long, now: Long, packages: Set<String>): List<AppVisit> {
-        if (!hasAccess()) return emptyList()
-        val usage = context.getSystemService(UsageStatsManager::class.java) ?: return emptyList()
-        val events = runCatching { usage.queryEvents(since, now) }.getOrNull() ?: return emptyList()
+    /** Visits to [packages] between [since] and [now], over and still going on. */
+    fun visitsSince(since: Long, now: Long, packages: Set<String>): VisitLog {
+        if (!hasAccess()) return NOTHING
+        val usage = context.getSystemService(UsageStatsManager::class.java) ?: return NOTHING
+        val events = runCatching { usage.queryEvents(since, now) }.getOrNull() ?: return NOTHING
 
-        val openedAt = HashMap<String, Long>()
-        val visits = mutableListOf<AppVisit>()
+        val steps = mutableListOf<ScreenStep>()
+        val elsewhere = mutableListOf<Long>()
+        var inMoney = false
         val event = UsageEvents.Event()
         while (events.getNextEvent(event)) {
+            if (event.eventType == UsageEvents.Event.SCREEN_NON_INTERACTIVE) elsewhere += event.timeStamp
             val name = event.packageName ?: continue
-            if (name !in packages) continue
-            when (event.eventType) {
-                UsageEvents.Event.ACTIVITY_RESUMED -> openedAt[name] = event.timeStamp
-                UsageEvents.Event.ACTIVITY_PAUSED -> {
-                    val started = openedAt.remove(name) ?: continue
-                    if (event.timeStamp > started) {
-                        visits += AppVisit(name, started, event.timeStamp)
-                    }
-                }
+            val opened = when (event.eventType) {
+                UsageEvents.Event.ACTIVITY_RESUMED -> true
+                UsageEvents.Event.ACTIVITY_PAUSED -> false
+                else -> continue
             }
+            val screen = event.className.orEmpty()
+            if (name in packages) steps += ScreenStep(name, screen, opened, event.timeStamp)
+            if (name == context.packageName) inMoney = opened
+            if (opened && !isAskingWhoYouAre(name, screen)) elsewhere += event.timeStamp
         }
-        return visits.sortedBy { it.endedAt }
+        // Someone who came straight here is probably logging the payment. Asking them about it
+        // while they type is the one time the quick nudge can only get in the way.
+        return VisitLog.of(steps, now, if (inMoney) emptyList() else elsewhere)
+    }
+
+    /** The phone's own PIN or fingerprint page, which payment apps put up over themselves. */
+    private fun isAskingWhoYouAre(packageName: String, screen: String) =
+        packageName == "com.android.settings" && screen.contains(".password.")
+
+    private companion object {
+        val NOTHING = VisitLog(emptyList(), emptyList())
     }
 }

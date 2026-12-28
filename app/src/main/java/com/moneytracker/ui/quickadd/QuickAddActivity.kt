@@ -16,10 +16,10 @@ class QuickAddActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        Notifier.cancelNudge(this)
-
         val accountId = intent?.getLongExtra(Notifier.EXTRA_ACCOUNT_ID, -1L)?.takeIf { it > 0 }
         val occurredAt = intent?.getLongExtra(Notifier.EXTRA_WHEN, 0L)?.takeIf { it > 0 }
+        // Opened from a nudge, it answers that one; opened any other way, it answers them all.
+        Notifier.cancelNudge(this, occurredAt)
         val inflow = intent?.getBooleanExtra(Notifier.EXTRA_INFLOW, false) == true
         // From the nudge's "Other amount": the payment app it asked about is the payee.
         val payee = intent?.getStringExtra(Notifier.EXTRA_LABEL)?.takeIf { it.isNotBlank() }

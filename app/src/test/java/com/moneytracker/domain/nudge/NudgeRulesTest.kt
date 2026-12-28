@@ -91,4 +91,38 @@ class NudgeRulesTest {
         val tooRecent = visit(pkg = "com.phonepe.app", endedAgo = 30_000)
         assertEquals(settled, NudgeRules.decide(listOf(settled, tooRecent), emptyList(), null, now))
     }
+
+    @Test
+    fun `with the watcher running, thirty seconds is enough to ask`() {
+        val justPaid = visit(endedAgo = 35_000)
+        // The four-minute rule would still be waiting.
+        assertNull(NudgeRules.decide(listOf(justPaid), emptyList(), null, now))
+        assertEquals(
+            justPaid,
+            NudgeRules.decide(listOf(justPaid), emptyList(), null, now, NudgeRules.FAST_SETTLE_MS),
+        )
+    }
+
+    @Test
+    fun `a visit inside the fast settle window still waits`() {
+        val tooFresh = visit(endedAgo = 20_000)
+        assertNull(
+            NudgeRules.decide(listOf(tooFresh), emptyList(), null, now, NudgeRules.FAST_SETTLE_MS),
+        )
+    }
+
+    @Test
+    fun `a payment logged a few minutes earlier no longer silences the next one`() {
+        // The window used to be half an hour, so one entry by hand hid every payment after it.
+        val v = visit()
+        val loggedEarlier = listOf(v.endedAt - 5 * 60_000)
+        assertEquals(v, NudgeRules.decide(listOf(v), loggedEarlier, null, now))
+    }
+
+    @Test
+    fun `a payment logged right beside the visit still covers it`() {
+        val v = visit()
+        val loggedThen = listOf(v.endedAt - 60_000)
+        assertNull(NudgeRules.decide(listOf(v), loggedThen, null, now))
+    }
 }

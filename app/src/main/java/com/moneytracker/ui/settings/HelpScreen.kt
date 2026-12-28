@@ -72,7 +72,7 @@ fun HelpScreen(onBack: () -> Unit) {
             )
             Point(
                 "The nudge",
-                "Four minutes after you close GPay or Slice, one notification asks whether you " +
+                "A few seconds after you close GPay or Slice, one notification asks whether you " +
                     "paid. Tap an amount and it is logged without opening the app. Asked once " +
                     "per visit, never after half past eleven.",
             )

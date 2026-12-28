@@ -62,9 +62,22 @@ be reachable from inside the app rather than only from another app's share sheet
 ### M13 — Usage nudge and quick add
 
 - `NudgeRules` (pure, tested): a visit to a payment app is worth asking about only if it lasted
-  more than 8 seconds, nothing is already recorded within half an hour of it, the user was not
-  asked in the last ten minutes, and the visit is less than two hours old. A nudge that fires when
-  nothing was paid trains the user to dismiss it, so the rules are deliberately shy.
+  more than 8 seconds (its screens joined into one visit), it is not already in the ledger, and it
+  is less than two hours old. Each visit is asked about once, two nudges are kept two minutes
+  apart, and one held back is asked later rather than dropped. A nudge that fires when nothing was
+  paid trains the user to dismiss it, so the rules are deliberately shy.
+- **How soon it asks.** With fast nudges on, six seconds after the user has clearly gone (another
+  app in front, or the screen off), and thirty when that is not certain: nothing else has opened,
+  or they went straight to Money. The watcher looks every two seconds while a visit is under way,
+  so a clear leave is asked about in roughly six to nine seconds. The first payment on a phone
+  took 31: going home, Android logs the home screen opening 0.7 seconds before the payment app
+  closes, and only something opened after the close counted as gone. It is now measured from the
+  app's last screen opening. That fix is tested in code, not yet on the phone. With fast nudges
+  off it is still minutes.
+- **A nudge that came too soon is taken back.** Back in the app within the 15 seconds that make it
+  one visit, the nudge goes away and the visit is asked about again at its real end, unless the
+  payment is already logged by then. `AskedVisits` keeps which visits were asked about, start and
+  end, so this survives a restart.
 - `UsageWatcher` reads Android's usage statistics — which app, for how long, and nothing else.
   There is no amount and no payee to be had; that is the price of not using accessibility.
 - `UsageWatchWorker` runs every 15 minutes, the shortest period WorkManager allows. A prompt ten
