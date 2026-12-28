@@ -88,37 +88,37 @@ data class MoneyType(
     /** The first line of a row. */
     val row: TextStyle = TextStyle(
         fontFamily = InstrumentSans,
-        fontSize = 13.5.sp,
-        lineHeight = 18.sp,
+        fontSize = 15.sp,
+        lineHeight = 20.sp,
     ),
     /** The amount at the end of a row. */
     val rowAmount: TextStyle = TextStyle(
         fontFamily = InstrumentSans,
-        fontSize = 14.sp,
-        lineHeight = 18.sp,
+        fontSize = 15.sp,
+        lineHeight = 20.sp,
         letterSpacing = (-0.025).em,
         fontFeatureSettings = TNUM,
     ),
     /** Supporting text, and the explanations that keep the app honest. */
     val secondary: TextStyle = TextStyle(
         fontFamily = InstrumentSans,
-        fontSize = 12.5.sp,
+        fontSize = 13.sp,
         lineHeight = 20.sp,
         fontFeatureSettings = TNUM,
     ),
     /** The second line of a row, and footnotes. */
     val footnote: TextStyle = TextStyle(
         fontFamily = InstrumentSans,
-        fontSize = 11.sp,
-        lineHeight = 16.5.sp,
+        fontSize = 13.sp,
+        lineHeight = 19.sp,
         fontFeatureSettings = TNUM,
     ),
     /** Section labels. Always upper case, always tracked out. */
     val caption: TextStyle = TextStyle(
         fontFamily = InstrumentSans,
-        fontSize = 9.sp,
+        fontSize = 12.sp,
         lineHeight = 12.sp,
-        letterSpacing = 0.2.em,
+        letterSpacing = 0.08.em,
     ),
     /** The one solid button a screen is allowed. */
     val button: TextStyle = TextStyle(

@@ -72,6 +72,7 @@ fun HomeScreen(
     onUncategorised: () -> Unit,
     onPlan: () -> Unit,
     onSettings: () -> Unit,
+    onMonth: () -> Unit,
     onReminders: () -> Unit,
     onAllActivity: () -> Unit,
     onOpenTransaction: (Long) -> Unit,
@@ -135,36 +136,65 @@ fun HomeScreen(
                     ) {
                         Text(
                             initialOf(name),
-                            style = type.footnote.copy(fontSize = 10.5.sp),
+                            style = type.footnote.copy(fontSize = 12.sp),
                             color = palette.muted,
                         )
                     }
                 }
             }
 
-            // the number
-            Caption(if (tab == 0) "Spent this month" else "Planned for this month", Modifier.gutter())
-            Spacer(Modifier.height(9.dp))
-            Text(
-                Money.format(report?.total?.actual ?: 0L),
-                style = type.hero,
-                color = palette.ink,
-                modifier = Modifier.gutter(),
-            )
-            Spacer(Modifier.height(11.dp))
-            DriftLine(report, hasPlan, state.daysInMonth - state.throughDay, tab, onPlan)
+            // The number is what is still safe to spend, not what has gone. "Spent" is a fact
+            // about the past and asks you to do the subtraction yourself; the question anyone
+            // opens this app with is whether there is room for the next payment.
+            //
+            // Three states, because one number cannot be honest about all of them: with no plan
+            // there is nothing to subtract from, and past the plan the figure has to change its
+            // name rather than go quietly negative.
+            val spent = report?.total?.actual ?: 0L
+            val planned = report?.total?.plan ?: 0L
+            // What is left is the whole month's plan less what has gone so far. On the first tab
+            // `report` runs only to today, so its plan is the plan to date, and subtracting from
+            // that gives how far under the line you are, which the drift line already says.
+            val monthPlan = state.wholeMonth?.total?.plan ?: planned
+            val left = monthPlan - spent
+            val headline = when {
+                tab != 0 -> "Planned for this month"
+                !hasPlan -> "Spent this month"
+                left < 0 -> "Over plan this month"
+                else -> "Left to spend this month"
+            }
+            val figure = when {
+                tab != 0 -> planned
+                !hasPlan -> spent
+                left < 0 -> -left
+                else -> left
+            }
+            // The number is the way into the month: the month is where it is explained.
+            Column(Modifier.fillMaxWidth().clickable(onClick = onMonth)) {
+                Caption(headline, Modifier.gutter())
+                Spacer(Modifier.height(9.dp))
+                Text(
+                    Money.format(figure),
+                    style = type.hero,
+                    color = if (tab == 0 && hasPlan && left < 0) palette.owed else palette.ink,
+                    modifier = Modifier.gutter(),
+                )
+            }
+            // The drift line carries its own 14dp above and below, so the tap target is a full
+            // row tall (the board does the same: 14px padding on its "days left" link).
+            DriftLine(report, hasPlan, state.daysInMonth - state.throughDay, tab, onPlan, onMonth)
 
             // you against the plan
             if (state.curve.isNotEmpty()) {
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(2.dp))
                 PlanCurve(spent = state.curve, daysInMonth = state.daysInMonth)
                 Row(
                     Modifier.fillMaxWidth().gutter().padding(top = 7.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text("1", style = type.caption, color = palette.faint)
-                    Text("dashed — your plan", style = type.caption, color = palette.faint)
-                    Text("${state.daysInMonth}", style = type.caption, color = palette.faint)
+                    Text("1", style = type.secondary, color = palette.muted)
+                    Text("dashed — your plan", style = type.secondary, color = palette.muted)
+                    Text("${state.daysInMonth}", style = type.secondary, color = palette.muted)
                 }
                 Spacer(Modifier.height(14.dp))
             } else {
@@ -270,6 +300,7 @@ private fun DriftLine(
     daysLeft: Int,
     tab: Int,
     onPlan: () -> Unit,
+    onMonth: () -> Unit,
 ) {
     val palette = LocalMoney.current
     val type = LocalMoneyType.current
@@ -278,12 +309,15 @@ private fun DriftLine(
             "No plan yet — set what a day costs and this gets a line to beat",
             style = type.secondary,
             color = palette.accentQuiet,
-            modifier = Modifier.gutter().clickable(onClick = onPlan),
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onPlan).gutter().padding(vertical = 14.dp),
         )
         return
     }
     val drift = report?.total?.drift ?: 0L
-    Row(Modifier.gutter(), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onMonth).gutter().padding(vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Box(
             Modifier
                 .size(5.dp)

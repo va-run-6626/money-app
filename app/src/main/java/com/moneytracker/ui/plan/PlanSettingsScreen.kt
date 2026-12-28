@@ -419,7 +419,7 @@ private fun WeekdayStrip(
                         .clickable { onCycle(weekday, nextDayType(current, dayTypes)) },
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(letter, style = type.caption, color = palette.faint)
+                    Text(letter, style = type.secondary, color = palette.muted)
                     Spacer(Modifier.height(6.dp))
                     Box(
                         Modifier

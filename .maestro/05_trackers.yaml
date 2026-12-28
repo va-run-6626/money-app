@@ -1,4 +1,4 @@
-# Trackers, reached from Accounts: a demo loan, lending to a demo friend, and net worth.
+# Trackers, its own tab: a demo loan, lending to a demo friend, and net worth.
 # Runs after 01_setup, so the demo accounts already exist. All figures are made up.
 appId: com.moneytracker
 name: Trackers
@@ -7,15 +7,9 @@ name: Trackers
 - extendedWaitUntil:
     visible: "(?i)spent this month"
     timeout: 30000
-- tapOn: "Accounts"
+- tapOn: "Trackers"
 - extendedWaitUntil:
-    visible: "(?i)spendable right now"
-    timeout: 10000
-- scrollUntilVisible:
-    element: "Trackers and planners"
-- tapOn: "Trackers and planners"
-- extendedWaitUntil:
-    visible: "(?i)committed before you spend a rupee"
+    visible: "(?i)committed every month"
     timeout: 10000
 - takeScreenshot: screen-22-trackers
 
@@ -133,7 +127,7 @@ name: Trackers
 # Net worth: the accounts, the card, the loan and the money lent, all in one figure.
 - back
 - extendedWaitUntil:
-    visible: "(?i)committed before you spend a rupee"
+    visible: "(?i)committed every month"
     timeout: 10000
 - scrollUntilVisible:
     element: "Net worth"

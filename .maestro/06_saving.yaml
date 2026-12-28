@@ -7,15 +7,9 @@ name: Saving
 - extendedWaitUntil:
     visible: "(?i)spent this month"
     timeout: 30000
-- tapOn: "Accounts"
+- tapOn: "Trackers"
 - extendedWaitUntil:
-    visible: "(?i)spendable right now"
-    timeout: 10000
-- scrollUntilVisible:
-    element: "Trackers and planners"
-- tapOn: "Trackers and planners"
-- extendedWaitUntil:
-    visible: "(?i)committed before you spend a rupee"
+    visible: "(?i)committed every month"
     timeout: 10000
 
 # A SIP that was already running: ten of twelve months paid, then this month logged here.
@@ -173,7 +167,7 @@ name: Saving
 # Net worth now counts the SIP's value and the EPF balance.
 - back
 - extendedWaitUntil:
-    visible: "(?i)committed before you spend a rupee"
+    visible: "(?i)committed every month"
     timeout: 10000
 - scrollUntilVisible:
     element: "Net worth"

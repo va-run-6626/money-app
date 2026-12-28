@@ -16,7 +16,7 @@ concurrency:
 jobs:
   screens:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     permissions:
       contents: read
     env:
@@ -37,13 +37,32 @@ jobs:
         id: build
         run: ./gradlew assembleDebug -PextraAbis=x86_64 --stacktrace
 
+      # The release build, shrunk and signed. The real key never leaves the owner's laptop, so CI
+      # signs with a key made for this run alone and thrown away with the runner. It proves the
+      # signing setup and the shrinking work, not who signed it.
+      - name: Build release APK
+        id: release
+        run: |
+          store="$RUNNER_TEMP/ci-throwaway.jks"
+          pass="$(openssl rand -hex 16)"
+          echo "::add-mask::$pass"
+          keytool -genkeypair -keystore "$store" -storepass "$pass" -keypass "$pass" \
+            -alias ci -keyalg RSA -keysize 2048 -validity 1 -dname "CN=CI throwaway" -noprompt
+          ./gradlew assembleRelease -PextraAbis=x86_64 --stacktrace \
+            -PmoneyReleaseStoreFile="$store" -PmoneyReleaseStorePassword="$pass" \
+            -PmoneyReleaseKeyAlias=ci -PmoneyReleaseKeyPassword="$pass"
+          rm -f "$store"
+
+      # The emulator steps run even when the release build failed, so the screens still come.
       - name: Enable KVM
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
       - name: Install Maestro
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # A fixed version, so a new Maestro release can't change a run without a commit here.
         env:
           MAESTRO_VERSION: 2.14.0
@@ -55,6 +74,7 @@ jobs:
           [ "$installed" = "$MAESTRO_VERSION" ] || { echo "::error::Expected Maestro $MAESTRO_VERSION, got $installed"; exit 1; }
 
       - name: Walk the screens on the emulator
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
@@ -62,7 +82,8 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -skin 1170x2532 -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash .github/emulator/run-screens.sh
+          # The screen walk, then the restore drill, then the release build's own walk.
+          script: bash .github/emulator/run-all.sh
 
       - name: Keep the screenshots
         if: always()
@@ -81,6 +102,10 @@ jobs:
       - name: Run the unit tests
         if: always() && steps.build.outcome == 'success'
         run: ./gradlew testDebugUnitTest --stacktrace
+
+      - name: Check what the release build contains
+        if: ${{ !cancelled() && steps.release.outcome == 'success' }}
+        run: bash .github/release-check.sh app/build/outputs/apk/release/app-release.apk
 
       # Room writes the database schema as it builds. A schema that differs from the committed
       # one means a database change went in without its schema file; print it so it can be added.

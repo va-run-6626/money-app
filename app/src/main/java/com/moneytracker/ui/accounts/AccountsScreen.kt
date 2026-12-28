@@ -252,5 +252,14 @@ private fun describe(account: AccountEntity): String = when (account.type) {
     AccountType.DEPOSIT -> "counts towards what you own, not what you can spend"
 }
 
-private fun percentOf(part: Long, whole: Long): String =
-    if (whole <= 0) "" else "${(part * 100 / whole).coerceIn(0, 999)}%"
+/**
+ * Integer division reported a card with money on it as "0%": ₹2,000 against a ₹2,50,000 limit is
+ * 0.8%, and the floor of that is nothing at all. A balance that exists should never read as
+ * untouched.
+ */
+internal fun percentOf(part: Long, whole: Long): String {
+    if (whole <= 0L) return ""
+    if (part <= 0L) return "0%"
+    val percent = part * 100 / whole
+    return if (percent < 1L) "under 1%" else "${percent.coerceAtMost(999L)}%"
+}

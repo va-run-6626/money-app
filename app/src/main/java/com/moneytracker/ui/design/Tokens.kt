@@ -20,8 +20,8 @@ data class MoneyPalette(
     val page: Color = Color(0xFF0A0A0B),
     val ink: Color = Color(0xFFF5F5F3),
     val muted: Color = Color(0xFF9B9B94),
-    val dim: Color = Color(0xFF6A6A64),
-    val faint: Color = Color(0xFF4E4E49),
+    val dim: Color = Color(0xFF85857F),
+    val faint: Color = Color(0xFF7A7A74),
     val accent: Color = Color(0xFFD9A94C),
     /** The accent held back, for text that must not shout — "needs a category". */
     val accentQuiet: Color = Color(0xFFC9A961),
@@ -60,7 +60,7 @@ object MoneyDims {
     val gutter = 20.dp
 
     /** A ledger row. Two lines of text fit without crowding. */
-    val row = 47.dp
+    val row = 48.dp
 
     /** A settings or field row, which carries less. */
     val fieldRow = 44.dp
@@ -77,7 +77,7 @@ object MoneyDims {
 
     /** The unboxed tab bar, and the flat circle in the middle of it. */
     val navBar = 72.dp
-    val navButton = 42.dp
+    val navButton = 48.dp
 }
 
 val LocalMoney = staticCompositionLocalOf { MoneyPalette() }

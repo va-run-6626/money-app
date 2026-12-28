@@ -8,6 +8,9 @@ import com.moneytracker.nudge.EndOfDayWorker
 import com.moneytracker.nudge.NudgeAlarm
 import com.moneytracker.nudge.UsageWatchWorker
 import com.moneytracker.capture.Notifier
+import com.moneytracker.data.repo.StateKeys
+import com.moneytracker.ui.quickadd.QuickAddShortcut
+import kotlinx.coroutines.launch
 
 /** Single Application instance; owns the manual-DI container. No Hilt, no codegen. */
 class MoneyApp : Application() {
@@ -23,6 +26,10 @@ class MoneyApp : Application() {
         UsageWatchWorker.schedule(this)
         NudgeAlarm.schedule(this)
         EndOfDayWorker.schedule(this)
+        // The long-press shortcut is on unless Settings switched it off.
+        container.scope.launch {
+            QuickAddShortcut.apply(this@MoneyApp, container.state.get(StateKeys.HOME_SHORTCUT) != "0")
+        }
         // Work scheduled by builds that no longer exist would retry forever against a missing
         // class; drop it by name.
         listOf("sms-catch-up").forEach { WorkManager.getInstance(this).cancelUniqueWork(it) }

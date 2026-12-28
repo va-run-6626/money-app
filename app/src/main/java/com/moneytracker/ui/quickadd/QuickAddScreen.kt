@@ -58,11 +58,24 @@ private val QUICK_AMOUNTS = listOf(20L, 50L, 100L, 200L, 500L)
 /** A payment this close to one already recorded, for the same account and amount, is suspicious. */
 private const val DUPLICATE_WINDOW_MS = 90 * 60 * 1000L
 
-/** How far back to look for the payees worth offering as one tap. */
+/** How far back to look for the payments worth offering again as one tap. */
 private const val MEMORY_WINDOW_MS = 60L * 24 * 60 * 60 * 1000
 
-/** A payee you have paid before, and what you usually pay them. */
-private data class Regular(val payee: String, val amountMinor: Long)
+/** How many recent payments the "Again" row offers. */
+private const val AGAIN_COUNT = 3
+
+/**
+ * A recent payment, offered again as it was: the payee, the amount, the group and the account.
+ * One with no payee goes by its group's name.
+ */
+private data class Recent(
+    val payee: String?,
+    val amountMinor: Long,
+    val group: CategoryGroup?,
+    val accountId: Long,
+) {
+    val name: String get() = payee ?: group?.label().orEmpty()
+}
 
 /**
  * The fastest way in: three taps and no keyboard. There is no date field and no category menu,
@@ -97,19 +110,25 @@ fun QuickAddScreen(
         }
     }
 
-    val regulars by produceState(initialValue = emptyList<Regular>()) {
+    // The last few different payments, newest first. The same payee for the same amount is
+    // offered once, however often it was paid.
+    val recents by produceState(initialValue = emptyList<Recent>()) {
         val now = MoneyClock.now()
         value = appContainer.transactions
             .monthWindow(now - MEMORY_WINDOW_MS, now)
-            .filter { it.kind == TxKind.SPENDING && !it.counterparty.isNullOrBlank() }
-            .groupBy { it.counterparty!!.trim() }
-            .entries
-            .sortedByDescending { it.value.size }
-            .take(3)
-            .map { (payee, rows) ->
-                val usual = rows.groupBy { it.amountMinor }.maxByOrNull { it.value.size }!!.key
-                Regular(payee, usual)
+            .filter { it.kind == TxKind.SPENDING && it.amountMinor > 0 }
+            .sortedByDescending { it.occurredAt }
+            .map {
+                Recent(
+                    payee = it.counterparty?.trim()?.takeIf { name -> name.isNotEmpty() },
+                    amountMinor = it.amountMinor,
+                    group = it.categoryGroup,
+                    accountId = it.accountId,
+                )
             }
+            .filter { it.name.isNotEmpty() }
+            .distinctBy { it.name.lowercase() to it.amountMinor }
+            .take(AGAIN_COUNT)
     }
 
     var digits by remember { mutableStateOf("") }
@@ -264,7 +283,7 @@ fun QuickAddScreen(
             }
         }
 
-        if (regulars.isNotEmpty() && !inflow) {
+        if (recents.isNotEmpty() && !inflow) {
             Spacer(Modifier.height(6.dp))
             Rule()
             Row(
@@ -272,20 +291,25 @@ fun QuickAddScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Caption("Again")
-                regulars.forEachIndexed { index, regular ->
+                recents.forEachIndexed { index, recent ->
                     Spacer(Modifier.width(if (index == 0) 16.dp else 12.dp))
                     if (index > 0) {
                         Box(Modifier.width(1.dp).height(11.dp).background(palette.ink.copy(alpha = 0.12f)))
                         Spacer(Modifier.width(12.dp))
                     }
+                    // Tapping one fills in the payment as it was; the amount can still be changed
+                    // before it is added.
                     Text(
-                        "${regular.payee} ${Money.format(regular.amountMinor)}",
+                        "${recent.name} ${Money.format(recent.amountMinor)}",
                         style = type.secondary,
                         color = if (index == 0) palette.accent else palette.muted,
                         maxLines = 1,
                         modifier = Modifier.clickable {
-                            payee = regular.payee
-                            digits = (regular.amountMinor / 100).toString()
+                            payee = recent.payee
+                            digits = keypadDigits(recent.amountMinor)
+                            recent.group?.let { group = it }
+                            if (accounts.any { it.id == recent.accountId }) accountId = recent.accountId
+                            duplicate = null
                         },
                     )
                 }
@@ -367,6 +391,13 @@ fun QuickAddScreen(
             }
         }
     }
+}
+
+/** An amount as the keypad would have typed it: whole rupees, or rupees and paise. */
+private fun keypadDigits(minor: Long): String {
+    val rupees = minor / 100
+    val paise = minor % 100
+    return if (paise == 0L) rupees.toString() else "$rupees.${paise.toString().padStart(2, '0')}"
 }
 
 /** Today, yesterday, or the day itself. Tapping walks back a week and then comes home. */

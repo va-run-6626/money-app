@@ -142,7 +142,7 @@ fun CardBillScreen(onBack: () -> Unit) {
                 )
                 Row(Modifier.fillMaxWidth().gutter().padding(top = 7.dp)) {
                     Text(
-                        "${(state.owedNowMinor * 100 / limit).coerceIn(0, 999)}% used",
+                        percentUsed(state.owedNowMinor, limit),
                         style = type.footnote,
                         color = palette.faint,
                         modifier = Modifier.weight(1f),
@@ -353,4 +353,16 @@ private fun ordinal(day: Int): String {
         else -> "th"
     }
     return "the $day$suffix"
+}
+
+/**
+ * Integer division reported a card with money on it as "0% used": ₹2,000 against a ₹2,50,000
+ * limit is 0.8%, and the floor of that is nothing at all. A balance that exists should never
+ * read as untouched, so anything above zero and below one per cent says so.
+ */
+internal fun percentUsed(owedMinor: Long, limitMinor: Long): String {
+    if (limitMinor <= 0L) return ""
+    if (owedMinor <= 0L) return "0% used"
+    val whole = owedMinor * 100 / limitMinor
+    return if (whole < 1L) "under 1% used" else "${whole.coerceAtMost(999L)}% used"
 }

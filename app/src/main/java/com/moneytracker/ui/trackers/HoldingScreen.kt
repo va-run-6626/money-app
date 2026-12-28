@@ -101,8 +101,8 @@ fun HoldingScreen(holdingId: Long, onBack: () -> Unit, onUpdate: () -> Unit) {
                     endMonth = checked?.monthValue ?: MoneyClock.monthOf(MoneyClock.now()).monthValue,
                 )
                 Row(Modifier.fillMaxWidth().gutter().padding(top = 8.dp)) {
-                    Text("Apr", style = type.caption, color = palette.faint, modifier = Modifier.weight(1f))
-                    Text("Mar", style = type.caption, color = palette.faint, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                    Text("Apr", style = type.secondary, color = palette.muted, modifier = Modifier.weight(1f))
+                    Text("Mar", style = type.secondary, color = palette.muted, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
                 }
 
                 Spacer(Modifier.height(16.dp))
