@@ -42,6 +42,23 @@ plugins {
     alias(libs.plugins.room)
 }
 
+/**
+ * The app's version, MAJOR.MINOR.PATCH, and the only place it is written. When to raise which
+ * number is in docs/RELEASE.md.
+ */
+val appVersion = "1.0.0"
+
+/**
+ * The whole number Android compares, worked out from [appVersion] so the two can never disagree:
+ * 1.2.3 is 10203. Two digits each for MINOR and PATCH, so neither can go past 99.
+ */
+val appVersionCode: Int = run {
+    val parts = Regex("""(0|[1-9]\d*)\.(0|[1-9]\d?)\.(0|[1-9]\d?)""").matchEntire(appVersion)
+        ?: error("appVersion must be MAJOR.MINOR.PATCH, with MINOR and PATCH up to 99, not \"$appVersion\"")
+    val (major, minor, patch) = parts.destructured
+    major.toInt() * 10_000 + minor.toInt() * 100 + patch.toInt()
+}
+
 android {
     namespace = "com.moneytracker"
     compileSdk = 36
@@ -50,10 +67,8 @@ android {
         applicationId = "com.moneytracker"
         minSdk = 26
         targetSdk = 36
-        // Raise versionCode by one for every build that goes on a phone; Android refuses to
-        // install a lower one over a higher one.
-        versionCode = 2
-        versionName = "1.0.0"
+        versionCode = appVersionCode
+        versionName = appVersion
 
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
 

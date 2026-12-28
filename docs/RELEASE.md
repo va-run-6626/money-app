@@ -34,12 +34,32 @@ With these four set, `./gradlew assembleRelease` writes a signed
 `app/build/outputs/apk/release/app-release.apk`. With any of them missing the release APK is
 left unsigned and will not install.
 
+## Version numbers
+
+Money uses [semantic versioning](https://semver.org): **MAJOR.MINOR.PATCH**, such as 1.4.2. It is
+written once, as `appVersion` in `app/build.gradle.kts`, and Settings shows it.
+
+| What changed since the last release | Raise | Example |
+|---|---|---|
+| Only fixes and wording | PATCH | 1.4.2 to 1.4.3 |
+| Something new, or something works differently | MINOR, and PATCH goes to 0 | 1.4.2 to 1.5.0 |
+| The last release cannot open this one's data or backups | MAJOR, the others go to 0 | 1.4.2 to 2.0.0 |
+
+If more than one applies, the biggest wins. A version that has gone on a phone is never reused.
+
+Android compares a single whole number, `versionCode`, and refuses to install a lower one over a
+higher one. It is worked out from the version, so there is nothing else to raise: 1.4.2 is 10402.
+MINOR and PATCH stop at 99, and the build fails if the version is not in this form.
+
+The builds before this rule had `versionCode` 2. Once a phone has a build with this rule, one of
+those will not install over it.
+
 ## Each new release
 
-1. Raise `versionCode` by one in `app/build.gradle.kts` (and `versionName` if you like).
-   Android refuses to install a lower `versionCode` over a higher one.
+1. Raise `appVersion` in `app/build.gradle.kts` by the rule above.
 2. Export a backup from the app on the phone (Settings, Backup & restore).
 3. `./gradlew assembleRelease`, then `adb install -r app/build/outputs/apk/release/app-release.apk`.
+4. Mark the commit it was built from: `git tag v1.4.2 && git push origin v1.4.2`.
 
 ## Moving the phone from the debug build to the release build
 
