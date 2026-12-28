@@ -35,7 +35,7 @@ plugins {
  * The app's version, MAJOR.MINOR.PATCH, and the only place it is written. When to raise which
  * number is in docs/RELEASE.md.
  */
-val appVersion = "1.1.0"
+val appVersion = "1.1.1"
 
 /**
  * The whole number Android compares, worked out from [appVersion] so the two can never disagree:
