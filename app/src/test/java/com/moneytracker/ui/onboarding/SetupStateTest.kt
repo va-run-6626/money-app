@@ -71,8 +71,8 @@ class SetupStateTest {
 
     @Test
     fun `the name is required before leaving the first screen`() {
-        assertFalse(SetupState(step = STEP_SIGN_IN).canContinue)
-        assertTrue(SetupState(step = STEP_SIGN_IN, name = "Varun").canContinue)
+        assertFalse(SetupState(step = STEP_NAME).canContinue)
+        assertTrue(SetupState(step = STEP_NAME, name = "Demo").canContinue)
     }
 
     @Test

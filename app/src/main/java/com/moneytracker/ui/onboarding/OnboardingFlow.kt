@@ -1,6 +1,5 @@
 package com.moneytracker.ui.onboarding
 
-import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -15,11 +14,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.moneytracker.auth.GoogleSignIn
 import com.moneytracker.ui.common.container
 import com.moneytracker.ui.common.factoryOf
 import com.moneytracker.ui.design.Caption
@@ -39,18 +36,17 @@ import com.moneytracker.ui.design.gutter
 @Composable
 fun OnboardingFlow(onDone: () -> Unit) {
     val container = container()
-    val context = LocalContext.current
     val viewModel: OnboardingViewModel = viewModel(
-        factory = factoryOf { OnboardingViewModel(container, GoogleSignIn(context)) },
+        factory = factoryOf { OnboardingViewModel(container) },
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     LaunchedEffect(state.finished) { if (state.finished) onDone() }
 
-    BackHandler(enabled = state.step > STEP_SIGN_IN) { viewModel.back() }
+    BackHandler(enabled = state.step > STEP_NAME) { viewModel.back() }
 
     when (state.step) {
-        STEP_SIGN_IN -> SignInStep(state, viewModel, context as? Activity)
+        STEP_NAME -> NameStep(state, viewModel)
         STEP_ACCOUNTS -> AccountsStep(state, viewModel)
         STEP_ROLES -> RolesStep(state, viewModel)
         STEP_CARD -> CardStep(state, viewModel)

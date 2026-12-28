@@ -72,10 +72,6 @@ cannot install over the debug one. Once:
 4. Open it, go through setup with anything (it is about to be replaced), then restore the backup
    from Settings, Backup & restore. Restore replaces everything, including what setup wrote.
 
-Google sign-in checks the key an app is signed with. When sign-in is switched on, add the release
-key's SHA-1 (`keytool -list -v -keystore ~/keys/money-release.jks -alias money`) to the OAuth
-client in Google Cloud, next to the debug key's.
-
 ## What CI checks on every push
 
 - **The restore drill.** After the screen walk, the debug app exports its made-up ledger with a
@@ -87,5 +83,7 @@ client in Google Cloud, next to the debug key's.
 - **What the release build contains.** No HTTP client, analytics, crash reporting or ad library,
   only the permissions on the allowed list, and a valid signature.
 
-The internet permission is there for Google sign-in only. ML Kit's on-device text reader, used for
-receipts, brings Google's usage-logging transport with it; the check reports it as a warning.
+The app holds no internet permission, and the check fails if the release build has it. ML Kit's
+on-device text reader, used for receipts, brings Google's usage-logging transport with it. It asks
+for the internet, which `AndroidManifest.xml` takes back out, so it has no way to send anything;
+the check reports it as a warning.

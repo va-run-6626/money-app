@@ -1162,3 +1162,19 @@ also settles the note above: quick add's save path is exercised end to end, twic
   what moved to savings, what was kept (money in less spending), and every month of the year by
   what it kept. The sums are in `domain/MonthSummary.kt` with `MonthSummaryTest`.
 - No database or backup format change.
+
+## 28 December 2026 — No Google sign-in, and no internet permission
+
+- **Google sign-in is out.** The first setup screen asks for your name and nothing else, and a name
+  already saved stays as it is. `auth/SignIn.kt`, the OAuth client id in the build and the
+  Credential Manager and Google ID libraries are gone. All of it can be brought back from git
+  history. `googleWebClientId` in `local.properties` no longer does anything.
+- **`INTERNET` went with it**, since sign-in was the only reason for it. ML Kit's usage logging asks
+  for it as well, and for `ACCESS_NETWORK_STATE`, as does WorkManager for the second, so the
+  manifest removes both by name. This replaces the permission change of 10 December.
+- **What the app says is true again**: setup, Settings, the help screen and the permissions screen
+  all say nothing is sent. Settings no longer has a "Google" or "not signed in" line under your name.
+- **The release check** fails if the release APK holds `INTERNET`.
+- ML Kit stays: its text model is bundled and needs no network. Whether to keep it while shared
+  receipts are parked is a separate decision.
+- No database or backup format change. The stored `profile_picture` key is left alone, unread.

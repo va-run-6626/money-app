@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# What the release app is allowed to contain. Money keeps everything on the phone: it may use the
-# network only for Google sign-in, so the release build must carry no HTTP client, analytics,
-# crash reporting or ad library, and no permission beyond the short list below.
+# What the release app is allowed to contain. Money keeps everything on the phone and holds no
+# internet permission, so the release build must carry no HTTP client, analytics, crash reporting
+# or ad library, no INTERNET permission, and nothing beyond the short list below.
 #
 #   bash .github/release-check.sh path/to/app-release.apk
 set -uo pipefail
@@ -23,7 +23,8 @@ else
   echo "No HTTP client, analytics, crash reporting or ad library."
 fi
 # ML Kit's on-device text reader brings Google's usage logging transport with it. It is not ours
-# to remove from here, so it is reported rather than failed; see docs/RELEASE.md.
+# to remove from here, and it cannot send anything without the internet permission, so it is
+# reported rather than failed; see docs/RELEASE.md.
 transport="$(echo "$deps" | grep -oE 'com\.google\.android\.datatransport:[a-z-]+' | sort -u)"
 if [ -n "$transport" ]; then
   echo "::warning::ML Kit brings Google's usage-logging transport: $(echo "$transport" | tr '\n' ' ')"
@@ -35,7 +36,13 @@ tools="$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/* | sort -V | ta
 perms="$("$tools/aapt2" dump permissions "$APK" | grep -oE "uses-permission[^:]*: name='[^']+'" | sed -E "s/.*name='([^']+)'/\1/" | sort -u)"
 [ -n "$perms" ] || { echo "::error::Could not read the release APK's permissions"; exit 1; }
 echo "$perms"
-allowed='^(android\.permission\.(INTERNET|ACCESS_NETWORK_STATE|POST_NOTIFICATIONS|RECEIVE_BOOT_COMPLETED|PACKAGE_USAGE_STATS|WAKE_LOCK|FOREGROUND_SERVICE|FOREGROUND_SERVICE_SPECIAL_USE)|com\.moneytracker\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION)$'
+# The app tells people it has no internet permission. A library can add one without anybody
+# declaring it, so this is checked by name as well as by the list.
+if grep -qx 'android.permission.INTERNET' <<<"$perms"; then
+  echo "::error::The release build holds the internet permission; the app says it does not"
+  status=1
+fi
+allowed='^(android\.permission\.(POST_NOTIFICATIONS|RECEIVE_BOOT_COMPLETED|PACKAGE_USAGE_STATS|WAKE_LOCK|FOREGROUND_SERVICE|FOREGROUND_SERVICE_SPECIAL_USE)|com\.moneytracker\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION)$'
 extra="$(echo "$perms" | grep -vE "$allowed" || true)"
 if [ -n "$extra" ]; then
   echo "::error::The release build asks for permissions outside the allowed list:"

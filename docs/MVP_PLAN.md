@@ -21,7 +21,7 @@ MVP depends on them.
 - The nudge: you opened a payment app, four minutes passed, the app asks once.
 - The end-of-day prompt: "anything come in today?" — money received is almost never
   logged in the moment, so it gets its own catch-up at the end of the day.
-- Onboarding: six screens, one question each, Google sign-in for your name.
+- Onboarding: six screens, one question each, starting with your name.
 - The ledger: accounts, hub/spend roles, a credit card whose balance is what you owe.
 - Home, Activity, Month, Accounts, monthly reconcile.
 - Trackers: loan repayment, the card's monthly bill, SIP planned vs actual, EPF.
@@ -71,7 +71,7 @@ ninety minutes of a nudge merges into that row rather than adding one.
 
 ## Onboarding — six screens, one question each
 
-1. **Sign in.** Google sign-in, for your name and picture only.
+1. **Your name.** Typed, and used only to greet you.
 2. **Your accounts.** Add each one by name and kind.
 3. **Roles.** Which account the salary lands in (the hub), which you spend from.
 4. **A credit card?** Limit, statement day, due day — or skip.
@@ -130,23 +130,23 @@ What that means concretely:
 | Data | Room, exported schemas, migrations | Already at v3 |
 | Settings | DataStore (Preferences) | Replaces the odd `SharedPreferences` left over |
 | Background | AlarmManager for the nudge, WorkManager for the daily prompt and backup | See the nudge section for why both |
-| Auth | Credential Manager + Google ID | `GoogleSignInClient` is deprecated; do not use it |
+| Auth | None | You type your name. Google sign-in was taken out on 28 December 2026 |
 | DI | `AppContainer` by hand | No Hilt. It has stayed readable through nine milestones |
 | Money | `Long` paise everywhere | Never `Double`, never `Float` |
 
-### The permission change
+### The internet permission
 
-The app now declares `INTERNET`, for Google sign-in and nothing else. The promise that
-replaces "no internet permission at all" has to be the true one, and it is narrower:
+The app does not have it. It was declared for a while, for Google sign-in and nothing else;
+sign-in was taken out on 28 December 2026 and the permission went with it. So the promise is
+the original one again:
 
-> It signs you in, and that is the only thing it ever sends. Your ledger is a file on
-> this phone. There is no server, no sync, no analytics, and no copy of your money
-> anywhere else.
+> This app has no internet permission, so it cannot send anything. Your ledger is a file on
+> this phone. There is no server, no sync, no analytics, and no copy of your money anywhere
+> else, except a backup you save yourself.
 
-Both the first-run screen and Settings say exactly that now. Worth keeping honest: the
-old claim was verifiable with `aapt2 dump permissions`, and this one is not. What is
-still verifiable is that there is no HTTP client, no analytics SDK and no backend in the
-dependency list, and a release check should assert that.
+The first-run screen, Settings and the help screen all say so, and it can be checked with
+`aapt2 dump permissions`. ML Kit asks for the permission too, so the manifest removes it by
+name, and the release check fails if it comes back.
 
 ## Build order
 

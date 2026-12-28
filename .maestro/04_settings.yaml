@@ -111,7 +111,7 @@ name: Settings
 
 # What leaves this phone, and the rest
 - scrollUntilVisible:
-    element: "Only your sign-in. Nothing else."
+    element: "Nothing. A backup goes only where you save it."
     centerElement: true
 - scrollUntilVisible:
     element: "Auto-categorize rules"

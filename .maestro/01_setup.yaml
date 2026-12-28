@@ -10,7 +10,7 @@ name: Setup
 - extendedWaitUntil:
     visible: "(?i)step one of six"
     timeout: 60000
-- takeScreenshot: screen-01-sign-in
+- takeScreenshot: screen-01-name
 - tapOn: "Your name"
 - inputText: "Demo"
 - hideKeyboard

@@ -365,33 +365,6 @@ fun PrimaryButton(
     }
 }
 
-/** A bordered button, for the one alternative that is not the main path. */
-@Composable
-fun OutlineButton(
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    leading: @Composable (() -> Unit)? = null,
-) {
-    val palette = LocalMoney.current
-    Box(
-        modifier
-            .fillMaxWidth()
-            .border(1.dp, palette.ink.copy(alpha = 0.18f), RoundedCornerShape(MoneyDims.buttonRadius))
-            .clickable(onClick = onClick)
-            .padding(vertical = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (leading != null) {
-                leading()
-                Spacer(Modifier.width(11.dp))
-            }
-            Text(label, style = LocalMoneyType.current.button, color = palette.ink)
-        }
-    }
-}
-
 /** Everything secondary is quiet text, never a second filled button. */
 @Composable
 fun QuietButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {

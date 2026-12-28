@@ -2,8 +2,9 @@
 
 Offline-only money tracker for one phone. It captures payments from bank SMS, asks what each one
 was for, and keeps plan-vs-actual, running balances and a nightly reconcile. Everything stays on the
-device: the app does **not** declare the `INTERNET` permission, has no analytics and no network
-libraries. The only way data leaves is a backup *you* export to a folder *you* pick.
+device: the app does **not** hold the `INTERNET` permission (the manifest also takes out the one a
+library asks for), and has no analytics and no HTTP client. The only way data leaves is a backup
+*you* export to a folder *you* pick.
 
 Read [SPEC.md](SPEC.md) for the domain rules, [PLAN.md](PLAN.md) for the task breakdown and
 [PROGRESS.md](PROGRESS.md) for where the build currently stands.
