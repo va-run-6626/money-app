@@ -11,14 +11,6 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 
-# The receipt reader's fixture snapshot is serialised with kotlinx.serialization too.
--keepclassmembers class com.moneytracker.domain.receipt.** {
-    *** Companion;
-}
--keepclasseswithmembers class com.moneytracker.domain.receipt.** {
-    kotlinx.serialization.KSerializer serializer(...);
-}
-
 # Workers are created by WorkManager from their class names; its own rules cover this, kept
 # here to be sure.
 -keep class * extends androidx.work.ListenableWorker {

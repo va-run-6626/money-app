@@ -29,7 +29,7 @@ MVP depends on them.
 
 ### Not in the MVP
 
-- Shared-receipt OCR (code stays, no UI entry point).
+- Shared-receipt OCR (the reading rules stay; the screen and ML Kit are in git history).
 - Bank SMS reading (removed, tagged `sms-capture-v1`).
 - Screen reading of any kind (removed, tagged `screen-capture-v1`).
 - CSV import from the old sheet, cloud backup, sharing between the three of us.
@@ -145,8 +145,8 @@ the original one again:
 > else, except a backup you save yourself.
 
 The first-run screen, Settings and the help screen all say so, and it can be checked with
-`aapt2 dump permissions`. ML Kit asks for the permission too, so the manifest removes it by
-name, and the release check fails if it comes back.
+`aapt2 dump permissions`. The manifest removes the permission by name, so no library can add it,
+and the release check fails if it comes back.
 
 ## Build order
 

@@ -83,7 +83,5 @@ cannot install over the debug one. Once:
 - **What the release build contains.** No HTTP client, analytics, crash reporting or ad library,
   only the permissions on the allowed list, and a valid signature.
 
-The app holds no internet permission, and the check fails if the release build has it. ML Kit's
-on-device text reader, used for receipts, brings Google's usage-logging transport with it. It asks
-for the internet, which `AndroidManifest.xml` takes back out, so it has no way to send anything;
-the check reports it as a warning.
+The app holds no internet permission, and the check fails if the release build has it. It also
+fails if a library brings Google's usage-logging transport, as ML Kit did until it was taken out.

@@ -13,7 +13,7 @@ echo "::group::libraries in the release build"
 deps="$(./gradlew -q :app:dependencies --configuration releaseRuntimeClasspath)" || {
   echo "::error::Could not list the release build's libraries"; exit 1; }
 # group:artifact prefixes that send data somewhere or fetch it on their own.
-forbidden='com\.squareup\.okhttp3|com\.squareup\.retrofit2|io\.ktor|com\.android\.volley|com\.google\.firebase:firebase-(analytics|crashlytics|perf|messaging|config|inappmessaging)|com\.google\.android\.gms:play-services-(ads|analytics|measurement)|com\.facebook\.|com\.mixpanel|com\.amplitude|com\.appsflyer|com\.adjust\.|io\.sentry|com\.bugsnag|com\.segment'
+forbidden='com\.squareup\.okhttp3|com\.squareup\.retrofit2|io\.ktor|com\.android\.volley|com\.google\.android\.datatransport|com\.google\.firebase:firebase-(analytics|crashlytics|perf|messaging|config|inappmessaging)|com\.google\.android\.gms:play-services-(ads|analytics|measurement)|com\.facebook\.|com\.mixpanel|com\.amplitude|com\.appsflyer|com\.adjust\.|io\.sentry|com\.bugsnag|com\.segment'
 found="$(echo "$deps" | grep -oE "($forbidden)[^ ]*" | sort -u)"
 if [ -n "$found" ]; then
   echo "::error::The release build includes libraries that send data off the phone:"
@@ -21,13 +21,6 @@ if [ -n "$found" ]; then
   status=1
 else
   echo "No HTTP client, analytics, crash reporting or ad library."
-fi
-# ML Kit's on-device text reader brings Google's usage logging transport with it. It is not ours
-# to remove from here, and it cannot send anything without the internet permission, so it is
-# reported rather than failed; see docs/RELEASE.md.
-transport="$(echo "$deps" | grep -oE 'com\.google\.android\.datatransport:[a-z-]+' | sort -u)"
-if [ -n "$transport" ]; then
-  echo "::warning::ML Kit brings Google's usage-logging transport: $(echo "$transport" | tr '\n' ' ')"
 fi
 echo "::endgroup::"
 
