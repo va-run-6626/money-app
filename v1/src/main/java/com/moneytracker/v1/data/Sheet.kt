@@ -37,6 +37,8 @@ data class Parcel(
     val loansLeft: Long,
     val entries: List<E>,
     val borrowed: List<B>,
+    /** Days the person said they spent nothing. Any other day with no entry may have been forgotten. */
+    val quiet: List<String> = emptyList(),
 ) {
     @Serializable data class A(val id: Long, val kind: String, val name: String, val balance: Long)
     @Serializable data class B(val name: String, val amount: Long, val to: Long, val date: String)
@@ -56,6 +58,7 @@ data class Parcel(
                 E(it.id, it.type.name, it.group.name, it.amount, it.from, it.to, l.loan(it.loan)?.name, it.note, it.date.toString())
             },
             borrowed = l.loans.mapNotNull { loan -> loan.into?.let { B(loan.name, loan.total, it, loan.date.toString()) } },
+            quiet = l.quiet.sorted().map { it.toString() },
         )
     }
 }

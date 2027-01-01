@@ -18,7 +18,9 @@ import androidx.room.Update
 import androidx.room.withTransaction
 import com.moneytracker.v1.domain.Account
 import com.moneytracker.v1.domain.Budget
+import com.moneytracker.v1.domain.ClosedNight
 import com.moneytracker.v1.domain.Entry
+import com.moneytracker.v1.domain.Game
 import com.moneytracker.v1.domain.Ledger
 import com.moneytracker.v1.domain.Loan
 import com.moneytracker.v1.domain.QuietDay
@@ -46,6 +48,9 @@ interface LedgerDao {
     @Query("SELECT * FROM budgets") suspend fun budgets(): List<Budget>
     @Query("SELECT date FROM quiet_days") suspend fun quietDays(): List<LocalDate>
 
+    @Query("SELECT * FROM game") suspend fun game(): Game?
+    @Query("SELECT date FROM closed_nights") suspend fun nights(): List<LocalDate>
+
     @Insert suspend fun add(start: Start)
     @Insert suspend fun add(account: Account): Long
     @Insert suspend fun add(loan: Loan): Long
@@ -58,13 +63,15 @@ interface LedgerDao {
     @Query("DELETE FROM entries WHERE id = :id") suspend fun removeEntry(id: Long)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun put(budget: Budget)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun put(day: QuietDay)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun put(game: Game)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun put(night: ClosedNight)
     @Delete suspend fun remove(day: QuietDay)
 }
 
 @Database(
-    entities = [Start::class, Account::class, Loan::class, Entry::class, Budget::class, QuietDay::class],
-    version = 3,
-    autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3)],
+    entities = [Start::class, Account::class, Loan::class, Entry::class, Budget::class, QuietDay::class, Game::class, ClosedNight::class],
+    version = 4,
+    autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4)],
 )
 @TypeConverters(Converters::class)
 abstract class MoneyDb : RoomDatabase() {
@@ -86,7 +93,20 @@ class Store(private val db: MoneyDb) {
         load()
     }
 
+    /** Puts a backup into an app that has nothing yet. It never replaces anything. */
+    suspend fun restore(l: Ledger): Ledger? = write {
+        check(start() == null)
+        add(Start(date = l.since))
+        l.accounts.forEach { add(it) }
+        l.loans.forEach { add(it) }
+        l.entries.forEach { add(it) }
+        l.budgets.forEach { put(it) }
+        l.quiet.forEach { put(QuietDay(it)) }
+        l.game?.let { put(it) }
+        l.nights.forEach { put(ClosedNight(it)) }
+    }
+
     private suspend fun load(): Ledger? = with(db.ledger()) {
-        start()?.let { Ledger(it.date, accounts(), loans(), entries(), budgets(), quietDays().toSet()) }
+        start()?.let { Ledger(it.date, accounts(), loans(), entries(), budgets(), quietDays().toSet(), game(), nights().toSet()) }
     }
 }

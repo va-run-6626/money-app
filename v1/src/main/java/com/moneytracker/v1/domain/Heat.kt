@@ -1,3 +1,5 @@
+@file:UseSerializers(DaySerializer::class)
+
 package com.moneytracker.v1.domain
 
 import androidx.room.Entity
@@ -5,11 +7,14 @@ import androidx.room.PrimaryKey
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.UseSerializers
 
 /**
  * The daily budget from a day on. Changing it adds another, so days already past keep their colour.
  * [days] holds the weekdays that differ from [base], and [forFun] is a month's amount for Fun.
  */
+@Serializable
 @Entity(tableName = "budgets")
 data class Budget(
     @PrimaryKey val from: LocalDate,

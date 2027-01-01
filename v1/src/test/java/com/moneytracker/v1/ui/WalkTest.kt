@@ -23,9 +23,13 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.moneytracker.v1.MainActivity
+import com.moneytracker.v1.data.Backup
+import com.moneytracker.v1.data.Files
 import com.moneytracker.v1.data.MoneyDb
 import com.moneytracker.v1.data.SheetSync
 import com.moneytracker.v1.data.Store
+import com.moneytracker.v1.domain.EntryType
+import com.moneytracker.v1.domain.QuietDay
 import com.moneytracker.v1.domain.SpendGroup
 import com.moneytracker.v1.nudge.Nudge
 import com.moneytracker.v1.nudge.WatchService
@@ -70,7 +74,7 @@ class WalkTest {
     @Before fun start() {
         db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), MoneyDb::class.java)
             .allowMainThreadQueries().build()
-        model = MoneyViewModel(Store(db), kept, sheet(), { day })
+        model = MoneyViewModel(Store(db), kept, sheet(), backup(), { day })
         compose.setContent { MoneyApp(model, nudge) }
         see("What you have")
     }
@@ -81,6 +85,17 @@ class WalkTest {
         Store(db), ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("sheet", Context.MODE_PRIVATE),
         CoroutineScope(Dispatchers.Main.immediate), { day },
     ) { _, body -> posted += body; answer() }
+
+    private val disk = mutableMapOf<String, String>()
+    private var full = false
+    private fun backup() = Backup(
+        Store(db), app.getSharedPreferences("backup", Context.MODE_PRIVATE), CoroutineScope(Dispatchers.Main.immediate),
+        object : Files {
+            override fun keep(uri: String) = Unit
+            override fun read(uri: String) = disk[uri] ?: throw IOException()
+            override fun write(uri: String, text: String) { if (full) throw SecurityException() else disk[uri] = text }
+        },
+    )
 
     @After fun close() = db.close()
 
@@ -159,7 +174,7 @@ class WalkTest {
 
         tap("Loans"); tap("Repay"); type("Amount", "7000")
         see("\u20B993,000 left to Lender A.")
-        picture("06-repay"); tap("Save"); see("\u20B927,000 of \u20B91,20,000")
+        picture("06-repay"); tap("Save"); see("14 more payments of \u20B97,000"); picture("28-hit"); tap("Done"); see("\u20B927,000 of \u20B91,20,000")
 
         tap("Balances"); picture("07-balances"); tap("Groww")
         type("Worth now", "39750"); see("Changed by \u2212\u20B9250"); picture("08-fix"); tap("Save")
@@ -205,9 +220,106 @@ class WalkTest {
     @Test fun `a balance that is off becomes a correction`() {
         setUp()
         tap("Balances"); tap("Slice card"); type("Owed on it now", "5200")
-        see("\u20B9200 will be added as money out."); tap("Save"); see("\u20B95,200 owed")
+        see("Spent, or moved?"); tap("I don\u2019t know"); see("\u20B95,200 owed")
         assertEquals("Correction", stored()!!.entries.single().note)
         assertEquals(-200_00, stored()!!.gain)
+    }
+
+    @Test fun `a gap that was a move is never booked as spending`() {
+        setUp()
+        tap("Balances"); tap("SBI"); type("What the bank shows now", "5500"); see("\u20B92,500 more went out"); picture("24-spent-or-moved")
+        tap("Moved"); pick("To", "Groww"); see("Net worth stays the same."); tap("Save"); see("Saved.")
+        assertEquals(0, stored()!!.gain)
+
+        // The next month the same amount is recognised, and so is the card's whole bill.
+        tap("SBI"); type("What the bank shows now", "3000"); tap("Moved to Groww, like before"); see("SBI \u20B93,000, Groww \u20B945,000"); tap("Save"); see("Saved.")
+        add(); tap("Came in"); type("Amount", "9000"); tap("Save"); see("Saved.")
+        tap("SBI"); type("What the bank shows now", "7000"); tap("Paid the Slice card bill"); see("Slice card \u20B90 owed"); tap("Save"); see("Saved.")
+        tap("SBI"); type("What the bank shows now", "6000"); tap("Loan repaid"); see("\u20B999,000 left to Lender A."); tap("Save"); see("Saved.")
+        assertEquals(9_000_00, stored()!!.gain)
+        assertEquals(listOf(EntryType.MOVE, EntryType.MOVE, EntryType.IN, EntryType.MOVE, EntryType.LOAN), stored()!!.entries.map { it.type })
+    }
+
+    @Test fun `a chit paid out early is owed, not earned`() {
+        setUp()
+        tap("Balances"); tap("+ Account"); tap("Savings"); type("Name", "Chit fund"); tap("Save"); see("Added.")
+        add(); tap("Moved"); type("Amount", "2000"); pick("To", "Chit fund"); tap("Save"); see("Saved.")
+        add(); tap("Moved"); type("Amount", "24000"); pick("From", "Chit fund"); pick("To", "SBI"); tap("Save"); see("\u20B922,000 owed"); picture("25-chit")
+        assertEquals(-25_500_00, stored()!!.netWorth)
+        assertEquals(0, stored()!!.gain)
+    }
+
+    @Test fun `a wiped app gets everything back, and goes on backing up`() {
+        setUp()
+        see("No backup yet"); tap("No backup yet"); picture("26-backup")
+        val drive = "content://com.google.android.apps.docs.storage/document/1"
+        compose.runOnUiThread { model.backup.use(drive) }; see("Google Drive"); picture("27-backup-on")
+        tap("Back"); gone("No backup yet")
+        tap("Set a daily budget"); type("Budget on most days", "160")
+        compose.onNodeWithContentDescription("Sunday").performClick(); type("Sunday", "200"); tap("Save"); see("Days within budget")
+        add(); type("Amount", "230.50"); type("Note", "Tea"); tap("Save"); see("Saved.")
+        add(); tap("Loan repaid"); type("Amount", "500"); tap("Save"); see("Loan from Lender A"); tap("Done")
+        tap("Home"); tap("Close today"); tap("It matches"); see("day closed"); tap("Done")
+        tap("Loans"); tap("+ Loan"); type("Who", "Lender B"); type("Total", "3000"); tap("Into Slice"); tap("Save"); see("Loan saved.")
+        runBlocking { Store(db).write { put(QuietDay(day)) } }
+        compose.runOnUiThread { model.backup.save() }
+        val before = stored()!!
+        compose.waitUntil(5_000) { ShadowLooper.idleMainLooper(); "\"quiet\":[\"2027-01-02\"]" in disk.getValue(drive) }
+
+        // The phone is lost: no entries, no settings, nothing half typed.
+        db.clearAllTables()
+        for (name in listOf("backup", "sheet")) app.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
+        val fresh = MoneyViewModel(Store(db), SavedStateHandle(), sheet(), backup(), { day })
+        fun until(done: () -> Boolean) = compose.waitUntil(5_000) { ShadowLooper.idleMainLooper(); done() }
+        until { fresh.ready }; assertEquals(Screen.SETUP_HAVE, fresh.ui.screen)
+
+        // A wrong or cut-off file changes nothing.
+        disk["photo"] = "\u0000\u0001"; disk["cut"] = disk.getValue(drive).dropLast(40)
+        for (bad in listOf("photo", "cut", "missing")) { fresh.restore(bad); until { fresh.ui.error != null }; assertNull(stored()); fresh.go(Screen.SETUP_HAVE) }
+
+        fresh.restore(drive); until { fresh.ui.screen == Screen.HOME }
+        assertEquals(before, stored()); assertEquals(before, fresh.ledger)
+        until { fresh.backup.state.value.savedAt != null }
+
+        full = true; fresh.backup.save(evenIfSame = true); until { fresh.backup.state.value.error != null }
+    }
+
+    @Test fun `closing the days, to the end of the month`() {
+        setUp()
+        see("Level 1"); see("30 squares left"); see("\u20B95,500 more to reach level 2"); see("3 more to 3"); picture("29-home-boss")
+        tap("Close today"); see("Close Saturday 2 January"); see("Open your bank apps."); picture("30-close")
+        tap("SBI"); type("What the bank shows now", "7900"); tap("Spent"); tap("Save")
+        see("Close Saturday"); see("\u20B97,900"); tap("All match"); see("29 squares left"); see("2 more to 3"); picture("31-day-closed")
+        tap("Done"); see("Today is closed")
+
+        // The next night has one account to check, and nothing entered stays that way until it is said.
+        day = LocalDate.of(2027, 1, 5); open()
+        see("2 nights are open. One check covers them all."); tap("Close today"); tap("All match"); see("day closed"); see("26 squares left")
+        see("Nothing entered today."); assertEquals(0, stored()!!.quiet.size); tap("I spent nothing"); gone("Nothing entered"); assertEquals(setOf(day), stored()!!.quiet)
+        tap("Done")
+        day = LocalDate.of(2027, 1, 6); open(); tap("Close today"); see("Does your bank app show this?"); compose.onAllNodesWithText("Slice").assertCountEquals(0)
+        tap("It matches"); see("2"); tap("Done")
+
+        day = LocalDate.of(2027, 1, 31); open()
+        add(); tap("Came in"); type("Amount", "20000"); type("Note", "Salary"); tap("Save"); see("Stay above \u2212\u20B910,000 to reach level 3")
+        tap("Close today"); tap("All match"); see("1 square left"); picture("32-last-night"); tap("See January")
+        see("January is closed"); see("Level 3"); see("Boss beaten, up 2 levels."); picture("33-beaten"); tap("Next boss"); see("28 squares left"); see("Level 3")
+
+        // February falls short, and is only checked in March.
+        day = LocalDate.of(2027, 3, 1); open(); see("February isn\u2019t finished."); tap("Close today"); tap("All match"); tap("See February")
+        see("\u20B95,600 short of level 4. The boss comes back in March."); picture("34-survives"); tap("Done"); see("30 squares left")
+        assertEquals(3, stored()!!.game!!.level)
+    }
+
+    @Test fun `an app from before the game joins it today`() {
+        setUp()
+        add(); type("Amount", "100"); tap("Save"); see("Saved.")
+        db.openHelper.writableDatabase.execSQL("DELETE FROM game")
+        day = LocalDate.of(2027, 1, 9)
+        val later = MoneyViewModel(Store(db), SavedStateHandle(), sheet(), backup(), { day })
+        compose.waitUntil(5_000) { ShadowLooper.idleMainLooper(); later.ready }
+        assertEquals(com.moneytracker.v1.domain.Game(from = day, first = -25_500_00), later.ledger.game)
+        assertEquals(1, later.ledger.entries.size)
     }
 
     @Test fun `borrowing into a bank shows in the list and can be undone`() {
@@ -222,7 +334,7 @@ class WalkTest {
     @Test fun `setup refuses what does not add up, and survives being closed`() {
         type("Amount for SBI", "10")
         // Android closing the app and opening it again: same saved state, new everything else.
-        val again = MoneyViewModel(Store(db), kept, sheet(), { day })
+        val again = MoneyViewModel(Store(db), kept, sheet(), backup(), { day })
         compose.waitUntil(5_000) { ShadowLooper.idleMainLooper(); again.ready }
         assertEquals("10", again.ui.setup.accounts.first().amount)
 

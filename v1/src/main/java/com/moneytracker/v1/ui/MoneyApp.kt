@@ -19,10 +19,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
@@ -62,6 +64,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.moneytracker.v1.data.Backup
+import com.moneytracker.v1.data.BackupState
 import com.moneytracker.v1.data.SheetState
 import com.moneytracker.v1.domain.Account
 import com.moneytracker.v1.domain.AccountKind
@@ -72,6 +76,12 @@ import com.moneytracker.v1.domain.Ledger
 import com.moneytracker.v1.domain.Rupees
 import com.moneytracker.v1.domain.SpendGroup
 import com.moneytracker.v1.domain.Tally
+import com.moneytracker.v1.domain.bossArt
+import com.moneytracker.v1.domain.loanAhead
+import com.moneytracker.v1.domain.loanArt
+import com.moneytracker.v1.domain.standing
+import com.moneytracker.v1.domain.target
+import com.moneytracker.v1.domain.worthOn
 import com.moneytracker.v1.domain.budgetOn
 import com.moneytracker.v1.domain.dates
 import com.moneytracker.v1.domain.funIn
@@ -106,6 +116,11 @@ fun MoneyApp(model: MoneyViewModel, nudge: Nudge) = MoneyTheme {
                 Screen.SHEET -> SheetScreen(model)
                 Screen.DAYS -> DaysScreen(model)
                 Screen.BUDGET -> BudgetScreen(model)
+                Screen.BACKUP -> BackupScreen(model)
+                Screen.CLOSE -> CloseScreen(model)
+                Screen.DONE -> DoneScreen(model)
+                Screen.RESULT -> ResultScreen(model)
+                Screen.HIT -> HitScreen(model)
                 Screen.NUDGE -> NudgeScreen(model, nudge)
             }
         }
@@ -120,8 +135,12 @@ private fun SetupHave(model: MoneyViewModel) = Page(error = model.ui.error, foot
     Go("Next") { model.setupNext() }
 }) {
     Title("What you have", "Copy each balance from its app. Leave zero empty.")
+    FieldRow("Comes in each month", model.ui.setup.income, { model.setSetup(model.ui.setup.copy(income = it)) }, money = true)
     SetupAccounts(model, AccountKind.BANK, "Bank and cash", "+ Account")
     SetupAccounts(model, AccountKind.INVESTMENT, "Investments and savings", "+ Investment")
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let { uri -> model.restore("$uri") } }
+    // Any kind of file, because storage apps don't agree on what kind this one is.
+    SideLink("Had this app before? Restore a backup") { pick.launch(arrayOf("*/*")) }
 }
 
 @Composable
@@ -209,6 +228,7 @@ private fun Home(model: MoneyViewModel, nudge: Nudge) = TabPage(model, 32.dp) {
         )
         val market = ledger.sum(EntryType.VALUE)
         if (market != 0L) Label("Market ${Rupees.signed(market)}, counted separately")
+        MonthBoss(model)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(36.dp)) {
         listOf("In, ${Days.name(month)}" to EntryType.IN, "Out" to EntryType.OUT).forEach { (name, type) ->
@@ -218,6 +238,7 @@ private fun Home(model: MoneyViewModel, nudge: Nudge) = TabPage(model, 32.dp) {
             }
         }
     }
+    ClosedRow(model)
     if (ledger.budgets.isEmpty()) Link("Set a daily budget") { model.openBudget() }
     else Column(Modifier.clickable(role = Role.Button) { model.openDays() }.padding(vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
         val tally = ledger.tally(month, today)
@@ -236,9 +257,59 @@ private fun Home(model: MoneyViewModel, nudge: Nudge) = TabPage(model, 32.dp) {
     }
     // Said here only when something is wrong. Balances shows them otherwise.
     val sheet by model.sheet.state.collectAsStateWithLifecycle()
+    val backup by model.backup.state.collectAsStateWithLifecycle()
+    if (backup.wrong) Link(if (backup.uri == null) "No backup yet" else "Backup: ${backup.said}", color = Ink.bad) { model.openBackup() }
     if (sheet.wrong) Link("Sheet: ${sheet.said}", color = Ink.bad) { model.openSheet() }
     if (nudge.wanted && !nudge.working) Link("Payment nudge needs a permission", color = Ink.bad) { model.openNudge() }
 }
+
+private fun squares(n: Int) = "$n ${if (n == 1) "square" else "squares"} left"
+
+@Composable
+private fun MonthBoss(model: MoneyViewModel) {
+    val ledger = model.ledger
+    val game = ledger.game ?: return
+    val now = ledger.standing(model.today) ?: return
+    val next = game.next
+    val reached = game.levelAt(ledger.netWorth)
+    Row(Modifier.padding(top = 24.dp), Arrangement.spacedBy(22.dp), Alignment.CenterVertically) {
+        Boss(bossArt(game.level, now.month, now.gone), 10.dp, 3.dp)
+        Column(Modifier.semantics(mergeDescendants = true) {}) {
+            Body("Level ${game.level}")
+            Text(squares(now.left), style = words(20.sp, bold = true))
+            Label(
+                if (next == null) "The last level"
+                else if (reached > game.level) "Stay above ${Rupees.show(game.steps[reached - 2])} to reach level $reached"
+                else "${Rupees.show(next - ledger.netWorth)} more to reach level ${game.level + 1}",
+            )
+        }
+    }
+}
+
+@Composable
+private fun ClosedRow(model: MoneyViewModel) {
+    val now = model.ledger.standing(model.today) ?: return
+    Column {
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Column(Modifier.semantics(mergeDescendants = true) {}) {
+                Label("Days closed in a row")
+                Row {
+                    Body("${now.streak}")
+                    Quiet(", ${ahead(now.streak)}")
+                }
+            }
+            if (now.closed) Quiet("Today is closed") else Link("Close today") { model.openClose() }
+        }
+        when {
+            now.open == 0 -> Unit
+            now.month < YearMonth.from(model.today) -> Label("${Days.name(now.month)} isn\u2019t finished. Your next check ends it.")
+            now.open == 1 -> Label("Yesterday is still open. Tonight\u2019s check covers both.")
+            else -> Label("${now.open} nights are open. One check covers them all.")
+        }
+    }
+}
+
+private fun ahead(streak: Int) = "${target(streak) - streak} more to ${target(streak)}"
 
 /** A small label and its figure, on one line. */
 @Composable
@@ -258,6 +329,15 @@ private val SheetState.said: String
         else -> "All match, $sentAt"
     }
 
+private val BackupState.wrong: Boolean get() = uri == null || error != null || onPhone
+private val BackupState.said: String
+    get() = when {
+        uri == null -> "Off"
+        error != null -> "not up to date"
+        onPhone -> "only on this phone"
+        else -> savedAt ?: "Saving\u2026"
+    }
+
 private fun clearedText(ledger: Ledger) = "${Rupees.show(ledger.cleared)} of ${Rupees.show(ledger.borrowed)}"
 
 @Composable
@@ -271,7 +351,9 @@ private fun Balances(model: MoneyViewModel, nudge: Nudge) = TabPage(model) {
         ListRow("Net worth", Rupees.show(ledger.netWorth), Modifier.padding(top = 12.dp), color = Ink.label, endColor = Ink.text, bold = true)
         Link("+ Account") { model.newAccount() }
     }
+    val backup by model.backup.state.collectAsStateWithLifecycle()
     Column {
+        ListRow("Backup", backup.said.replaceFirstChar(Char::uppercase), color = Ink.label, endColor = if (backup.wrong) Ink.bad else Ink.label) { model.openBackup() }
         ListRow("Google Sheet", sheet.said.replaceFirstChar(Char::uppercase), color = Ink.label, endColor = if (sheet.wrong) Ink.bad else Ink.label) { model.openSheet() }
         ListRow(
             "Payment nudge", if (!nudge.wanted) "Off" else if (nudge.working) "On" else "Needs a permission",
@@ -283,18 +365,19 @@ private fun Balances(model: MoneyViewModel, nudge: Nudge) = TabPage(model) {
 @Composable
 private fun Loans(model: MoneyViewModel) = TabPage(model) {
     val ledger = model.ledger
-    Title("Loans", if (ledger.loans.isEmpty()) "You have no loans." else "${clearedText(ledger)} cleared")
+    Title("Loans", if (ledger.loans.isEmpty()) "You have no loans." else "Extra bosses, made by borrowing.\n${clearedText(ledger)} cleared")
     ledger.loans.forEach { l ->
         val left = ledger.left(l)
-        Column {
-            Row(Modifier.padding(bottom = 10.dp), Arrangement.spacedBy(16.dp)) {
-                Body(l.name, Modifier.weight(1f))
-                Body(if (left > 0) "${Rupees.show(left)} left" else "Cleared")
-            }
-            Bar(ledger.repaid(l), l.total)
-            Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-                if (left > 0) Link("Repay") { model.newEntry(EntryType.LOAN, l.id) }
-                SideLink("Edit") { model.editLoan(l) }
+        Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+            Box(Modifier.width(86.dp), Alignment.TopCenter) { Boss(ledger.loanArt(l), 6.dp, 2.dp) }
+            Column {
+                Body(l.name)
+                Text(if (left > 0) "${Rupees.show(left)} left" else "Cleared", style = words(20.sp, bold = true))
+                Label(ledger.loanAhead(l))
+                Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                    if (left > 0) Link("Repay") { model.newEntry(EntryType.LOAN, l.id) }
+                    SideLink("Edit") { model.editLoan(l) }
+                }
             }
         }
     }
@@ -316,6 +399,126 @@ private fun Entries(model: MoneyViewModel) {
             item { Label(Days.show(day, model.today), Modifier.padding(top = 12.dp)) }
             items(rows) { r -> ListRow(r.title, r.amount) { model.open(r) } }
         }
+    }
+}
+
+// Closing the day
+
+@Composable
+private fun CloseScreen(model: MoneyViewModel) {
+    val ledger = model.ledger
+    val today = model.today
+    val list = model.toCheck
+    val many = list.size > 1
+    Page(foot = {
+        SideLink("Later") { model.go(Screen.HOME) }
+        Go(if (many) "All match" else "It matches", model::closeDay)
+    }) {
+        Title("Close ${Days.name(today.dayOfWeek)} ${Days.show(today, today)}", if (many) "Open your bank apps. Do they show this?" else "Does your bank app show this?")
+        Column {
+            list.forEach { a ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button) { model.fix(a) }, Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                    Body(a.name)
+                    Text(Ledger.balanceText(a, ledger.balance(a.id)), style = words(20.sp, bold = true))
+                }
+            }
+        }
+        Quiet(if (many) "Tap one that\u2019s different." else "Tap it if it\u2019s different.")
+    }
+}
+
+@Composable
+private fun DoneScreen(model: MoneyViewModel) {
+    val ledger = model.ledger
+    val today = model.today
+    val done = model.ui.done
+    val game = ledger.game ?: return
+    val now = ledger.standing(today) ?: return
+    val end = done.ends.lastOrNull()?.let(LocalDate::ofEpochDay)
+    Page(foot = {
+        Spacer(Modifier)
+        Go(if (end == null) "Done" else "See ${Days.name(YearMonth.from(end))}", model::afterDone)
+    }) {
+        Column(Modifier.padding(top = 56.dp), Arrangement.spacedBy(12.dp)) {
+            if (end == today) {
+                // The last square waits for the month's result.
+                val gone = end.dayOfMonth - 1
+                Boss(bossArt(done.was, YearMonth.from(end), gone, done.fresh.coerceAtMost(gone)), 20.dp, 4.dp)
+                Quiet(squares(1))
+            } else {
+                Boss(bossArt(game.level, now.month, now.gone, done.fresh.coerceAtMost(now.gone)), 20.dp, 4.dp)
+                Quiet(squares(now.left))
+            }
+        }
+        Column {
+            val n = now.streak
+            Text("$n", Modifier.semantics { heading() }, style = words(72.sp, bold = true).copy(lineHeight = 79.sp))
+            Body(if (n == 1) "day closed" else "days closed in a row")
+            val words = mapOf(3 to "First target reached", 7 to "One full week", 14 to "Two full weeks", 21 to "Three full weeks", 30 to "A full month")
+            Quiet(if (target(n - 1) == n) "${words[n] ?: "Target reached"}. Next, ${target(n)}." else ahead(n))
+        }
+        Column {
+            val spent = ledger.daily[today]
+            val budget = ledger.budgetOn(today)?.on(today)
+            if (spent == null && today !in ledger.quiet) {
+                Quiet("Nothing entered today.")
+                Link("I spent nothing") { model.setQuiet(today, true) }
+            } else if (budget != null) {
+                val s = spent ?: 0
+                Quiet("${Rupees.show(s)} of ${Rupees.show(budget)} today. ${if (s <= budget) "Within budget." else "Over, but you entered it, so the day counts."}")
+            }
+        }
+    }
+}
+
+@Composable
+private fun ResultScreen(model: MoneyViewModel) {
+    val ledger = model.ledger
+    val done = model.ui.done
+    val game = ledger.game ?: return
+    val ends = done.ends.map(LocalDate::ofEpochDay)
+    val end = ends.lastOrNull() ?: return
+    val months = ends.map { YearMonth.from(it) }
+    val month = months.last()
+    val won = game.level - done.was
+    Page(foot = {
+        Spacer(Modifier)
+        Go(if (won > 0) "Next boss" else "Done") { model.go(Screen.HOME) }
+    }) {
+        val size = month.lengthOfMonth()
+        Boss(if (won > 0) bossArt(done.was, month, size, size) else bossArt(game.level, month, size - 1), 20.dp, 4.dp, Modifier.padding(top = 56.dp))
+        Column {
+            val many = months.size > 1
+            val worth = ledger.worthOn(end)
+            val gain = worth - ledger.worthOn(months.first().atDay(1).minusDays(1))
+            val next = game.next
+            Quiet(if (many) "${Days.name(months.first())} to ${Days.name(month)} are closed" else "${Days.name(month)} is closed")
+            Text(if (won > 0) "Level ${game.level}" else squares(1), Modifier.padding(vertical = 4.dp).semantics { heading() }, style = words(44.sp, bold = true).copy(lineHeight = 48.sp))
+            Body(
+                if (won > 0) "Boss beaten${if (won > 1) ", up $won levels" else ""}." else if (next == null) "The last level."
+                else "${Rupees.show(next - worth)} short of level ${game.level + 1}. The boss comes back in ${Days.name(month.plusMonths(1))}.",
+            )
+            Quiet("Net worth ${Rupees.signed(gain)} in ${if (many) "that time" else Days.name(month)}")
+        }
+    }
+}
+
+/** What a repayment did to its loan. */
+@Composable
+private fun HitScreen(model: MoneyViewModel) = Page(foot = {
+    Spacer(Modifier)
+    Go("Done") { model.go(Screen.LOANS) }
+}) {
+    val ledger = model.ledger
+    val e = ledger.entries.find { it.id == model.ui.viewing } ?: return@Page
+    val loan = ledger.loan(e.loan) ?: return@Page
+    val left = ledger.left(loan)
+    Boss(ledger.loanArt(loan, e.amount), 14.dp, 3.dp, Modifier.padding(top = 56.dp))
+    Column {
+        Quiet("Loan from ${loan.name}")
+        Text(if (left > 0) Rupees.show(-e.amount) else "Beaten", Modifier.padding(vertical = 4.dp).semantics { heading() }, style = words(44.sp, bold = true).copy(lineHeight = 48.sp))
+        Body(if (left > 0) "${Rupees.show(left)} left" else "All ${Rupees.show(loan.total)} paid back.")
+        if (left > 0) Quiet(ledger.loanAhead(loan))
     }
 }
 
@@ -474,6 +677,10 @@ private fun BudgetScreen(model: MoneyViewModel) = Page(error = model.ui.error, f
         }
     }
     FieldRow("Fun, per month", form.forFun, { model.setBudget(form.copy(forFun = it)) }, "Optional", money = true)
+    Column {
+        FieldRow("Comes in each month", form.income, { model.setBudget(form.copy(income = it)) }, "Optional", money = true)
+        Label("Sets how far apart the levels are.")
+    }
     if (model.ledger.budgets.isNotEmpty()) Label("Past days keep their colour.")
 }
 
@@ -599,7 +806,8 @@ private fun LoanScreen(model: MoneyViewModel) = Page(error = model.ui.error, foo
 @Composable
 private fun FixScreen(model: MoneyViewModel) = Page(error = model.ui.error, foot = {
     SideLink("Cancel", onClick = model::back)
-    Go("Save", model::saveFix)
+    // A bank or card that is off is asked about below instead: a move saved as spending would be wrong.
+    if (model.fixGap == 0L || model.ui.fix.kind == AccountKind.INVESTMENT || model.ui.fix.amount.isBlank()) Go("Save", model::saveFix)
 }) {
     val form = model.ui.fix
     val account = model.ledger.account(form.id)
@@ -618,13 +826,25 @@ private fun FixScreen(model: MoneyViewModel) = Page(error = model.ui.error, foot
         FieldRow("Name", form.name, { model.setFix(form.copy(name = it)) }, "Name", quiet = true)
     }
     val gap = model.fixGap
+    if (account != null && gap != 0L && form.kind != AccountKind.INVESTMENT && form.amount.isNotBlank()) {
+        Column {
+            Body("${Rupees.show(abs(gap))} ${if (gap < 0) "more went out than the app has. Spent, or moved?" else "more than the app has. Earned, or moved?"}")
+            model.fixGuess?.let { guess -> Link(guess.words) { model.explainFix(guess.type, guess) } }
+            if (gap < 0) Link("Spent") { model.explainFix(EntryType.OUT) } else Link("Came in") { model.explainFix(EntryType.IN) }
+            Link("Moved") { model.explainFix(EntryType.MOVE) }
+            if (gap < 0 && model.ledger.loans.any { model.ledger.left(it) > 0 }) Link("Loan repaid") { model.explainFix(EntryType.LOAN) }
+            SideLink("I don\u2019t know", onClick = model::saveFix)
+            Label("Not knowing counts it as ${if (gap < 0) "spent" else "earned"}, marked Correction.")
+        }
+        if (model.canDeleteAccount) DeleteLink(model, model::deleteAccount)
+        return@Page
+    }
     Quiet(
         when {
             account == null -> "Not counted as earned or spent."
             form.amount.isBlank() -> "The app has ${Ledger.balanceText(account, model.ledger.balance(account.id))}. Type the right amount."
             gap == 0L -> "Matches the app."
-            form.kind == AccountKind.INVESTMENT -> "Changed by ${Rupees.signed(gap)}. Not counted as earned or spent."
-            else -> "${Rupees.show(abs(gap))} will be added as money ${if (gap > 0) "in" else "out"}. Remember what it was? Cancel and add that instead."
+            else -> "Changed by ${Rupees.signed(gap)}. Not counted as earned or spent."
         },
     )
     if (model.canDeleteAccount) DeleteLink(model, model::deleteAccount)
@@ -638,6 +858,27 @@ private fun ValueScreen(model: MoneyViewModel) = Page(error = model.ui.error, fo
         "${if (e.amount > 0) "Up" else "Down"} ${Rupees.show(abs(e.amount))} on ${Days.show(e.date, model.today)}. Deleting this puts the old value back.",
     )
     DeleteLink(model, model::deleteEntry)
+}
+
+@Composable
+private fun BackupScreen(model: MoneyViewModel) {
+    val backup by model.backup.state.collectAsStateWithLifecycle()
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let { uri -> model.backup.use("$uri") } }
+    val on = backup.uri != null
+    Page(foot = {
+        SideLink("Back", onClick = model::back)
+        if (on && !backup.onPhone) Go("Save now") { model.backup.save(evenIfSame = true) } else Go("Choose a place") { pick.launch(Backup.NAME) }
+    }) {
+        Title("Backup", "Everything in the app goes into one file, updated each time you save. On a new phone, install the app and pick that file.")
+        backup.error?.let { Problem(it) }
+        if (!on) Body("Choose Google Drive, so that it isn\u2019t lost with the phone.")
+        else Column {
+            ListRow("Last saved", backup.savedAt ?: if (backup.error == null) "Saving\u2026" else "Never")
+            ListRow("Kept in", if (backup.inDrive) "Google Drive" else if (backup.onPhone) "This phone" else "The place you chose")
+            if (backup.onPhone) Problem("If you lose this phone, this file goes with it. Choose Google Drive instead.")
+            else SideLink("Choose another place") { pick.launch(Backup.NAME) }
+        }
+    }
 }
 
 @Composable

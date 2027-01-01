@@ -13,7 +13,9 @@ import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.AP
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.moneytracker.v1.data.Backup
 import com.moneytracker.v1.data.MoneyDb
+import com.moneytracker.v1.data.PickedFiles
 import com.moneytracker.v1.data.SheetSync
 import com.moneytracker.v1.data.Store
 import com.moneytracker.v1.nudge.Nudge
@@ -23,12 +25,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
-/** What outlives a screen. Sending to the sheet carries on when the app is left. */
+/** What outlives a screen. Sending to the sheet and the backup carries on when the app is left. */
 private class Parts(app: Application) {
     val store = Store(MoneyDb.open(app))
-    val sheet = SheetSync(
-        store, app.getSharedPreferences("sheet", Context.MODE_PRIVATE), CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-    )
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val sheet = SheetSync(store, app.getSharedPreferences("sheet", Context.MODE_PRIVATE), scope)
+    val backup = Backup(store, app.getSharedPreferences("backup", Context.MODE_PRIVATE), scope, PickedFiles(app.contentResolver))
 }
 
 class MainActivity : ComponentActivity() {
@@ -36,7 +38,7 @@ class MainActivity : ComponentActivity() {
         viewModelFactory {
             initializer {
                 val parts = parts(checkNotNull(this[APPLICATION_KEY]))
-                MoneyViewModel(parts.store, createSavedStateHandle(), parts.sheet)
+                MoneyViewModel(parts.store, createSavedStateHandle(), parts.sheet, parts.backup)
             }
         }
     }

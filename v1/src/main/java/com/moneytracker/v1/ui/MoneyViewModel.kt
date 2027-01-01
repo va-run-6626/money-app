@@ -6,6 +6,8 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.moneytracker.v1.data.Backup
+import com.moneytracker.v1.data.BackupProblem
 import com.moneytracker.v1.data.LedgerDao
 import com.moneytracker.v1.data.SheetSync
 import com.moneytracker.v1.data.Start
@@ -13,9 +15,12 @@ import com.moneytracker.v1.data.Store
 import com.moneytracker.v1.domain.Account
 import com.moneytracker.v1.domain.AccountKind
 import com.moneytracker.v1.domain.Budget
+import com.moneytracker.v1.domain.ClosedNight
 import com.moneytracker.v1.domain.Days
 import com.moneytracker.v1.domain.Entry
 import com.moneytracker.v1.domain.EntryType
+import com.moneytracker.v1.domain.Game
+import com.moneytracker.v1.domain.Guess
 import com.moneytracker.v1.domain.Ledger
 import com.moneytracker.v1.domain.Loan
 import com.moneytracker.v1.domain.QuietDay
@@ -23,18 +28,22 @@ import com.moneytracker.v1.domain.Row
 import com.moneytracker.v1.domain.Rupees
 import com.moneytracker.v1.domain.SpendGroup
 import com.moneytracker.v1.domain.budgetOn
+import com.moneytracker.v1.domain.close
+import com.moneytracker.v1.domain.toCheck
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlinx.serialization.json.Json
 
 class MoneyViewModel(
     private val store: Store,
     private val kept: SavedStateHandle,
     val sheet: SheetSync,
+    val backup: Backup,
     private val clock: () -> LocalDate = LocalDate::now,
 ) : ViewModel() {
 
@@ -56,7 +65,10 @@ class MoneyViewModel(
 
     init {
         viewModelScope.launch {
-            stored = store.read()
+            stored = store.read()?.let { l ->
+                // An app from before the game joins it today, at level 1.
+                if (l.game != null) l else store.write { put(Game(from = clock(), first = l.copy(entries = emptyList()).netWorth)) }
+            }
             val inSetup = ui.screen == Screen.SETUP_HAVE || ui.screen == Screen.SETUP_OWE
             if (stored == null && !inSetup) put(UiState(screen = Screen.SETUP_HAVE))
             if (stored != null && inSetup) put(UiState())
@@ -76,9 +88,10 @@ class MoneyViewModel(
 
     fun refreshDay() { today = clock() }
 
-    /** The app came to the front: notice a new day, and send the sheet whatever it doesn't have. */
+    /** The app came to the front: notice a new day, and send the sheet and the backup whatever they don't have. */
     fun opened(): Job {
         refreshDay()
+        backup.save()
         return sheet.send()
     }
 
@@ -91,6 +104,7 @@ class MoneyViewModel(
                 stored = store.write(change)
                 step(next)
                 sheet.send()
+                backup.save()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -109,7 +123,9 @@ class MoneyViewModel(
 
     fun back() = when (ui.screen) {
         Screen.SETUP_OWE -> go(Screen.SETUP_HAVE)
-        Screen.ENTRY, Screen.LOAN, Screen.FIX, Screen.VALUE, Screen.SHEET, Screen.NUDGE, Screen.BUDGET -> go(ui.from)
+        Screen.DONE -> afterDone()
+        Screen.HIT -> go(Screen.LOANS)
+        Screen.ENTRY, Screen.LOAN, Screen.FIX, Screen.VALUE, Screen.SHEET, Screen.NUDGE, Screen.BUDGET, Screen.BACKUP -> go(ui.from)
         else -> go(Screen.HOME)
     }
 
@@ -140,7 +156,10 @@ class MoneyViewModel(
                 return fail("Add at least one bank account or cash. Go back and name one.")
         }
         val day = clock()
+        val net = setupNet
+        val income = Rupees.read(ui.setup.income)
         save({ UiState(toast = "Setup done.") }) {
+            put(Game(from = day, first = net).withIncome(income))
             add(Start(date = day))
             accounts.forEach {
                 val amount = Rupees.read(it.amount)
@@ -221,7 +240,13 @@ class MoneyViewModel(
     fun saveEntry() {
         val e = draft
         ledger.problem(e, today)?.let { return fail(it) }
-        save({ copy(screen = if (e.id == 0L && from != Screen.DAYS) Screen.HOME else from, toast = "Saved.") }) {
+        val next = when {
+            e.id != 0L || ui.from in listOf(Screen.DAYS, Screen.BALANCES, Screen.CLOSE) -> ui.from
+            e.type == EntryType.LOAN -> Screen.HIT
+            else -> Screen.HOME
+        }
+        // The new repayment is the latest entry once it is stored.
+        save({ copy(screen = next, toast = "Saved.", viewing = if (next == Screen.HIT) ledger.entries.maxOf { it.id } else viewing) }) {
             if (e.id == 0L) add(e) else change(e)
         }
     }
@@ -280,7 +305,7 @@ class MoneyViewModel(
     fun fix(a: Account) = step {
         val now = ledger.balance(a.id).let { if (a.kind == AccountKind.CARD) -it else it }
         copy(
-            screen = Screen.FIX, from = Screen.BALANCES,
+            screen = Screen.FIX, from = if (screen == Screen.CLOSE) screen else Screen.BALANCES,
             // The field can't show a minus, so a balance below zero starts empty rather than wrong.
             fix = FixForm(a.id, a.kind, a.name, if (now == 0L) "0" else if (now < 0) "" else Rupees.forField(now)),
         )
@@ -295,6 +320,24 @@ class MoneyViewModel(
     val fixGap: Long
         get() = if (ui.fix.id == 0L || !ui.fix.amountTyped) 0 else fixAmount - ledger.balance(ui.fix.id)
 
+    val fixGuess: Guess? get() = ledger.guess(ui.fix.id, fixGap)
+
+    /** The person knows what the gap was: opens it as an entry, filled in as far as it can be. */
+    fun explainFix(type: EntryType, guess: Guess? = null) {
+        val form = ui.fix
+        val gap = fixGap
+        val old = ledger.account(form.id) ?: return
+        if (form.name.isBlank()) return fail("Type a name.")
+        refreshDay()
+        val entry = EntryForm(
+            type = type, amount = Rupees.forField(abs(gap)), day = today.toEpochDay(), loan = guess?.loan ?: openLoan,
+            from = if (gap < 0) old.id else guess?.from ?: firstBank?.takeIf { it != old.id },
+            to = if (gap > 0) old.id else guess?.to,
+        )
+        // A new name typed on the same page is kept too.
+        save({ copy(screen = Screen.ENTRY, entry = entry) }) { change(old.copy(name = form.name.trim())) }
+    }
+
     fun saveFix() {
         val form = ui.fix
         val gap = fixGap
@@ -304,7 +347,7 @@ class MoneyViewModel(
         val open = fixAmount
         val old = ledger.account(form.id)
         val day = clock()
-        save({ copy(screen = Screen.BALANCES, toast = if (old == null) "Added." else "Saved.") }) {
+        save({ copy(screen = from, toast = if (old == null) "Added." else "Saved.") }) {
             if (old == null) {
                 add(Account(kind = form.kind, name = name, open = open))
             } else {
@@ -325,7 +368,7 @@ class MoneyViewModel(
     /** Only an account nothing points at can go, and never the last bank account. */
     val canDeleteAccount: Boolean
         get() = ledger.account(ui.fix.id)?.let { a ->
-            !ledger.isUsed(a.id) &&
+            ui.from != Screen.CLOSE && !ledger.isUsed(a.id) &&
                 (a.kind != AccountKind.BANK || ledger.accounts.count { it.kind == AccountKind.BANK } > 1)
         } ?: false
 
@@ -351,13 +394,15 @@ class MoneyViewModel(
 
     fun setQuiet(day: LocalDate, quiet: Boolean) = save({ this }) { if (quiet) put(QuietDay(day)) else remove(QuietDay(day)) }
 
+    private val incomeTyped: String get() = ledger.game?.income?.takeIf { it > 0 }?.let(Rupees::forField).orEmpty()
+
     fun openBudget() = step {
         val now = ledger.budgetOn(today)
         copy(
             screen = Screen.BUDGET, from = screen,
-            budget = if (now == null) BudgetForm() else BudgetForm(
+            budget = if (now == null) BudgetForm(income = incomeTyped) else BudgetForm(
                 Rupees.forField(now.base), now.days.entries.associate { it.key.value to Rupees.forField(it.value) },
-                if (now.forFun == 0L) "" else Rupees.forField(now.forFun),
+                if (now.forFun == 0L) "" else Rupees.forField(now.forFun), incomeTyped,
             ),
         )
     }
@@ -373,7 +418,60 @@ class MoneyViewModel(
         // The first budget colours every day since the start. A later one leaves the past alone.
         val from = if (ledger.budgets.isEmpty()) ledger.since else clock()
         val budget = Budget(from, Rupees.read(form.base), form.days.entries.associate { DayOfWeek.of(it.key) to Rupees.read(it.value) }, Rupees.read(form.forFun))
-        save({ copy(screen = this.from, toast = "Saved.") }) { put(budget) }
+        val game = ledger.game?.withIncome(Rupees.read(form.income))
+        save({ copy(screen = this.from, toast = "Saved.") }) {
+            put(budget)
+            game?.let { put(it) }
+        }
+    }
+
+    // Closing the day
+
+    fun openClose() {
+        refreshDay()
+        step { copy(screen = Screen.CLOSE, from = Screen.HOME, checking = ledger.toCheck(today).map { it.id }) }
+    }
+
+    val toCheck: List<Account>
+        get() = (ui.checking + ledger.toCheck(today).map { it.id }).let { ids -> ledger.accounts.filter { it.id in ids } }
+
+    /** The bank apps show what the app does. */
+    fun closeDay() {
+        // Past midnight this would close a day that has hardly begun, so the new day is shown first.
+        if (clock() != today) return openClose()
+        val game = ledger.game ?: return
+        val closing = ledger.close(today) ?: return go(Screen.HOME)
+        save({ copy(screen = Screen.DONE, done = DoneView(closing.fresh, game.level, closing.ends.map { it.toEpochDay() })) }) {
+            closing.nights.forEach { put(ClosedNight(it)) }
+            put(game.copy(level = closing.level))
+        }
+    }
+
+    fun afterDone() = go(if (ui.done.ends.isEmpty()) Screen.HOME else Screen.RESULT)
+
+    // The backup
+
+    fun openBackup() = step { copy(screen = Screen.BACKUP, from = screen) }
+
+    /** Only from setup, so there is nothing here yet that it could replace. */
+    fun restore(uri: String) {
+        if (saving || stored != null) return
+        saving = true
+        viewModelScope.launch {
+            try {
+                stored = store.restore(backup.open(uri))
+                put(UiState(toast = "Everything is back."))
+                backup.use(uri)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: BackupProblem) {
+                fail(e.message!!)
+            } catch (_: Exception) {
+                fail("That backup could not be read. Nothing was changed.")
+            } finally {
+                saving = false
+            }
+        }
     }
 
     // The Google Sheet

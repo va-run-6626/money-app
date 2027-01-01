@@ -5,7 +5,7 @@ import com.moneytracker.v1.domain.EntryType
 import com.moneytracker.v1.domain.SpendGroup
 import kotlinx.serialization.Serializable
 
-enum class Screen { SETUP_HAVE, SETUP_OWE, HOME, BALANCES, LOANS, ENTRIES, ENTRY, LOAN, FIX, VALUE, SHEET, NUDGE, DAYS, BUDGET }
+enum class Screen { SETUP_HAVE, SETUP_OWE, HOME, BALANCES, LOANS, ENTRIES, ENTRY, LOAN, FIX, VALUE, SHEET, NUDGE, DAYS, BUDGET, BACKUP, CLOSE, DONE, RESULT, HIT }
 
 @Serializable
 data class SetupAccount(val kind: AccountKind, val name: String = "", val amount: String = "")
@@ -23,6 +23,7 @@ data class SetupForm(
         SetupAccount(AccountKind.CARD, "Slice card"),
     ),
     val loans: List<SetupLoan> = listOf(SetupLoan()),
+    val income: String = "",
 )
 
 /** An [id] of zero, here and below, is something not saved yet. [day] is a day count, so it can be kept. */
@@ -60,11 +61,15 @@ data class FixForm(
 
 /** [days] holds the weekdays that differ, Monday as 1, each with what was typed for it. */
 @Serializable
-data class BudgetForm(val base: String = "", val days: Map<Int, String> = emptyMap(), val forFun: String = "")
+data class BudgetForm(val base: String = "", val days: Map<Int, String> = emptyMap(), val forFun: String = "", val income: String = "")
 
 /** What the Days screen shows: a month, as its first day's count, and the picked day. */
 @Serializable
 data class DaysView(val month: Long = 0, val day: Long = 0, val year: Boolean = false)
+
+/** What closing the day just did: the nights it covered, the level before it, and the months it ended. */
+@Serializable
+data class DoneView(val fresh: Int = 1, val was: Int = 1, val ends: List<Long> = emptyList())
 
 /**
  * Where the person is and what they have half typed. It is kept when Android closes the app in the
@@ -86,4 +91,7 @@ data class UiState(
     val link: String = "",
     val budget: BudgetForm = BudgetForm(),
     val days: DaysView = DaysView(),
+    val done: DoneView = DoneView(),
+    /** The accounts tonight's check began with. An entry added half way must not drop one. */
+    val checking: List<Long> = emptyList(),
 )

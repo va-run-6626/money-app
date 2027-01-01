@@ -1,5 +1,7 @@
 package com.moneytracker.v1.ui
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -71,8 +73,10 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.moneytracker.v1.R
+import com.moneytracker.v1.domain.Art
 import com.moneytracker.v1.domain.Heat
 import com.moneytracker.v1.domain.Rupees
+import com.moneytracker.v1.domain.Square
 
 object Ink {
     val page = Color(0xFF0A0A0B)
@@ -258,6 +262,24 @@ fun FieldRow(label: String, value: String, onChange: (String) -> Unit, hint: Str
 fun DaySquare(heat: Heat, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(2.dp)
     Box(modifier.aspectRatio(1f).then(if (heat == Heat.EMPTY) Modifier.border(1.dp, heat.shade, shape) else Modifier.background(heat.shade, shape)))
+}
+
+/** A boss. The words beside it say the same, so a screen reader skips the picture. */
+@Composable
+fun Boss(art: Art, side: Dp, gap: Dp, modifier: Modifier = Modifier) {
+    val rows = art.squares.size / art.cols
+    Canvas(modifier.size(side * art.cols + gap * (art.cols - 1), side * rows + gap * (rows - 1))) {
+        art.squares.forEachIndexed { i, square ->
+            val color = when (square) {
+                Square.NONE -> return@forEachIndexed
+                Square.GONE -> Ink.line
+                Square.FRESH -> Ink.good
+                Square.LEFT -> Ink.text
+            }
+            val step = (side + gap).toPx()
+            drawRoundRect(color, Offset(i % art.cols * step, i / art.cols * step), Size(side.toPx(), side.toPx()), CornerRadius(side.toPx() / 5))
+        }
+    }
 }
 
 /** A day in the calendar. */

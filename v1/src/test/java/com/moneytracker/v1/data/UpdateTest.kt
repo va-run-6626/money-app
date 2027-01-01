@@ -23,6 +23,7 @@ import org.robolectric.annotation.Config
 class UpdateTest {
     @Test fun `updating from 1_0 keeps every balance, loan and entry`() = update(1)
     @Test fun `updating from 1_1 keeps every balance, loan and entry`() = update(2)
+    @Test fun `updating from 1_2 keeps every balance, loan and entry`() = update(3)
 
     private fun update(version: Int) {
         val app = ApplicationProvider.getApplicationContext<Context>()
@@ -42,7 +43,7 @@ class UpdateTest {
             db.execSQL("INSERT INTO loans (id, name, total, paid, `into`, date, addedAt) VALUES (1, 'Lender A', 500000, 100000, NULL, '2027-01-02', 5)")
             db.execSQL("INSERT INTO entries (id, type, amount, `from`, `to`, loan, note, date, addedAt) VALUES (1, 'OUT', 45050, 1, NULL, NULL, 'Dinner', '2027-01-03', 6)")
             db.execSQL("INSERT INTO entries (id, type, amount, `from`, `to`, loan, note, date, addedAt) VALUES (2, 'LOAN', 100000, 1, NULL, 1, '', '2027-01-03', 7)")
-            if (version == 2) db.execSQL("UPDATE entries SET grp = 'FUN' WHERE id = 1")
+            if (version >= 2) db.execSQL("UPDATE entries SET grp = 'FUN' WHERE id = 1")
             db.version = version
         }
         val db = MoneyDb.open(app)
@@ -51,7 +52,7 @@ class UpdateTest {
         assertEquals(654_950L, ledger.balance(1))
         assertEquals(654_950L - 300_000L, ledger.netWorth)
         assertEquals(listOf("Dinner", ""), ledger.entries.sortedBy { it.id }.map { it.note })
-        assertEquals(if (version == 2) SpendGroup.FUN else SpendGroup.DAILY, ledger.entries.first { it.id == 1L }.group)
+        assertEquals(if (version >= 2) SpendGroup.FUN else SpendGroup.DAILY, ledger.entries.first { it.id == 1L }.group)
         assertEquals(emptyList<Budget>(), ledger.budgets)
     }
 }

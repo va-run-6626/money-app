@@ -1,3 +1,5 @@
+@file:UseSerializers(DaySerializer::class)
+
 package com.moneytracker.v1.domain
 
 import androidx.room.ColumnInfo
@@ -11,6 +13,9 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlin.math.abs
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.UseSerializers
 
 enum class AccountKind { BANK, INVESTMENT, CARD }
 
@@ -25,6 +30,7 @@ enum class EntryType {
 enum class SpendGroup(val label: String) { DAILY("Daily"), FUN("Fun"), BILLS("Bills"), ONE_OFF("One-off") }
 
 /** [open] is the balance on the day it was added. A card's is below zero when money is owed on it. */
+@Serializable
 @Entity(tableName = "accounts")
 data class Account(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -34,6 +40,7 @@ data class Account(
 )
 
 /** [paid] is what was paid back before the app; repayments since then are entries. */
+@Serializable
 @Entity(
     tableName = "loans",
     foreignKeys = [ForeignKey(Account::class, ["id"], ["into"])],
@@ -51,6 +58,7 @@ data class Loan(
 )
 
 /** [amount] is always above zero, except for [EntryType.VALUE], where the sign is the direction. */
+@Serializable
 @Entity(
     tableName = "entries",
     foreignKeys = [
@@ -76,6 +84,9 @@ data class Entry(
     val isDaily: Boolean get() = type == EntryType.OUT && group == SpendGroup.DAILY
 }
 
+/** A likely reason for a balance that is off, ready to become an entry. */
+data class Guess(val words: String, val type: EntryType, val from: Long?, val to: Long? = null, val loan: Long? = null)
+
 /** One line in a list of entries. Exactly one of [entry] and [borrowed] is set. */
 data class Row(val title: String, val date: LocalDate, val amount: String, val entry: Entry?, val borrowed: Loan?)
 
@@ -83,6 +94,7 @@ data class Row(val title: String, val date: LocalDate, val amount: String, val e
  * Everything the app knows, and everything it works out from that. Only what was typed is stored;
  * every balance and total here is worked out from it, so no two figures can disagree.
  */
+@Serializable
 data class Ledger(
     /** The day setup was finished. The starting balances already hold everything before it. */
     val since: LocalDate,
@@ -91,6 +103,9 @@ data class Ledger(
     val entries: List<Entry> = emptyList(),
     val budgets: List<Budget> = emptyList(),
     val quiet: Set<LocalDate> = emptySet(),
+    /** Null until the game begins, which is as soon as setup is done. */
+    val game: Game? = null,
+    val nights: Set<LocalDate> = emptySet(),
 ) {
     /** What was spent on each day out of the daily budget. A day with no such entry is not in it. */
     val daily: Map<LocalDate, Long> by lazy {
@@ -126,6 +141,23 @@ data class Ledger(
         entries.any { it.from == id || it.to == id } || loans.any { it.into == id }
 
     fun without(entryId: Long): Ledger = copy(entries = entries.filter { it.id != entryId })
+
+    /**
+     * What a balance that is off by [gap] most likely was: something that happened before with the same
+     * amount, or the card's whole bill. Null when nothing fits. It is only ever offered, never assumed.
+     */
+    fun guess(id: Long, gap: Long): Guess? {
+        val n = abs(gap)
+        if (n == 0L) return null
+        val before = entries.sortedByDescending { it.addedAt }.filter { it.amount == n }
+        if (gap > 0) return before.find { it.type == EntryType.MOVE && it.to == id }?.let { Guess("Moved from ${account(it.from)?.name}, like before", EntryType.MOVE, it.from, id) }
+        before.find { it.from == id && (it.type == EntryType.MOVE || it.type == EntryType.LOAN && left(loan(it.loan)!!) >= n) }?.let {
+            return if (it.type == EntryType.MOVE) Guess("Moved to ${account(it.to)?.name}, like before", EntryType.MOVE, id, it.to)
+            else Guess("Repaid ${loan(it.loan)?.name}, like before", EntryType.LOAN, id, loan = it.loan)
+        }
+        return accounts.find { it.kind == AccountKind.CARD && it.id != id && balance(it.id) == -n }
+            ?.let { Guess("Paid the ${it.name} bill", EntryType.MOVE, id, it.id) }
+    }
 
     /** What stops [e] from being saved, in words for the person, or null when nothing does. */
     fun problem(e: Entry, today: LocalDate): String? {
@@ -197,6 +229,8 @@ data class Ledger(
 
     companion object {
         fun balanceText(a: Account, balance: Long): String = when {
+            // A chit paid out early: the instalments still to come are owed.
+            a.kind == AccountKind.INVESTMENT && balance < 0 -> "${Rupees.show(-balance)} owed"
             a.kind != AccountKind.CARD -> Rupees.show(balance)
             balance > 0 -> "${Rupees.show(balance)} extra paid"
             else -> "${Rupees.show(-balance)} owed"

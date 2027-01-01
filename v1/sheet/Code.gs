@@ -4,7 +4,7 @@
  * sending twice changes nothing.
  *
  * From the day the app was set up, a day that is over, or that has an entry, shows only what was
- * typed in the app. Every other day keeps its plan. The plan under a replaced day is kept in a
+ * typed in the app. An ended day with no entry says so, since it may only have been forgotten. Every other day keeps its plan. The plan under a replaced day is kept in a
  * hidden tab, and comes back if the day's entries are deleted, or from the Money V1 menu.
  */
 var FIRST_ROW = 7;       // the 1st of the month; the day number is added to the row before it
@@ -110,8 +110,12 @@ function dayRows(data) {
     d.notes.push('Borrowed from ' + b.name + ' - ' + b.amount / 100 + ' (into ' + tell(to.role) + ')');
   });
 
-  // A day that is over with nothing typed is a day nothing was spent.
-  for (var t = at(data.since); t < at(data.today); t += 864e5) day(new Date(t).toISOString().slice(0, 10));
+  // No money is made up for a day with nothing typed, but it isn't called a day nothing was spent either.
+  (data.quiet || []).forEach(function (date) { if (!days[date]) day(date).notes.push('Spent nothing'); });
+  for (var t = at(data.since); t < at(data.today); t += 864e5) {
+    var date = new Date(t).toISOString().slice(0, 10);
+    if (!days[date]) day(date).notes.push('Nothing entered');
+  }
   return { days: days, skipped: skipped };
 }
 
