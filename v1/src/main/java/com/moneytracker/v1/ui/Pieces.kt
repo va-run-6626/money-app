@@ -220,7 +220,7 @@ fun ListRow(title: String, end: String, sub: String? = null, bold: Boolean = fal
 @Composable
 fun Field(
     value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier,
-    label: String? = null, name: String = label.orEmpty(), hint: String = "", money: Boolean = false, big: Boolean = false,
+    label: String? = null, name: String = label.orEmpty(), hint: String = "", money: Boolean = false, big: Boolean = false, link: Boolean = false,
 ) = Column(modifier, Arrangement.spacedBy(6.dp)) {
     val focus = remember { FocusRequester() }
     // Tapping the label starts typing, as tapping the box does. The field itself carries the name.
@@ -229,12 +229,13 @@ fun Field(
     }
     BasicTextField(
         value = value,
-        onValueChange = { onChange(if (money) Rupees.clean(it) else it.take(60)) },
+        onValueChange = { onChange(if (money) Rupees.clean(it) else it.take(if (link) 300 else 60)) },
         modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = name },
         singleLine = true,
         textStyle = words(if (big) 32.sp else 16.sp),
         cursorBrush = SolidColor(Ink.gold),
         keyboardOptions = if (money) KeyboardOptions(keyboardType = KeyboardType.Decimal)
+        else if (link) KeyboardOptions(keyboardType = KeyboardType.Uri)
         else KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         visualTransformation = if (money) GroupedRupees else VisualTransformation.None,
         decorationBox = { field ->

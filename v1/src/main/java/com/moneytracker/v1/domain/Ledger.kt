@@ -1,5 +1,6 @@
 package com.moneytracker.v1.domain
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -17,6 +18,9 @@ enum class EntryType {
     /** An investment is worth more or less than before. Neither earned nor spent. */
     VALUE,
 }
+
+/** What spending was for, in the sheet's own columns. */
+enum class SpendGroup(val label: String) { DAILY("Daily"), FUN("Fun"), BILLS("Bills"), ONE_OFF("One-off") }
 
 /** [open] is the balance on the day it was added. A card's is below zero when money is owed on it. */
 @Entity(tableName = "accounts")
@@ -64,6 +68,8 @@ data class Entry(
     val note: String = "",
     val date: LocalDate,
     val addedAt: Long = 0,
+    /** Only means something for [EntryType.OUT]. */
+    @ColumnInfo(name = "grp", defaultValue = "DAILY") val group: SpendGroup = SpendGroup.DAILY,
 )
 
 /** One line in a list of entries. Exactly one of [entry] and [borrowed] is set. */

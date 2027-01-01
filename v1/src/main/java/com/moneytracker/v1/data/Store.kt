@@ -1,6 +1,7 @@
 package com.moneytracker.v1.data
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Delete
@@ -48,7 +49,7 @@ interface LedgerDao {
     @Query("DELETE FROM entries WHERE id = :id") suspend fun removeEntry(id: Long)
 }
 
-@Database(entities = [Start::class, Account::class, Loan::class, Entry::class], version = 1)
+@Database(entities = [Start::class, Account::class, Loan::class, Entry::class], version = 2, autoMigrations = [AutoMigration(1, 2)])
 @TypeConverters(Converters::class)
 abstract class MoneyDb : RoomDatabase() {
     abstract fun ledger(): LedgerDao

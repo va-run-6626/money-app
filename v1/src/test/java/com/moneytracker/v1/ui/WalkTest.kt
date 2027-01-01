@@ -1,5 +1,6 @@
 package com.moneytracker.v1.ui
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
@@ -16,13 +17,20 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.moneytracker.v1.data.MoneyDb
+import com.moneytracker.v1.data.SheetSync
 import com.moneytracker.v1.data.Store
+import com.moneytracker.v1.domain.SpendGroup
 import java.io.File
+import java.io.IOException
 import java.time.LocalDate
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -30,6 +38,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
 
 /**
  * Taps through the real screens, over a real database, the way a person would. Pictures of each
@@ -46,13 +55,20 @@ class WalkTest {
     private var day = LocalDate.of(2027, 1, 2)
     private lateinit var model: MoneyViewModel
 
-    @Before fun open() {
+    @Before fun start() {
         db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), MoneyDb::class.java)
             .allowMainThreadQueries().build()
-        model = MoneyViewModel(Store(db), kept) { day }
+        model = MoneyViewModel(Store(db), kept, sheet(), { day })
         compose.setContent { MoneyApp(model) }
         see("What do you have right now?")
     }
+
+    private val posted = mutableListOf<String>()
+    private var answer: () -> String = { """{"ok":true,"changed":1,"checks":[{"name":"SBI","app":800000,"sheet":800000}],"skipped":[]}""" }
+    private fun sheet() = SheetSync(
+        Store(db), ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("sheet", Context.MODE_PRIVATE),
+        CoroutineScope(Dispatchers.Main.immediate), { day },
+    ) { _, body -> posted += body; answer() }
 
     @After fun close() = db.close()
 
@@ -185,8 +201,8 @@ class WalkTest {
     @Test fun `setup refuses what does not add up, and survives being closed`() {
         type("Amount for SBI", "10")
         // Android closing the app and opening it again: same saved state, new everything else.
-        val again = MoneyViewModel(Store(db), kept) { day }
-        compose.waitUntil(5_000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); again.ready }
+        val again = MoneyViewModel(Store(db), kept, sheet(), { day })
+        compose.waitUntil(5_000) { ShadowLooper.idleMainLooper(); again.ready }
         assertEquals("10", again.ui.setup.accounts.first().amount)
 
         tap("Next: what you owe"); type("Who do you owe?", "Lender A"); tap("Finish")
@@ -211,5 +227,61 @@ class WalkTest {
             compose.onAllNodes(hasText(name)).assertCountEquals(0)
             compose.onAllNodes(hasContentDescription(name)).assertCountEquals(1)
         }
+    }
+
+    private val link = "https://script.google.com/macros/s/" + "a".repeat(40) + "/exec"
+    private fun connect() {
+        tap("Balances"); tap("Google Sheet")
+        type("Paste the link from the sheet\u2019s script", link); picture("14-sheet-connect"); tap("Connect")
+    }
+
+    /** The app comes to the front, and whatever that sends has been sent. */
+    private fun open() {
+        var job: Job? = null
+        compose.runOnUiThread { job = model.opened() }
+        compose.waitUntil(5_000) { ShadowLooper.idleMainLooper(); job!!.isCompleted }
+    }
+
+    @Test fun `once connected, each save reaches the sheet, and nothing is sent twice`() {
+        setUp()
+        assertEquals(0, posted.size)
+        connect(); see("Last updated"); see("Match"); picture("15-sheet")
+        assertEquals(1, posted.size)
+        tap("Back"); tap("Home"); see("all match")
+
+        tap("+ Add"); type("How much?", "250"); tap("Fun"); picture("16-add-kind"); tap("Save"); see("Saved.")
+        compose.waitUntil(5_000) { ShadowLooper.idleMainLooper(); posted.size == 2 }
+        assertEquals(SpendGroup.FUN, stored()!!.entries.single().group)
+        assertTrue(posted.last(), posted.last().contains("\"group\":\"FUN\",\"amount\":25000"))
+        picture("17-home-sheet")
+
+        open(); assertEquals(2, posted.size)
+        // A new day is news to the sheet even with nothing typed: yesterday is now over.
+        day = day.plusDays(1)
+        open(); assertEquals(3, posted.size)
+    }
+
+    @Test fun `without a connection the entry is kept, and goes the next time the app is opened`() {
+        setUp(); connect(); see("Last updated"); tap("Back"); tap("Home")
+        val good = answer
+        answer = { throw IOException() }
+        tap("+ Add"); type("How much?", "250"); tap("Save"); see("Sheet: not up to date")
+        assertEquals(1, stored()!!.entries.size)
+        answer = good
+        open(); see("all match")
+        assertTrue(posted.last().contains("25000"))
+    }
+
+    @Test fun `a difference, a refusal and a wrong link are all said plainly`() {
+        setUp()
+        tap("Balances"); tap("Google Sheet"); type("Paste the link from the sheet\u2019s script", "https://docs.google.com/x"); tap("Connect")
+        see("That isn\u2019t the link."); assertEquals(0, posted.size)
+        answer = { """{"ok":true,"checks":[{"name":"Slice","app":150000,"sheet":140000}],"skipped":["2027-01-02: Tea - 10, Cash"]}""" }
+        type("Paste the link from the sheet\u2019s script", link); tap("Connect"); see("Off by \u20B9100"); see("Tea - 10"); picture("18-sheet-off")
+        answer = { """{"ok":false,"error":"Nothing was changed."}""" }
+        tap("Send now"); see("Nothing was changed.")
+        answer = { "<html>Sign in</html>" }
+        tap("Send now"); see("access for Anyone")
+        tap("Disconnect"); tap("Tap again to disconnect"); see("Connect")
     }
 }

@@ -7,6 +7,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.moneytracker.v1.data.LedgerDao
+import com.moneytracker.v1.data.SheetSync
 import com.moneytracker.v1.data.Start
 import com.moneytracker.v1.data.Store
 import com.moneytracker.v1.domain.Account
@@ -19,12 +20,14 @@ import com.moneytracker.v1.domain.Row
 import com.moneytracker.v1.domain.Rupees
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
 class MoneyViewModel(
     private val store: Store,
     private val kept: SavedStateHandle,
+    val sheet: SheetSync,
     private val clock: () -> LocalDate = LocalDate::now,
 ) : ViewModel() {
 
@@ -62,8 +65,13 @@ class MoneyViewModel(
     private fun step(change: UiState.() -> UiState) = put(ui.copy(error = null, toast = null, sure = false).change())
     private fun fail(why: String) = put(ui.copy(error = why, toast = null, sure = false))
 
-    /** Called whenever the app comes to the front, so a new day is noticed. */
     fun refreshDay() { today = clock() }
+
+    /** The app came to the front: notice a new day, and send the sheet whatever it doesn't have. */
+    fun opened(): Job {
+        refreshDay()
+        return sheet.send()
+    }
 
     /** Moves on only once the change is stored. A second tap while it is being stored does nothing. */
     private fun save(next: UiState.() -> UiState, change: suspend LedgerDao.() -> Unit) {
@@ -73,6 +81,7 @@ class MoneyViewModel(
             try {
                 stored = store.write(change)
                 step(next)
+                sheet.send()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -91,7 +100,7 @@ class MoneyViewModel(
 
     fun back() = when (ui.screen) {
         Screen.SETUP_OWE -> go(Screen.SETUP_HAVE)
-        Screen.ENTRY, Screen.LOAN, Screen.FIX, Screen.VALUE -> go(ui.from)
+        Screen.ENTRY, Screen.LOAN, Screen.FIX, Screen.VALUE, Screen.SHEET -> go(ui.from)
         else -> go(Screen.HOME)
     }
 
@@ -158,7 +167,7 @@ class MoneyViewModel(
             else -> step {
                 copy(
                     screen = Screen.ENTRY, from = screen,
-                    entry = EntryForm(e.id, e.type, Rupees.forField(e.amount), e.from, e.to, e.loan, e.note, e.date.toEpochDay()),
+                    entry = EntryForm(e.id, e.type, Rupees.forField(e.amount), e.from, e.to, e.loan, e.note, e.date.toEpochDay(), e.group),
                 )
             }
         }
@@ -190,6 +199,7 @@ class MoneyViewModel(
                 loan = loan.takeIf { type == EntryType.LOAN },
                 note = note.trim(), date = LocalDate.ofEpochDay(day),
                 addedAt = ledger.entries.find { it.id == id }?.addedAt ?: System.currentTimeMillis(),
+                group = group,
             )
         }
 
@@ -306,6 +316,19 @@ class MoneyViewModel(
     fun deleteAccount() = twice {
         val account = ledger.account(ui.fix.id) ?: return@twice
         save({ copy(screen = Screen.BALANCES, toast = "Deleted.") }) { remove(account) }
+    }
+
+    // The Google Sheet
+
+    fun openSheet() = step { copy(screen = Screen.SHEET, from = screen, link = "") }
+    fun setLink(link: String) = step { copy(link = link) }
+    fun connect() {
+        if (sheet.connect(ui.link)) step { copy(link = "") }
+        else fail("That isn\u2019t the link. It starts with https://script.google.com/macros/s/ and ends with /exec.")
+    }
+    fun disconnect() = twice {
+        sheet.disconnect()
+        step { this }
     }
 
     private companion object { const val KEY = "ui" }

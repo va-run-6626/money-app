@@ -42,12 +42,14 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.moneytracker.v1.domain.Account
 import com.moneytracker.v1.domain.AccountKind
 import com.moneytracker.v1.domain.Days
 import com.moneytracker.v1.domain.EntryType
 import com.moneytracker.v1.domain.Ledger
 import com.moneytracker.v1.domain.Rupees
+import com.moneytracker.v1.domain.SpendGroup
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle
@@ -74,6 +76,7 @@ fun MoneyApp(model: MoneyViewModel) = MoneyTheme {
                 Screen.LOAN -> LoanScreen(model)
                 Screen.FIX -> FixScreen(model)
                 Screen.VALUE -> ValueScreen(model)
+                Screen.SHEET -> SheetScreen(model)
             }
         }
     }
@@ -215,6 +218,20 @@ private fun Home(model: MoneyViewModel) = TabPage(model) {
         if (rows.isEmpty()) Label("Nothing yet. Tap Add whenever money comes in or goes out.", Modifier.padding(top = 8.dp))
         else Link("See all") { model.go(Screen.ENTRIES) }
     }
+    val sheet by model.sheet.state.collectAsStateWithLifecycle()
+    val sending by model.sheet.sending.collectAsStateWithLifecycle()
+    if (sheet.url != null) {
+        val off = sheet.checks.count { it.app != it.sheet }
+        Link(
+            when {
+                sending -> "Sheet: sending\u2026"
+                sheet.error != null -> "Sheet: not up to date. Tap to see why"
+                off > 0 -> "Sheet: updated ${sheet.sentAt}, $off to check"
+                else -> "Sheet: updated ${sheet.sentAt}, all match"
+            },
+            if (sheet.error != null || off > 0) Ink.bad else Ink.label,
+        ) { model.openSheet() }
+    }
 }
 
 private fun clearedText(ledger: Ledger) =
@@ -233,6 +250,7 @@ private fun Balances(model: MoneyViewModel) = TabPage(model) {
         ListRow("Loans left", "${Rupees.show(ledger.borrowed - ledger.cleared)} owed")
         ListRow("Net worth", Rupees.show(ledger.netWorth), bold = true)
         Link("+ Add account or investment") { model.newAccount() }
+        Link("Google Sheet") { model.openSheet() }
     }
 }
 
@@ -321,6 +339,9 @@ private fun EntryScreen(model: MoneyViewModel) = Page(foot = {
                 else -> "Still yours: card bill, SIP, savings, one bank to another."
             },
         )
+    }
+    if (form.type == EntryType.OUT) {
+        Choices("What kind?", SpendGroup.entries.map { it to it.label }, form.group) { model.setEntry(form.copy(group = it)) }
     }
     if (form.type == EntryType.LOAN) {
         val loans = ledger.loans.filter { it.id == form.loan || ledger.left(it) > 0 }.map { it.id to it.name }
@@ -465,4 +486,44 @@ private fun ValueScreen(model: MoneyViewModel) = Page(foot = {
             "Deleting this puts the old value back.",
     )
     DeleteLink(model, model::deleteEntry)
+}
+
+@Composable
+private fun SheetScreen(model: MoneyViewModel) {
+    val sheet by model.sheet.state.collectAsStateWithLifecycle()
+    val sending by model.sheet.sending.collectAsStateWithLifecycle()
+    val on = sheet.url != null
+    Page(foot = {
+        if (on) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SideButton("Back", Modifier.width(100.dp)) { model.back() }
+                MainButton(if (sending) "Sending\u2026" else "Send now", Modifier.weight(1f)) { model.sheet.send(evenIfSame = true) }
+            }
+        } else FormFoot(model.ui.error, "Back", model::back, "Connect", model::connect)
+    }) {
+        Group {
+            Title("Google Sheet")
+            Label("The app fills in your sheet each time you save. Changes made in the sheet don\u2019t come back to the app.")
+        }
+        if (!on) {
+            Field(model.ui.link, model::setLink, label = "Paste the link from the sheet\u2019s script", hint = "https://script.google.com/\u2026", link = true)
+            return@Page
+        }
+        if (sheet.error != null) Problem(sheet.error)
+        sheet.sentAt?.let { Body("Last updated $it") }
+        if (sheet.checks.isNotEmpty()) Column {
+            Body("Does it match?", bold = true)
+            sheet.checks.forEach { c ->
+                ListRow(
+                    c.name, if (c.app == c.sheet) "Match" else "Off by ${Rupees.show(abs(c.app - c.sheet))}",
+                    "App ${Rupees.show(c.app)}, sheet ${Rupees.show(c.sheet)}",
+                )
+            }
+        }
+        if (sheet.skipped.isNotEmpty()) Group {
+            Body("The sheet has no column for these", bold = true)
+            sheet.skipped.forEach { Label(it) }
+        }
+        Link(if (model.ui.sure) "Tap again to disconnect" else "Disconnect", Ink.bad) { model.disconnect() }
+    }
 }

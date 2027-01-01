@@ -47,13 +47,13 @@ jobs:
             -PmoneyV1KeyAlias=ci -PmoneyV1KeyPassword="$pass"
           rm -f "$store"
 
-      - name: No internet permission
+      - name: Only the internet permission
         run: |
           tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
           perms="$("$tools/aapt2" dump permissions v1/build/outputs/apk/release/v1-release.apk)"
           echo "$perms"
           grep -q "package: com.moneytracker.v1" <<<"$perms"
-          ! grep -q "android.permission" <<<"$perms"
+          [ "$(grep -o "android\.permission\.[A-Z_]*" <<<"$perms" | sort -u)" = "android.permission.INTERNET" ]
 
       - name: Enable KVM
         run: |

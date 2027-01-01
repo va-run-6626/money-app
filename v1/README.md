@@ -1,8 +1,8 @@
 # Money, version 1
 
 A small app that answers three questions: what am I worth, what came in and went out this month,
-and how much of my loans is cleared. Everything is typed by hand and stays on the phone; the app
-has no internet permission.
+and how much of my loans is cleared. Everything is typed by hand and kept on the phone. It uses
+the internet for one thing only: filling in your own Google Sheet, if you connect one.
 
 It is a separate app (`com.moneytracker.v1`, shown as **Money V1**), so it installs beside the
 older one in `app/` and never touches that app's entries.
@@ -17,6 +17,25 @@ older one in `app/` and never touches that app's entries.
   Correcting an investment changes its value only.
 - Nothing can be dated before the day setup was finished, because the starting balances already
   include it.
+
+## The Google Sheet
+
+`sheet/Code.gs` is a script that lives inside the sheet. After each save, and when the app is
+opened, the app sends it everything it holds; the script works out the day rows from that. So edits
+and deletes correct the sheet, and sending twice changes nothing. It only goes from app to sheet.
+
+- From the day setup was finished, a day that is over, or that has an entry, shows only what was
+  typed in the app. Other days keep their plan. The plan under a replaced day is kept in a hidden
+  tab; **Money V1 > Put the plan back in every day** restores it.
+- The **App** tab lists the entries and compares each balance with the sheet's own.
+- Accounts are matched by name (SBI, Slice) or kind (card, investment). Anything else, such as cash,
+  is listed as having no column. Month-end values are still typed in the sheet, and a new loan has to
+  be added to its Loans tab.
+
+To connect: in the sheet, **Extensions > Apps Script**, paste `Code.gs`, then **Deploy > New
+deployment > Web app**, run as **Me**, access **Anyone**. Paste the link it gives into
+**Balances > Google Sheet**. Anyone with that link can write to the sheet, so treat it as a password.
+Never commit it.
 
 ## Build
 
