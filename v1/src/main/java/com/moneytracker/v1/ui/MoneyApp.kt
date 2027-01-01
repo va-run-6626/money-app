@@ -1,6 +1,12 @@
 package com.moneytracker.v1.ui
 
+import android.Manifest
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -50,6 +57,7 @@ import com.moneytracker.v1.domain.EntryType
 import com.moneytracker.v1.domain.Ledger
 import com.moneytracker.v1.domain.Rupees
 import com.moneytracker.v1.domain.SpendGroup
+import com.moneytracker.v1.nudge.Nudge
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle
@@ -59,7 +67,7 @@ import kotlin.math.abs
 private const val DAY_MILLIS = 86_400_000L
 
 @Composable
-fun MoneyApp(model: MoneyViewModel) = MoneyTheme {
+fun MoneyApp(model: MoneyViewModel, nudge: Nudge) = MoneyTheme {
     Box(Modifier.fillMaxSize().background(Ink.page).systemBarsPadding().imePadding()) {
         if (!model.ready) return@Box
         BackHandler(model.canGoBack) { model.back() }
@@ -68,7 +76,7 @@ fun MoneyApp(model: MoneyViewModel) = MoneyTheme {
             when (model.ui.screen) {
                 Screen.SETUP_HAVE -> SetupHave(model)
                 Screen.SETUP_OWE -> SetupOwe(model)
-                Screen.HOME -> Home(model)
+                Screen.HOME -> Home(model, nudge)
                 Screen.BALANCES -> Balances(model)
                 Screen.LOANS -> Loans(model)
                 Screen.ENTRIES -> Entries(model)
@@ -77,6 +85,7 @@ fun MoneyApp(model: MoneyViewModel) = MoneyTheme {
                 Screen.FIX -> FixScreen(model)
                 Screen.VALUE -> ValueScreen(model)
                 Screen.SHEET -> SheetScreen(model)
+                Screen.NUDGE -> NudgeScreen(model, nudge)
             }
         }
     }
@@ -172,7 +181,7 @@ private fun TabPage(model: MoneyViewModel, content: @Composable androidx.compose
 }, content = content)
 
 @Composable
-private fun Home(model: MoneyViewModel) = TabPage(model) {
+private fun Home(model: MoneyViewModel, nudge: Nudge) = TabPage(model) {
     val ledger = model.ledger
     val today = model.today
     val gain = ledger.gain
@@ -218,6 +227,7 @@ private fun Home(model: MoneyViewModel) = TabPage(model) {
         if (rows.isEmpty()) Label("Nothing yet. Tap Add whenever money comes in or goes out.", Modifier.padding(top = 8.dp))
         else Link("See all") { model.go(Screen.ENTRIES) }
     }
+    if (nudge.wanted && !nudge.working) Link("Payment nudge: needs a permission. Tap to fix", Ink.bad) { model.openNudge() }
     val sheet by model.sheet.state.collectAsStateWithLifecycle()
     val sending by model.sheet.sending.collectAsStateWithLifecycle()
     if (sheet.url != null) {
@@ -251,6 +261,7 @@ private fun Balances(model: MoneyViewModel) = TabPage(model) {
         ListRow("Net worth", Rupees.show(ledger.netWorth), bold = true)
         Link("+ Add account or investment") { model.newAccount() }
         Link("Google Sheet") { model.openSheet() }
+        Link("Payment nudge") { model.openNudge() }
     }
 }
 
@@ -525,5 +536,47 @@ private fun SheetScreen(model: MoneyViewModel) {
             sheet.skipped.forEach { Label(it) }
         }
         Link(if (model.ui.sure) "Tap again to disconnect" else "Disconnect", Ink.bad) { model.disconnect() }
+    }
+}
+
+@Composable
+private fun NudgeScreen(model: MoneyViewModel, nudge: Nudge) {
+    val context = LocalContext.current
+    fun openSettings(action: String, app: Boolean) = context.startActivity(
+        Intent(action).apply { if (app) putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName) },
+    )
+    val askToNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        nudge.refresh()
+        // Once refused, Android no longer shows the question, so its settings page is the way.
+        if (!allowed) openSettings(Settings.ACTION_APP_NOTIFICATION_SETTINGS, app = true)
+    }
+    Page(foot = {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SideButton("Back", Modifier.width(100.dp)) { model.back() }
+            val wide = Modifier.weight(1f)
+            when {
+                !nudge.wanted -> MainButton("Turn on", wide) { nudge.want(true) }
+                !nudge.canNotify -> MainButton("Allow notifications", wide) {
+                    if (Build.VERSION.SDK_INT >= 33) askToNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    else openSettings(Settings.ACTION_APP_NOTIFICATION_SETTINGS, app = true)
+                }
+                !nudge.canSee -> MainButton("Allow usage access", wide) { openSettings(Settings.ACTION_USAGE_ACCESS_SETTINGS, app = false) }
+                else -> SideButton("Turn off", wide) { nudge.want(false) }
+            }
+        }
+    }) {
+        Group {
+            Title("Payment nudge")
+            Label("8 seconds after you open Google Pay, PhonePe or Slice, a notification asks if you made a payment. Tap it to enter the payment.")
+        }
+        when {
+            !nudge.wanted -> Body("Off")
+            !nudge.canNotify -> Body("It needs to be allowed to show notifications.")
+            !nudge.canSee -> Group {
+                Body("It needs usage access, to see when a payment app opens.")
+                Label("Choose Money V1 in the list and switch it on. It shows which app is open, never what you do in it.")
+            }
+            else -> Body("On")
+        }
     }
 }

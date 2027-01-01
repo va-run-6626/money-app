@@ -5,7 +5,7 @@ import com.moneytracker.v1.domain.EntryType
 import com.moneytracker.v1.domain.SpendGroup
 import kotlinx.serialization.Serializable
 
-enum class Screen { SETUP_HAVE, SETUP_OWE, HOME, BALANCES, LOANS, ENTRIES, ENTRY, LOAN, FIX, VALUE, SHEET }
+enum class Screen { SETUP_HAVE, SETUP_OWE, HOME, BALANCES, LOANS, ENTRIES, ENTRY, LOAN, FIX, VALUE, SHEET, NUDGE }
 
 @Serializable
 data class SetupAccount(val kind: AccountKind, val name: String = "", val amount: String = "")

@@ -18,6 +18,13 @@ older one in `app/` and never touches that app's entries.
 - Nothing can be dated before the day setup was finished, because the starting balances already
   include it.
 
+## The payment nudge
+
+Off until it is turned on under **Balances > Payment nudge**. Then, 8 seconds after Google Pay, PhonePe
+or Slice is opened, a notification asks about a payment and tapping it opens Add. It needs usage
+access, which says which app is open and nothing more. Accessibility would be quicker, but payment
+apps block it.
+
 ## The Google Sheet
 
 `sheet/Code.gs` is a script that lives inside the sheet. After each save, and when the app is

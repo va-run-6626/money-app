@@ -1,8 +1,13 @@
 package com.moneytracker.v1.ui
 
+import android.Manifest
+import android.app.Application
+import android.app.NotificationManager
+import android.app.AppOpsManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.os.Process
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
@@ -16,10 +21,13 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.SavedStateHandle
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.moneytracker.v1.MainActivity
 import com.moneytracker.v1.data.MoneyDb
 import com.moneytracker.v1.data.SheetSync
 import com.moneytracker.v1.data.Store
 import com.moneytracker.v1.domain.SpendGroup
+import com.moneytracker.v1.nudge.Nudge
+import com.moneytracker.v1.nudge.WatchService
 import java.io.File
 import java.io.IOException
 import java.time.LocalDate
@@ -36,6 +44,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
@@ -54,12 +63,14 @@ class WalkTest {
     private val kept = SavedStateHandle()
     private var day = LocalDate.of(2027, 1, 2)
     private lateinit var model: MoneyViewModel
+    private val app = ApplicationProvider.getApplicationContext<Application>()
+    private val nudge by lazy { Nudge(app) }
 
     @Before fun start() {
         db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), MoneyDb::class.java)
             .allowMainThreadQueries().build()
         model = MoneyViewModel(Store(db), kept, sheet(), { day })
-        compose.setContent { MoneyApp(model) }
+        compose.setContent { MoneyApp(model, nudge) }
         see("What do you have right now?")
     }
 
@@ -283,5 +294,36 @@ class WalkTest {
         answer = { "<html>Sign in</html>" }
         tap("Send now"); see("access for Anyone")
         tap("Disconnect"); tap("Tap again to disconnect"); see("Connect")
+    }
+
+    @Test fun `the nudge asks for what it needs, then a tap on it opens Add`() {
+        setUp()
+        // Tests start with every permission; take both away, as on a new phone.
+        val notes = app.getSystemService(NotificationManager::class.java)
+        shadowOf(notes).setNotificationsEnabled(false)
+        val ops = app.getSystemService(AppOpsManager::class.java)
+        fun usage(mode: Int) = shadowOf(ops).setMode(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), app.packageName, mode)
+        usage(AppOpsManager.MODE_IGNORED)
+
+        tap("Balances"); tap("Payment nudge"); see("Off"); tap("Turn on"); see("Allow notifications"); picture("19-nudge")
+        assertNull(shadowOf(app).nextStartedService)
+        shadowOf(notes).setNotificationsEnabled(true)
+        compose.runOnUiThread { nudge.refresh() }; see("Allow usage access")
+        tap("Back"); tap("Home"); see("Payment nudge: needs a permission")
+        usage(AppOpsManager.MODE_ALLOWED)
+        compose.runOnUiThread { nudge.refresh() }
+        assertEquals(WatchService::class.java.name, shadowOf(app).nextStartedService.component!!.className)
+
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        nudge.ask("com.phonepe.app")
+        val note = shadowOf(notes).allNotifications.single()
+        assertEquals("You opened PhonePe. Tap to enter it in the app.", note.extras.getString("android.text"))
+        assertEquals(MainActivity.ADD, shadowOf(note.contentIntent).savedIntent.action)
+
+        compose.runOnUiThread { model.addFromNudge() }
+        type("How much?", "42")
+        // A second nudge tapped half way through an entry doesn't wipe it.
+        compose.runOnUiThread { model.addFromNudge() }
+        assertEquals("42", model.ui.entry.amount)
     }
 }

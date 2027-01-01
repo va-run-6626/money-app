@@ -2,6 +2,7 @@ package com.moneytracker.v1
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -15,6 +16,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.moneytracker.v1.data.MoneyDb
 import com.moneytracker.v1.data.SheetSync
 import com.moneytracker.v1.data.Store
+import com.moneytracker.v1.nudge.Nudge
 import com.moneytracker.v1.ui.MoneyApp
 import com.moneytracker.v1.ui.MoneyViewModel
 import kotlinx.coroutines.CoroutineScope
@@ -39,21 +41,38 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val nudge by lazy { Nudge(applicationContext) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val dark = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(dark, dark)
         super.onCreate(savedInstanceState)
-        setContent { MoneyApp(model) }
+        setContent { MoneyApp(model, nudge) }
+        if (savedInstanceState == null) answer(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        answer(intent)
+    }
+
+    /** Opening the app again from the recent apps list repeats its last intent, which is not a tap. */
+    private fun answer(intent: Intent) {
+        if (intent.action == ADD && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) model.addFromNudge()
     }
 
     override fun onResume() {
         super.onResume()
+        nudge.refresh()
         model.opened()
     }
 
-    private companion object {
+    companion object {
+        /** What tapping the nudge asks for. */
+        const val ADD = "com.moneytracker.v1.ADD"
+
         /** One database for the whole process, even if Android rebuilds the activity. */
         private var open: Parts? = null
-        fun parts(app: Application): Parts = open ?: Parts(app).also { open = it }
+        private fun parts(app: Application): Parts = open ?: Parts(app).also { open = it }
     }
 }

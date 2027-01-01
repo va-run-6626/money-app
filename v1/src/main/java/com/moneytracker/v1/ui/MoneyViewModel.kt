@@ -42,6 +42,7 @@ class MoneyViewModel(
     )
         private set
     private var saving = false
+    private var addWhenReady = false
 
     /** Empty while setup is running, so no screen has to handle a missing ledger. */
     val ledger: Ledger get() = stored ?: Ledger(today)
@@ -53,6 +54,7 @@ class MoneyViewModel(
             if (stored == null && !inSetup) put(UiState(screen = Screen.SETUP_HAVE))
             if (stored != null && inSetup) put(UiState())
             ready = true
+            if (addWhenReady) addFromNudge()
         }
     }
 
@@ -100,7 +102,7 @@ class MoneyViewModel(
 
     fun back() = when (ui.screen) {
         Screen.SETUP_OWE -> go(Screen.SETUP_HAVE)
-        Screen.ENTRY, Screen.LOAN, Screen.FIX, Screen.VALUE, Screen.SHEET -> go(ui.from)
+        Screen.ENTRY, Screen.LOAN, Screen.FIX, Screen.VALUE, Screen.SHEET, Screen.NUDGE -> go(ui.from)
         else -> go(Screen.HOME)
     }
 
@@ -156,6 +158,12 @@ class MoneyViewModel(
         step {
             copy(screen = Screen.ENTRY, from = screen, entry = EntryForm(type = type, from = usualFrom(type), loan = loan, day = today.toEpochDay()))
         }
+    }
+
+    /** The nudge was tapped. Something already being typed in is left as it is. */
+    fun addFromNudge() {
+        addWhenReady = !ready
+        if (ready && stored != null && !(ui.screen == Screen.ENTRY && ui.entry.id == 0L)) newEntry()
     }
 
     fun open(row: Row) {
@@ -321,6 +329,7 @@ class MoneyViewModel(
     // The Google Sheet
 
     fun openSheet() = step { copy(screen = Screen.SHEET, from = screen, link = "") }
+    fun openNudge() = step { copy(screen = Screen.NUDGE, from = screen) }
     fun setLink(link: String) = step { copy(link = link) }
     fun connect() {
         if (sheet.connect(ui.link)) step { copy(link = "") }
