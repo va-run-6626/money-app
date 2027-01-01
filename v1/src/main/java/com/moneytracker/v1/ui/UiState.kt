@@ -5,7 +5,7 @@ import com.moneytracker.v1.domain.EntryType
 import com.moneytracker.v1.domain.SpendGroup
 import kotlinx.serialization.Serializable
 
-enum class Screen { SETUP_HAVE, SETUP_OWE, HOME, BALANCES, LOANS, ENTRIES, ENTRY, LOAN, FIX, VALUE, SHEET, NUDGE }
+enum class Screen { SETUP_HAVE, SETUP_OWE, HOME, BALANCES, LOANS, ENTRIES, ENTRY, LOAN, FIX, VALUE, SHEET, NUDGE, DAYS, BUDGET }
 
 @Serializable
 data class SetupAccount(val kind: AccountKind, val name: String = "", val amount: String = "")
@@ -58,6 +58,14 @@ data class FixForm(
     val amountTyped: Boolean = false,
 )
 
+/** [days] holds the weekdays that differ, Monday as 1, each with what was typed for it. */
+@Serializable
+data class BudgetForm(val base: String = "", val days: Map<Int, String> = emptyMap(), val forFun: String = "")
+
+/** What the Days screen shows: a month, as its first day's count, and the picked day. */
+@Serializable
+data class DaysView(val month: Long = 0, val day: Long = 0, val year: Boolean = false)
+
 /**
  * Where the person is and what they have half typed. It is kept when Android closes the app in the
  * background, which happens while balances are being copied from the bank's own app.
@@ -76,4 +84,6 @@ data class UiState(
     val fix: FixForm = FixForm(),
     val viewing: Long = 0,
     val link: String = "",
+    val budget: BudgetForm = BudgetForm(),
+    val days: DaysView = DaysView(),
 )

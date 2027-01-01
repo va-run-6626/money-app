@@ -7,23 +7,26 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,6 +42,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -47,21 +56,30 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.moneytracker.v1.data.SheetState
 import com.moneytracker.v1.domain.Account
 import com.moneytracker.v1.domain.AccountKind
 import com.moneytracker.v1.domain.Days
 import com.moneytracker.v1.domain.EntryType
+import com.moneytracker.v1.domain.Heat
 import com.moneytracker.v1.domain.Ledger
 import com.moneytracker.v1.domain.Rupees
 import com.moneytracker.v1.domain.SpendGroup
+import com.moneytracker.v1.domain.budgetOn
+import com.moneytracker.v1.domain.dates
+import com.moneytracker.v1.domain.funIn
+import com.moneytracker.v1.domain.heat
+import com.moneytracker.v1.domain.tally
 import com.moneytracker.v1.nudge.Nudge
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
-import java.time.format.TextStyle
-import java.util.Locale
 import kotlin.math.abs
 
 private const val DAY_MILLIS = 86_400_000L
@@ -77,7 +95,7 @@ fun MoneyApp(model: MoneyViewModel, nudge: Nudge) = MoneyTheme {
                 Screen.SETUP_HAVE -> SetupHave(model)
                 Screen.SETUP_OWE -> SetupOwe(model)
                 Screen.HOME -> Home(model, nudge)
-                Screen.BALANCES -> Balances(model)
+                Screen.BALANCES -> Balances(model, nudge)
                 Screen.LOANS -> Loans(model)
                 Screen.ENTRIES -> Entries(model)
                 Screen.ENTRY -> EntryScreen(model)
@@ -85,6 +103,8 @@ fun MoneyApp(model: MoneyViewModel, nudge: Nudge) = MoneyTheme {
                 Screen.FIX -> FixScreen(model)
                 Screen.VALUE -> ValueScreen(model)
                 Screen.SHEET -> SheetScreen(model)
+                Screen.DAYS -> DaysScreen(model)
+                Screen.BUDGET -> BudgetScreen(model)
                 Screen.NUDGE -> NudgeScreen(model, nudge)
             }
         }
@@ -94,302 +114,440 @@ fun MoneyApp(model: MoneyViewModel, nudge: Nudge) = MoneyTheme {
 // Setup
 
 @Composable
-private fun SetupHave(model: MoneyViewModel) = Page(foot = {
-    Problem(model.ui.error)
-    Total("You have", model.setupHave)
-    MainButton("Next: what you owe") { model.setupNext() }
+private fun SetupHave(model: MoneyViewModel) = Page(error = model.ui.error, foot = {
+    Quiet("1 of 2, total ${Rupees.show(model.setupHave)}", Modifier.weight(1f))
+    Go("Next") { model.setupNext() }
 }) {
-    Group {
-        Label("Setup, 1 of 2")
-        Title("What do you have right now?")
-        Label("Copy each balance from its app. Leave a box empty if it is zero.")
-    }
-    SetupAccounts(model, AccountKind.BANK, "Bank and cash", "+ Add another account")
-    SetupAccounts(model, AccountKind.INVESTMENT, "Investments and savings", "+ Add another investment")
+    Title("What you have", "Copy each balance from its app. Leave zero empty.")
+    SetupAccounts(model, AccountKind.BANK, "Bank and cash", "+ Account")
+    SetupAccounts(model, AccountKind.INVESTMENT, "Investments and savings", "+ Investment")
 }
 
 @Composable
-private fun SetupAccounts(model: MoneyViewModel, kind: AccountKind, title: String, more: String?) = Group {
+private fun SetupAccounts(model: MoneyViewModel, kind: AccountKind, title: String, more: String?) = Column {
     val form = model.ui.setup
-    Body(title, bold = true)
+    Label(title)
     form.accounts.forEachIndexed { i, a ->
         if (a.kind != kind) return@forEachIndexed
         fun set(next: SetupAccount) = model.setSetup(form.copy(accounts = form.accounts.toMutableList().also { it[i] = next }))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Field(a.name, { set(a.copy(name = it)) }, Modifier.weight(1f), name = "Name", hint = "Name")
-            Field(a.amount, { set(a.copy(amount = it)) }, Modifier.width(140.dp), name = "Amount for ${a.name.ifBlank { "this" }}", money = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Input(a.name, { set(a.copy(name = it)) }, "Name", Modifier.weight(1f), hint = "Name")
+            Input(a.amount, { set(a.copy(amount = it)) }, "Amount for ${a.name.ifBlank { "this" }}", Modifier.weight(1f), money = true, end = true)
         }
     }
     if (more != null) Link(more) { model.setSetup(form.copy(accounts = form.accounts + SetupAccount(kind))) }
 }
 
 @Composable
-private fun SetupOwe(model: MoneyViewModel) = Page(foot = {
-    Total("Your net worth", model.setupNet)
-    FormFoot(model.ui.error, "Back", model::back, "Finish", model::setupDone)
+private fun SetupOwe(model: MoneyViewModel) = Page(error = model.ui.error, foot = {
+    SideLink("Back", onClick = model::back)
+    Quiet("Net worth ${Rupees.show(model.setupNet)}")
+    Go("Finish", model::setupDone)
 }) {
     val form = model.ui.setup
-    Group {
-        Label("Setup, 2 of 2")
-        Title("What do you owe right now?")
-        Label("Nothing to add? Leave it all empty and tap Finish.")
-    }
+    Title("What you owe", "Nothing? Just tap Finish.")
     SetupAccounts(model, AccountKind.CARD, "Credit card", null)
     form.loans.forEachIndexed { i, l ->
         fun set(next: SetupLoan) = model.setSetup(form.copy(loans = form.loans.toMutableList().also { it[i] = next }))
-        Group {
-            Body(if (form.loans.size > 1) "Loan ${i + 1}" else "Loan", bold = true)
-            Field(l.name, { set(l.copy(name = it)) }, label = "Who do you owe?", hint = "Name of person or bank")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Field(l.total, { set(l.copy(total = it)) }, Modifier.weight(1f), label = "How much in total?", money = true)
-                Field(l.paid, { set(l.copy(paid = it)) }, Modifier.weight(1f), label = "Already paid back?", money = true)
-            }
-            val total = Rupees.read(l.total)
-            Label(
-                if (total == 0L) "The app works out what is left."
-                else "${Rupees.show((total - Rupees.read(l.paid)).coerceAtLeast(0))} left to pay back",
-            )
+        Column {
+            Label(if (form.loans.size > 1) "Loan ${i + 1}" else "Loan")
+            FieldRow("Who", l.name, { set(l.copy(name = it)) }, "Person or bank")
+            FieldRow("Total", l.total, { set(l.copy(total = it)) }, money = true)
+            FieldRow("Already paid", l.paid, { set(l.copy(paid = it)) }, money = true)
         }
     }
-    Link("+ Add another loan") { model.setSetup(form.copy(loans = form.loans + SetupLoan())) }
-}
-
-@Composable
-private fun Total(name: String, amount: Long) = Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-    Body(name)
-    Body(Rupees.show(amount), bold = true)
+    Link("+ Loan") { model.setSetup(form.copy(loans = form.loans + SetupLoan())) }
 }
 
 // The three tabs
 
 @Composable
-private fun TabPage(model: MoneyViewModel, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) = Page(foot = {
-    model.ui.toast?.let { Body(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Ink.good) }
-    MainButton("+ Add") { model.newEntry() }
-    Row(Modifier.selectableGroup()) {
+private fun TabPage(model: MoneyViewModel, gap: Dp = 28.dp, content: @Composable ColumnScope.() -> Unit) = Page(gap, foot = {
+    Row(Modifier.selectableGroup(), Arrangement.spacedBy(22.dp)) {
         listOf(Screen.HOME to "Home", Screen.BALANCES to "Balances", Screen.LOANS to "Loans").forEach { (screen, name) ->
-            val on = model.ui.screen == screen
-            Column(
-                Modifier.weight(1f).heightIn(min = 48.dp).selectable(on, role = Role.Tab) { model.go(screen) },
-                Arrangement.Center, Alignment.CenterHorizontally,
-            ) {
-                Body(name, bold = on, color = if (on) Ink.text else Ink.label)
-                Box(Modifier.width(32.dp).heightIn(min = 2.dp).background(if (on) Ink.gold else Ink.page))
-            }
+            Choice(name, model.ui.screen == screen, role = Role.Tab) { model.go(screen) }
+        }
+    }
+    Toast(model)
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).background(Ink.gold).clickable(role = Role.Button) { model.newEntry() }
+            .semantics { contentDescription = "Add" },
+        Alignment.Center,
+    ) {
+        Canvas(Modifier.size(18.dp)) {
+            val (near, far, mid) = Triple(3.dp.toPx(), 15.dp.toPx(), 9.dp.toPx())
+            drawLine(Ink.page, Offset(mid, near), Offset(mid, far), 1.8.dp.toPx(), StrokeCap.Round)
+            drawLine(Ink.page, Offset(near, mid), Offset(far, mid), 1.8.dp.toPx(), StrokeCap.Round)
         }
     }
 }, content = content)
 
 @Composable
-private fun Home(model: MoneyViewModel, nudge: Nudge) = TabPage(model) {
+private fun Toast(model: MoneyViewModel) {
+    model.ui.toast?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = words(13.sp, Ink.good)) }
+}
+
+@Composable
+private fun Home(model: MoneyViewModel, nudge: Nudge) = TabPage(model, 32.dp) {
     val ledger = model.ledger
     val today = model.today
-    val gain = ledger.gain
-    Group {
-        Label("Net worth, ${Days.show(today, today)}")
+    val month = YearMonth.from(today)
+    Column {
+        Label("Net worth")
         // Ten digits and a minus still fit on one line.
         val net = Rupees.show(ledger.netWorth)
-        Text(net, Modifier.semantics { heading() }, style = words(if (net.length > 11) 36.sp else 48.sp, bold = true), maxLines = 1)
-        val since = "since ${Days.show(ledger.since, today)}"
         Text(
-            when {
-                ledger.entries.isEmpty() -> "This is your starting point."
-                gain > 0 -> "Up ${Rupees.show(gain)} $since"
-                gain < 0 -> "Down ${Rupees.show(-gain)} $since"
-                else -> "No change $since"
-            },
-            style = words(17.sp, if (gain > 0) Ink.good else if (gain < 0) Ink.bad else Ink.text, bold = true),
+            net, Modifier.padding(top = 4.dp, bottom = 8.dp).semantics { heading() },
+            style = words(if (net.length > 12) 36.sp else 44.sp, bold = true).copy(letterSpacing = (-0.02).em, lineHeight = 48.sp), maxLines = 1,
+        )
+        val gain = ledger.gain
+        val since = "since ${Days.brief(ledger.since)}"
+        Body(
+            if (ledger.entries.isEmpty()) "Your starting point" else if (gain == 0L) "No change $since" else "${Rupees.signed(gain)} $since",
+            color = if (gain > 0) Ink.good else if (gain < 0) Ink.bad else Ink.text,
         )
         val market = ledger.sum(EntryType.VALUE)
-        if (market != 0L) Label("Investments moved ${Rupees.signed(market)}, not counted in the line above")
+        if (market != 0L) Label("Market ${Rupees.signed(market)}, counted separately")
     }
-    Group {
-        val month = YearMonth.from(today)
-        Body(month.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH), bold = true)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            listOf("Came in" to EntryType.IN, "Went out" to EntryType.OUT).forEach { (name, type) ->
-                Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
-                    Label(name)
-                    Text(Rupees.show(ledger.sum(type, month)), style = words(22.sp, bold = true))
-                }
+    Row(horizontalArrangement = Arrangement.spacedBy(36.dp)) {
+        listOf("In, ${Days.name(month)}" to EntryType.IN, "Out" to EntryType.OUT).forEach { (name, type) ->
+            Column(Modifier.semantics(mergeDescendants = true) {}) {
+                Label(name)
+                Body(Rupees.show(ledger.sum(type, month)))
             }
         }
     }
-    if (ledger.loans.isNotEmpty()) Group {
-        Body("Loans cleared", bold = true)
+    if (ledger.budgets.isEmpty()) Link("Set a daily budget") { model.openBudget() }
+    else Column(Modifier.clickable(role = Role.Button) { model.openDays() }.padding(vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
+        val tally = ledger.tally(month, today)
+        Figure("Days within budget", if (tally.all == 0) "None yet" else "${tally.good} of ${tally.all}")
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            for (i in 1..31) if (i <= month.lengthOfMonth()) DaySquare(ledger.heat(month.atDay(i), today), Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
+        }
+    }
+    if (ledger.loans.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Figure("Loans cleared", clearedText(ledger))
         Bar(ledger.cleared, ledger.borrowed)
-        Body(clearedText(ledger))
     }
-    Column {
-        val rows = ledger.rows(today)
-        Body("Latest", bold = true)
-        rows.take(3).forEach { r -> ListRow(r.title, r.amount, r.sub) { model.open(r) } }
-        if (rows.isEmpty()) Label("Nothing yet. Tap Add whenever money comes in or goes out.", Modifier.padding(top = 8.dp))
-        else Link("See all") { model.go(Screen.ENTRIES) }
+    if (ledger.rows.isNotEmpty()) Column {
+        ledger.rows.take(2).forEach { r -> ListRow(r.title, r.amount) { model.open(r) } }
+        SideLink("All entries") { model.go(Screen.ENTRIES) }
     }
-    if (nudge.wanted && !nudge.working) Link("Payment nudge: needs a permission. Tap to fix", Ink.bad) { model.openNudge() }
+    // Said here only when something is wrong. Balances shows them otherwise.
     val sheet by model.sheet.state.collectAsStateWithLifecycle()
-    val sending by model.sheet.sending.collectAsStateWithLifecycle()
-    if (sheet.url != null) {
-        val off = sheet.checks.count { it.app != it.sheet }
-        Link(
-            when {
-                sending -> "Sheet: sending\u2026"
-                sheet.error != null -> "Sheet: not up to date. Tap to see why"
-                off > 0 -> "Sheet: updated ${sheet.sentAt}, $off to check"
-                else -> "Sheet: updated ${sheet.sentAt}, all match"
-            },
-            if (sheet.error != null || off > 0) Ink.bad else Ink.label,
-        ) { model.openSheet() }
-    }
+    if (sheet.wrong) Link("Sheet: ${sheet.said}", color = Ink.bad) { model.openSheet() }
+    if (nudge.wanted && !nudge.working) Link("Payment nudge needs a permission", color = Ink.bad) { model.openNudge() }
 }
 
-private fun clearedText(ledger: Ledger) =
-    if (ledger.loans.isEmpty()) "You have no loans."
-    else "${Rupees.show(ledger.cleared)} of ${Rupees.show(ledger.borrowed)} cleared"
+/** A small label and its figure, on one line. */
+@Composable
+private fun Figure(label: String, figure: String) = Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+    Label(label)
+    Body(figure)
+}
+
+private val SheetState.off: Int get() = checks.count { it.app != it.sheet }
+private val SheetState.wrong: Boolean get() = url != null && (error != null || off > 0)
+private val SheetState.said: String
+    get() = when {
+        url == null -> "Off"
+        error != null -> "not up to date"
+        off > 0 -> "$off to check"
+        sentAt == null -> "Sending\u2026"
+        else -> "All match, $sentAt"
+    }
+
+private fun clearedText(ledger: Ledger) = "${Rupees.show(ledger.cleared)} of ${Rupees.show(ledger.borrowed)}"
 
 @Composable
-private fun Balances(model: MoneyViewModel) = TabPage(model) {
+private fun Balances(model: MoneyViewModel, nudge: Nudge) = TabPage(model) {
     val ledger = model.ledger
-    Group {
-        Title("Balances")
-        Label("Each one should match its own app. If it doesn\u2019t, tap it and fix it.")
-    }
+    val sheet by model.sheet.state.collectAsStateWithLifecycle()
+    Title("Balances", "Tap one that\u2019s wrong.")
     Column {
         ledger.accounts.forEach { a -> ListRow(a.name, Ledger.balanceText(a, ledger.balance(a.id))) { model.fix(a) } }
-        ListRow("Loans left", "${Rupees.show(ledger.borrowed - ledger.cleared)} owed")
-        ListRow("Net worth", Rupees.show(ledger.netWorth), bold = true)
-        Link("+ Add account or investment") { model.newAccount() }
-        Link("Google Sheet") { model.openSheet() }
-        Link("Payment nudge") { model.openNudge() }
+        ListRow("Loans", "${Rupees.show(ledger.borrowed - ledger.cleared)} owed") { model.go(Screen.LOANS) }
+        ListRow("Net worth", Rupees.show(ledger.netWorth), Modifier.padding(top = 12.dp), color = Ink.label, endColor = Ink.text, bold = true)
+        Link("+ Account") { model.newAccount() }
+    }
+    Column {
+        ListRow("Google Sheet", sheet.said.replaceFirstChar(Char::uppercase), color = Ink.label, endColor = if (sheet.wrong) Ink.bad else Ink.label) { model.openSheet() }
+        ListRow(
+            "Payment nudge", if (!nudge.wanted) "Off" else if (nudge.working) "On" else "Needs a permission",
+            color = Ink.label, endColor = if (nudge.wanted && !nudge.working) Ink.bad else Ink.label,
+        ) { model.openNudge() }
     }
 }
 
 @Composable
 private fun Loans(model: MoneyViewModel) = TabPage(model) {
     val ledger = model.ledger
-    Group {
-        Title("Loans")
-        Body(clearedText(ledger))
-    }
+    Title("Loans", if (ledger.loans.isEmpty()) "You have no loans." else "${clearedText(ledger)} cleared")
     ledger.loans.forEach { l ->
         val left = ledger.left(l)
-        Group {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Body(l.name, Modifier.weight(1f), bold = true)
-                Body(if (left > 0) "${Rupees.show(left)} left" else "Cleared", bold = true)
+        Column {
+            Row(Modifier.padding(bottom = 10.dp), Arrangement.spacedBy(16.dp)) {
+                Body(l.name, Modifier.weight(1f))
+                Body(if (left > 0) "${Rupees.show(left)} left" else "Cleared")
             }
             Bar(ledger.repaid(l), l.total)
-            Label("${Rupees.show(ledger.repaid(l))} of ${Rupees.show(l.total)} paid back")
-            Row(Modifier.padding(top = 4.dp, bottom = 14.dp), Arrangement.spacedBy(8.dp)) {
-                if (left > 0) SideButton("I repaid some", Modifier.width(150.dp)) { model.newEntry(EntryType.LOAN, l.id) }
-                SideButton("Edit", Modifier.width(80.dp)) { model.editLoan(l) }
+            Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                if (left > 0) Link("Repay") { model.newEntry(EntryType.LOAN, l.id) }
+                SideLink("Edit") { model.editLoan(l) }
             }
-            Line()
         }
     }
-    Link("+ Add a loan") { model.newLoan() }
+    Link("+ Loan") { model.newLoan() }
 }
 
 @Composable
-private fun Entries(model: MoneyViewModel) = Column {
-    val rows = model.ledger.rows(model.today)
+private fun Entries(model: MoneyViewModel) {
+    val days = model.ledger.rows.groupBy { it.date }
     // A list that only draws what is on screen: this one grows every day.
-    LazyColumn(Modifier.weight(1f).padding(horizontal = 20.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(24.dp, 18.dp, 24.dp, 24.dp)) {
         item {
-            Group(Modifier.padding(top = 20.dp, bottom = 12.dp)) {
-                Title("All entries")
-                Label(if (rows.isEmpty()) "Nothing here yet." else "Tap one to change or delete it.")
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                SideLink("\u2039 Home") { model.go(Screen.HOME) }
+                Toast(model)
             }
         }
-        items(rows) { r -> ListRow(r.title, r.amount, r.sub) { model.open(r) } }
+        days.forEach { (day, rows) ->
+            item { Label(Days.show(day, model.today), Modifier.padding(top = 12.dp)) }
+            items(rows) { r -> ListRow(r.title, r.amount) { model.open(r) } }
+        }
     }
-    Foot {
-        model.ui.toast?.let { Body(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Ink.good) }
-        SideButton("Back to Home", Modifier.fillMaxWidth()) { model.go(Screen.HOME) }
+}
+
+// The days in colour
+
+@Composable
+private fun DaysScreen(model: MoneyViewModel) = Page(20.dp) {
+    val view = model.ui.days
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        SideLink("\u2039 Home") { model.go(Screen.HOME) }
+        Toast(model)
+        SideLink("Budget") { model.openBudget() }
     }
+    Choices(listOf(false to "Month", true to "Year"), view.year) { model.setDays(view.copy(year = it)) }
+    if (view.year) YearOfDays(model) else MonthOfDays(model)
+    Row(Modifier.align(Alignment.End), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+        Label("Within budget", Modifier.padding(end = 4.dp))
+        Heat.entries.filter { it.counts }.forEach { DaySquare(it, Modifier.size(10.dp)) }
+        Label("Far over", Modifier.padding(start = 4.dp))
+    }
+}
+
+@Composable
+private fun MonthOfDays(model: MoneyViewModel) {
+    val ledger = model.ledger
+    val today = model.today
+    val view = model.ui.days
+    val picked = LocalDate.ofEpochDay(view.day)
+    val month = YearMonth.from(LocalDate.ofEpochDay(view.month))
+    val tally = ledger.tally(month, today)
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Body("${Days.name(month)} ${month.year}")
+                Label("${tally.good} of ${tally.all} within budget${if (tally.empty > 0) ", ${tally.empty} empty" else ""}")
+            }
+            Arrow("\u2039", "Month before", month > YearMonth.from(ledger.since)) { model.show(month.minusMonths(1)) }
+            Arrow("\u203A", "Month after", month < YearMonth.from(today)) { model.show(month.plusMonths(1)) }
+        }
+        Row(Modifier.padding(top = 12.dp)) {
+            DayOfWeek.entries.forEach { Text(Days.name(it).take(1), Modifier.weight(1f).clearAndSetSemantics {}, style = words(13.sp, Ink.label, align = TextAlign.Center)) }
+        }
+        // Weeks start on Monday.
+        val cells = List<LocalDate?>(month.atDay(1).dayOfWeek.value - 1) { null } + month.dates()
+        cells.chunked(7).forEach { week ->
+            Row {
+                for (i in 0..6) Box(Modifier.weight(1f)) {
+                    val day = week.getOrNull(i) ?: return@Box
+                    val heat = ledger.heat(day, today)
+                    val say = Days.show(day, today) + if (heat.words.isEmpty()) "" else ", ${Rupees.show(ledger.daily[day] ?: 0)}, ${heat.words}"
+                    DayCell(day.dayOfMonth, heat, day == picked, say, if (day in ledger.since..today) ({ model.setDays(view.copy(day = day.toEpochDay())) }) else null)
+                }
+            }
+        }
+    }
+    Column {
+        val spent = ledger.daily[picked]
+        val fun_ = ledger.entries.filter { it.type == EntryType.OUT && it.group == SpendGroup.FUN && it.date == picked }.sumOf { it.amount }
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+            Body("${Days.name(picked.dayOfWeek).take(3)} ${picked.dayOfMonth}")
+            val budget = ledger.budgetOn(picked)?.on(picked) ?: 0
+            Body(
+                (if (ledger.heat(picked, today) == Heat.EMPTY) "Nothing entered" else "${Rupees.show(spent ?: 0)} of ${Rupees.show(budget)}") +
+                    if (fun_ > 0) ", plus ${Rupees.show(fun_)} Fun" else "",
+            )
+        }
+        ledger.rows.filter { it.date == picked && it.entry?.isDaily == true }.forEach { r -> ListRow(r.title, r.amount, color = Ink.label) { model.open(r) } }
+        Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+            Link("+ Spending") { model.newEntry(day = picked) }
+            if (spent == null) {
+                if (picked in ledger.quiet) SideLink("Undo") { model.setQuiet(picked, false) }
+                else SideLink("I spent nothing") { model.setQuiet(picked, true) }
+            }
+        }
+    }
+    val fund = ledger.funIn(month)
+    if (fund.free != 0L || fund.used > 0) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val over = fund.used - fund.free
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+            Quiet("Fun")
+            Body("${Rupees.show(fund.used)} of ${Rupees.show(fund.free)}${if (over > 0) ", ${Rupees.show(over)} over" else ""}")
+        }
+        Bar(fund.used.coerceAtLeast(if (over > 0) 1 else 0), fund.free, if (over > 0) Ink.far else Ink.gold)
+        val before = Days.name(month.minusMonths(1))
+        if (fund.carried > 0) Label("Includes ${Rupees.show(fund.carried)} left from $before.")
+        if (fund.carried < 0) Label("${Rupees.show(-fund.carried)} overspent in $before is taken off.")
+    }
+}
+
+@Composable
+private fun Arrow(text: String, name: String, on: Boolean, onClick: () -> Unit) = Box(
+    Modifier.size(44.dp).clickable(on, role = Role.Button, onClick = onClick).clearAndSetSemantics { contentDescription = name }, Alignment.Center,
+) { Text(text, style = words(20.sp, if (on) Ink.text else Ink.empty)) }
+
+@Composable
+private fun YearOfDays(model: MoneyViewModel) {
+    val ledger = model.ledger
+    val today = model.today
+    val now = YearMonth.from(today)
+    val months = (1..12).map { YearMonth.of(today.year, it) }
+    val tallies = months.map { ledger.tally(it, today) }
+    Column {
+        Body("${today.year}")
+        Label("${tallies.sumOf { it.good }} of ${tallies.sumOf { it.all }} days within budget. Tap a month.")
+    }
+    months.zip(tallies).chunked(3).forEach { three ->
+        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            three.forEach { (month, tally) ->
+                val open = month <= now && month >= YearMonth.from(ledger.since)
+                val count = if (tally.all > 0) " ${tally.good}/${tally.all}" else ""
+                Column(
+                    Modifier.weight(1f).clickable(open, role = Role.Button) { model.show(month) }
+                        .clearAndSetSemantics { contentDescription = "${Days.name(month)}, ${tally.good} of ${tally.all} days within budget" },
+                    Arrangement.spacedBy(6.dp),
+                ) {
+                    Label(Days.name(month).take(3) + count)
+                    // A column is a week, Monday at the top.
+                    Canvas(Modifier.size(69.dp, 81.dp)) {
+                        val blanks = month.atDay(1).dayOfWeek.value - 1
+                        month.dates().forEachIndexed { i, day ->
+                            val heat = ledger.heat(day, today)
+                            val side = 9.dp.toPx()
+                            val at = Offset((i + blanks) / 7 * 12.dp.toPx(), (i + blanks) % 7 * 12.dp.toPx())
+                            val line = 1.dp.toPx()
+                            if (heat == Heat.EMPTY) drawRoundRect(heat.shade, at + Offset(line / 2, line / 2), Size(side - line, side - line), CornerRadius(2.dp.toPx()), Stroke(line))
+                            else drawRoundRect(heat.shade, at, Size(side, side), CornerRadius(2.dp.toPx()))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BudgetScreen(model: MoneyViewModel) = Page(error = model.ui.error, foot = {
+    SideLink("Cancel", onClick = model::back)
+    Go("Save", model::saveBudget)
+}) {
+    val form = model.ui.budget
+    Title("Daily budget", "Food, travel, small buys. Not bills.")
+    BigAmount(form.base, { model.setBudget(form.copy(base = it)) }, "Budget on most days")
+    Column {
+        Label("Tap any day that\u2019s different")
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+            DayOfWeek.entries.forEach { d ->
+                val on = d.value in form.days
+                WeekdayDot(Days.name(d).take(1), Days.name(d), on) {
+                    model.setBudget(form.copy(days = if (on) form.days - d.value else form.days + (d.value to "")))
+                }
+            }
+        }
+        form.days.toSortedMap().forEach { (d, amount) ->
+            FieldRow(Days.name(DayOfWeek.of(d)), amount, { model.setBudget(form.copy(days = form.days + (d to it))) }, money = true)
+        }
+    }
+    FieldRow("Fun, per month", form.forFun, { model.setBudget(form.copy(forFun = it)) }, "Optional", money = true)
+    if (model.ledger.budgets.isNotEmpty()) Label("Past days keep their colour.")
 }
 
 // Forms
 
 @Composable
 private fun DeleteLink(model: MoneyViewModel, onDelete: () -> Unit) =
-    Link(if (model.ui.sure) "Tap again to delete" else "Delete", Ink.bad, onDelete)
-
-private val typeNames = listOf(
-    listOf(EntryType.OUT to "Went out", EntryType.IN to "Came in"),
-    listOf(EntryType.LOAN to "Loan repaid", EntryType.MOVE to "Moved"),
-)
+    Link(if (model.ui.sure) "Tap again to delete" else "Delete", color = Ink.bad, onClick = onDelete)
 
 @Composable
-private fun EntryScreen(model: MoneyViewModel) = Page(foot = {
-    FormFoot(model.ui.error, "Cancel", model::back, "Save", model::saveEntry)
+private fun EntryScreen(model: MoneyViewModel) = Page(20.dp, model.ui.error, {
+    SideLink("Cancel", onClick = model::back)
+    Go("Save", model::saveEntry)
 }) {
     val form = model.ui.entry
     val ledger = model.ledger
     val moved = form.type == EntryType.MOVE
+    var open by rememberSaveable { mutableStateOf("") }
     fun names(picked: Long?, show: (Account) -> Boolean) =
         ledger.accounts.filter { show(it) || it.id == picked }.map { it.id to it.name }
 
-    Title(if (form.id == 0L) "Add" else "Change entry")
-    Field(form.amount, { model.setEntry(form.copy(amount = it)) }, label = "How much?", money = true, big = true)
-    Group {
-        Label("What happened?")
-        Column(Modifier.selectableGroup(), Arrangement.spacedBy(8.dp)) {
-            typeNames.forEach { pair ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    pair.forEach { (type, name) -> Choice(name, form.type == type, Modifier.weight(1f)) { model.setType(type) } }
-                }
+    BigAmount(form.amount, { model.setEntry(form.copy(amount = it)) }, "Amount", start = form.id == 0L && form.amount.isEmpty())
+    Column {
+        Choices(listOf(EntryType.OUT to "Went out", EntryType.IN to "Came in", EntryType.LOAN to "Loan repaid", EntryType.MOVE to "Moved"), form.type) { model.setType(it) }
+        if (moved) Label("Card bill, SIP, savings, bank to bank")
+        if (form.type == EntryType.OUT) Choices(SpendGroup.entries.map { it to it.label }, form.group) { model.setEntry(form.copy(group = it)) }
+    }
+    Column {
+        @Composable
+        fun pick(label: String, options: List<Pair<Long, String>>, picked: Long?, onPick: (Long) -> Unit) {
+            val name = options.find { it.first == picked }?.second
+            ListRow(label, name ?: "Choose", color = Ink.label, endColor = if (name == null) Ink.gold else Ink.text) { open = if (open == label) "" else label }
+            if (open == label) Choices(options, picked, end = true, gold = true) {
+                open = ""
+                onPick(it)
             }
         }
-        Label(
-            when (form.type) {
-                EntryType.OUT -> "You spent it."
-                EntryType.IN -> "Salary, freelance, a gift."
-                EntryType.LOAN -> "You paid back part of a loan."
-                else -> "Still yours: card bill, SIP, savings, one bank to another."
-            },
-        )
+        if (form.type == EntryType.LOAN) {
+            pick("Loan", ledger.loans.filter { it.id == form.loan || ledger.left(it) > 0 }.map { it.id to it.name }, form.loan) { model.setEntry(form.copy(loan = it)) }
+        }
+        if (form.type != EntryType.IN) {
+            pick("From", names(form.from) { moved || it.kind != AccountKind.INVESTMENT }, form.from) {
+                model.setEntry(form.copy(from = it, to = form.to.takeIf { to -> to != it }))
+            }
+        }
+        if (form.type == EntryType.IN || moved) {
+            pick("To", if (moved) names(null) { it.id != form.from } else names(form.to) { it.kind == AccountKind.BANK }, form.to) { model.setEntry(form.copy(to = it)) }
+        }
+        DayRow(form.day, ledger.since, model.today, open == "Day", { open = if (open == "Day") "" else "Day" }) {
+            open = ""
+            model.setEntry(form.copy(day = it))
+        }
+        FieldRow("Note", form.note, { model.setEntry(form.copy(note = it)) }, "Optional", quiet = true)
     }
-    if (form.type == EntryType.OUT) {
-        Choices("What kind?", SpendGroup.entries.map { it to it.label }, form.group) { model.setEntry(form.copy(group = it)) }
-    }
-    if (form.type == EntryType.LOAN) {
-        val loans = ledger.loans.filter { it.id == form.loan || ledger.left(it) > 0 }.map { it.id to it.name }
-        if (loans.isEmpty()) Message("There is no loan to repay. Add one on the Loans page.")
-        else Choices("Which loan?", loans, form.loan) { model.setEntry(form.copy(loan = it)) }
-    }
-    if (form.type != EntryType.IN) {
-        Choices(if (moved) "From" else "Paid from", names(form.from) { moved || it.kind != AccountKind.INVESTMENT }, form.from) {
-            model.setEntry(form.copy(from = it, to = form.to.takeIf { to -> to != it }))
+    ledger.preview(model.draft, model.today)?.let {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ledger.heatAfter(model.draft, model.today)?.let { heat -> DaySquare(heat, Modifier.padding(top = 6.dp).size(10.dp)) }
+            Quiet(it)
         }
     }
-    if (form.type == EntryType.IN || moved) {
-        Choices(
-            if (moved) "To" else "Into",
-            if (moved) names(null) { it.id != form.from } else names(form.to) { it.kind == AccountKind.BANK },
-            form.to,
-        ) { model.setEntry(form.copy(to = it)) }
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Field(form.note, { model.setEntry(form.copy(note = it)) }, Modifier.weight(1f), label = "Note, if you want", hint = "Lunch, rent, salary")
-        DayField(form.day, ledger.since, model.today, Modifier.width(130.dp)) { model.setEntry(form.copy(day = it)) }
-    }
-    ledger.preview(model.draft, model.today)?.let { Message(it) }
     if (form.id != 0L) DeleteLink(model, model::deleteEntry)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DayField(day: Long, since: LocalDate, today: LocalDate, modifier: Modifier, onPick: (Long) -> Unit) {
-    var open by rememberSaveable { mutableStateOf(false) }
+private fun DayRow(day: Long, since: LocalDate, today: LocalDate, open: Boolean, onOpen: () -> Unit, onPick: (Long) -> Unit) {
+    var calendar by rememberSaveable { mutableStateOf(false) }
     val shown = LocalDate.ofEpochDay(day)
-    val text = if (shown == today) "Today" else Days.show(shown, today)
-    Column(modifier, Arrangement.spacedBy(6.dp)) {
-        Label("Day", Modifier.clearAndSetSemantics {})
-        FieldBox(48.dp, Modifier.clickable(role = Role.Button) { open = true }.semantics(mergeDescendants = true) { contentDescription = "Day" }) { Body(text) }
+    val now = today.toEpochDay()
+    ListRow("Day", if (shown == today) "Today" else Days.show(shown, today), color = Ink.label, endColor = Ink.text, onClick = onOpen)
+    if (open) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp, Alignment.End)) {
+        Choice("Today", day == now, gold = true) { onPick(now) }
+        if (today > since) Choice("Yesterday", day == now - 1, gold = true) { onPick(now - 1) }
+        SideLink("Another day") { calendar = true }
     }
-    if (!open) return
+    if (!calendar) return
     val state = rememberDatePickerState(
         initialSelectedDateMillis = day * DAY_MILLIS,
         yearRange = minOf(since.year, shown.year)..maxOf(today.year, shown.year),
@@ -399,102 +557,83 @@ private fun DayField(day: Long, since: LocalDate, today: LocalDate, modifier: Mo
         },
     )
     DatePickerDialog(
-        onDismissRequest = { open = false },
+        onDismissRequest = { calendar = false },
         confirmButton = {
             TextButton({
+                calendar = false
                 state.selectedDateMillis?.let { onPick(it / DAY_MILLIS) }
-                open = false
             }) { Text("OK") }
         },
-        dismissButton = { TextButton({ open = false }) { Text("Cancel") } },
+        dismissButton = { TextButton({ calendar = false }) { Text("Cancel") } },
     ) { DatePicker(state, showModeToggle = false) }
 }
 
 @Composable
-private fun LoanScreen(model: MoneyViewModel) = Page(foot = {
-    FormFoot(model.ui.error, "Cancel", model::back, "Save loan", model::saveLoan)
+private fun LoanScreen(model: MoneyViewModel) = Page(error = model.ui.error, foot = {
+    SideLink("Cancel", onClick = model::back)
+    Go("Save", model::saveLoan)
 }) {
     val form = model.ui.loan
     val ledger = model.ledger
     val repaid = model.loanRepaid
     Title(if (form.id == 0L) "Add a loan" else "Edit loan")
-    Field(form.name, { model.setLoan(form.copy(name = it)) }, label = "Who do you owe?", hint = "Name of person or bank")
-    Field(form.total, { model.setLoan(form.copy(total = it)) }, label = "How much in total?", money = true)
-    Field(
-        form.paid, { model.setLoan(form.copy(paid = it)) },
-        label = if (repaid > 0) "Paid back before you used this app?" else "Already paid back?", money = true,
-    )
-    val banks = ledger.accounts.filter { it.kind == AccountKind.BANK }.map { it.id to "Yes, into ${it.name}" }
-    Choices("Did you get this money just now?", listOf<Pair<Long, String>>(0L to "No, it is older") + banks, form.into ?: 0L) {
-        model.setLoan(form.copy(into = it.takeIf { id -> id != 0L }))
+    Column {
+        FieldRow("Who", form.name, { model.setLoan(form.copy(name = it)) }, "Person or bank")
+        FieldRow("Total", form.total, { model.setLoan(form.copy(total = it)) }, money = true)
+        FieldRow(if (repaid > 0) "Paid before this app" else "Already paid", form.paid, { model.setLoan(form.copy(paid = it)) }, money = true)
+        Body("Got this money today?", Modifier.padding(top = 12.dp))
+        val banks = ledger.accounts.filter { it.kind == AccountKind.BANK }.map { it.id to "Into ${it.name}" }
+        Choices(listOf<Pair<Long, String>>(0L to "No") + banks, form.into ?: 0L) { model.setLoan(form.copy(into = it.takeIf { id -> id != 0L })) }
     }
     val total = Rupees.read(form.total)
     val left = model.loanLeft
-    val into = ledger.account(form.into)?.let {
-        " ${it.name} goes up by ${Rupees.show(total)}. It is not counted as money you earned."
-    }.orEmpty()
-    Message(
-        when {
-            total == 0L -> "The app works out what is left."
-            left < 0 -> "Paid back is more than the total."
-            else -> "${Rupees.show(left)} left to pay back.$into"
-        },
-    )
+    val into = ledger.account(form.into)?.let { " ${it.name} goes up by ${Rupees.show(total)}. Not counted as income." }.orEmpty()
+    if (total > 0) Quiet(if (left < 0) "Paid back is more than the total." else "${Rupees.show(left)} left to pay back.$into")
     if (form.id != 0L) {
-        if (repaid == 0L) DeleteLink(model, model::deleteLoan)
-        else Label("To delete this loan, first delete its repayments in All entries.")
+        if (repaid == 0L) DeleteLink(model, model::deleteLoan) else Label("To delete it, delete its repayments first.")
     }
 }
 
 @Composable
-private fun FixScreen(model: MoneyViewModel) = Page(foot = {
-    FormFoot(model.ui.error, "Cancel", model::back, "Save", model::saveFix)
+private fun FixScreen(model: MoneyViewModel) = Page(error = model.ui.error, foot = {
+    SideLink("Cancel", onClick = model::back)
+    Go("Save", model::saveFix)
 }) {
     val form = model.ui.fix
     val account = model.ledger.account(form.id)
-    Title(if (account == null) "Add account or investment" else "Fix ${account.name}")
-    if (account == null) {
-        val kinds = listOf(
-            AccountKind.BANK to "Bank or cash", AccountKind.INVESTMENT to "Investment or savings", AccountKind.CARD to "Credit card",
-        )
-        Choices("What is it?", kinds, form.kind) { model.setFix(form.copy(kind = it)) }
+    val ask = when (form.kind) {
+        AccountKind.CARD -> "Owed on it now"
+        AccountKind.INVESTMENT -> "Worth now"
+        AccountKind.BANK -> "What the bank shows now"
     }
-    Field(form.name, { model.setFix(form.copy(name = it)) }, label = "Name", hint = "Name")
-    Field(
-        form.amount, { model.setFix(form.copy(amount = it, amountTyped = true)) }, money = true, big = true,
-        label = when (form.kind) {
-            AccountKind.CARD -> "How much do you owe on it now?"
-            AccountKind.INVESTMENT -> "What is it worth now?"
-            AccountKind.BANK -> "What does the bank show now?"
-        },
-    )
+    Title(account?.name ?: "New account", ask)
+    BigAmount(form.amount, { model.setFix(form.copy(amount = it, amountTyped = true)) }, ask)
+    Column {
+        if (account == null) {
+            val kinds = listOf(AccountKind.BANK to "Bank or cash", AccountKind.INVESTMENT to "Savings", AccountKind.CARD to "Card")
+            Choices(kinds, form.kind) { model.setFix(form.copy(kind = it)) }
+        }
+        FieldRow("Name", form.name, { model.setFix(form.copy(name = it)) }, "Name", quiet = true)
+    }
     val gap = model.fixGap
-    Message(
+    Quiet(
         when {
-            account == null -> "This is its starting amount. It is not counted as money you earned or spent."
-            !form.amountTyped || form.amount.isBlank() ->
-                "The app has ${Ledger.balanceText(account, model.ledger.balance(account.id))}. If that is wrong, type the right amount."
-            gap == 0L -> "This matches the app. Nothing to fix."
-            form.kind == AccountKind.INVESTMENT ->
-                "Value changed by ${Rupees.signed(gap)}. It changes your net worth, but is not counted as earned or spent."
-            else -> "The app has ${Ledger.balanceText(account, model.ledger.balance(account.id))}. The ${Rupees.show(abs(gap))} " +
-                "difference will be added as money that ${if (gap > 0) "came in" else "went out"}. " +
-                "If you remember what it was, tap Cancel and add that instead."
+            account == null -> "Not counted as earned or spent."
+            form.amount.isBlank() -> "The app has ${Ledger.balanceText(account, model.ledger.balance(account.id))}. Type the right amount."
+            gap == 0L -> "Matches the app."
+            form.kind == AccountKind.INVESTMENT -> "Changed by ${Rupees.signed(gap)}. Not counted as earned or spent."
+            else -> "${Rupees.show(abs(gap))} will be added as money ${if (gap > 0) "in" else "out"}. Remember what it was? Cancel and add that instead."
         },
     )
     if (model.canDeleteAccount) DeleteLink(model, model::deleteAccount)
 }
 
 @Composable
-private fun ValueScreen(model: MoneyViewModel) = Page(foot = {
-    Problem(model.ui.error)
-    SideButton("Back", Modifier.fillMaxWidth()) { model.back() }
-}) {
+private fun ValueScreen(model: MoneyViewModel) = Page(error = model.ui.error, foot = { SideLink("Back", onClick = model::back) }) {
     val e = model.ledger.entries.find { it.id == model.ui.viewing } ?: return@Page
-    Title("${model.ledger.account(e.to)?.name.orEmpty()} value changed")
-    Message(
-        "${if (e.amount > 0) "Up" else "Down"} ${Rupees.show(abs(e.amount))} on ${Days.show(e.date, model.today)}. " +
-            "Deleting this puts the old value back.",
+    Title(
+        "${model.ledger.account(e.to)?.name.orEmpty()} value changed",
+        "${if (e.amount > 0) "Up" else "Down"} ${Rupees.show(abs(e.amount))} on ${Days.show(e.date, model.today)}. Deleting this puts the old value back.",
     )
     DeleteLink(model, model::deleteEntry)
 }
@@ -504,38 +643,31 @@ private fun SheetScreen(model: MoneyViewModel) {
     val sheet by model.sheet.state.collectAsStateWithLifecycle()
     val sending by model.sheet.sending.collectAsStateWithLifecycle()
     val on = sheet.url != null
-    Page(foot = {
-        if (on) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SideButton("Back", Modifier.width(100.dp)) { model.back() }
-                MainButton(if (sending) "Sending\u2026" else "Send now", Modifier.weight(1f)) { model.sheet.send(evenIfSame = true) }
-            }
-        } else FormFoot(model.ui.error, "Back", model::back, "Connect", model::connect)
+    Page(error = model.ui.error, foot = {
+        SideLink("Back", onClick = model::back)
+        if (on) Go(if (sending) "Sending\u2026" else "Send now") { model.sheet.send(evenIfSame = true) } else Go("Connect", model::connect)
     }) {
-        Group {
-            Title("Google Sheet")
-            Label("The app fills in your sheet each time you save. Changes made in the sheet don\u2019t come back to the app.")
-        }
+        Title("Google Sheet", "The app fills in your sheet each time you save. Changes made in the sheet don\u2019t come back to the app.")
         if (!on) {
-            Field(model.ui.link, model::setLink, label = "Paste the link from the sheet\u2019s script", hint = "https://script.google.com/\u2026", link = true)
+            Column {
+                Label("Link from the sheet\u2019s script")
+                Input(model.ui.link, model::setLink, "Link from the sheet\u2019s script", Modifier.fillMaxWidth(), "https://script.google.com/\u2026", link = true)
+            }
             return@Page
         }
-        if (sheet.error != null) Problem(sheet.error)
-        sheet.sentAt?.let { Body("Last updated $it") }
+        sheet.error?.let { Problem(it) }
         if (sheet.checks.isNotEmpty()) Column {
-            Body("Does it match?", bold = true)
+            Label("Last updated ${sheet.sentAt}")
             sheet.checks.forEach { c ->
-                ListRow(
-                    c.name, if (c.app == c.sheet) "Match" else "Off by ${Rupees.show(abs(c.app - c.sheet))}",
-                    "App ${Rupees.show(c.app)}, sheet ${Rupees.show(c.sheet)}",
-                )
+                if (c.app == c.sheet) ListRow(c.name, "${Rupees.show(c.app)}, match")
+                else ListRow(c.name, "App ${Rupees.show(c.app)}, sheet ${Rupees.show(c.sheet)}", endColor = Ink.bad)
             }
         }
-        if (sheet.skipped.isNotEmpty()) Group {
-            Body("The sheet has no column for these", bold = true)
+        if (sheet.skipped.isNotEmpty()) Column {
+            Body("The sheet has no column for these")
             sheet.skipped.forEach { Label(it) }
         }
-        Link(if (model.ui.sure) "Tap again to disconnect" else "Disconnect", Ink.bad) { model.disconnect() }
+        Link(if (model.ui.sure) "Tap again to disconnect" else "Disconnect", color = Ink.bad) { model.disconnect() }
     }
 }
 
@@ -551,28 +683,22 @@ private fun NudgeScreen(model: MoneyViewModel, nudge: Nudge) {
         if (!allowed) openSettings(Settings.ACTION_APP_NOTIFICATION_SETTINGS, app = true)
     }
     Page(foot = {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SideButton("Back", Modifier.width(100.dp)) { model.back() }
-            val wide = Modifier.weight(1f)
-            when {
-                !nudge.wanted -> MainButton("Turn on", wide) { nudge.want(true) }
-                !nudge.canNotify -> MainButton("Allow notifications", wide) {
-                    if (Build.VERSION.SDK_INT >= 33) askToNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    else openSettings(Settings.ACTION_APP_NOTIFICATION_SETTINGS, app = true)
-                }
-                !nudge.canSee -> MainButton("Allow usage access", wide) { openSettings(Settings.ACTION_USAGE_ACCESS_SETTINGS, app = false) }
-                else -> SideButton("Turn off", wide) { nudge.want(false) }
+        SideLink("Back", onClick = model::back)
+        when {
+            !nudge.wanted -> Go("Turn on") { nudge.want(true) }
+            !nudge.canNotify -> Go("Allow notifications") {
+                if (Build.VERSION.SDK_INT >= 33) askToNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+                else openSettings(Settings.ACTION_APP_NOTIFICATION_SETTINGS, app = true)
             }
+            !nudge.canSee -> Go("Allow usage access") { openSettings(Settings.ACTION_USAGE_ACCESS_SETTINGS, app = false) }
+            else -> SideLink("Turn off") { nudge.want(false) }
         }
     }) {
-        Group {
-            Title("Payment nudge")
-            Label("8 seconds after you open Google Pay, PhonePe or Slice, a notification asks if you made a payment. Tap it to enter the payment.")
-        }
+        Title("Payment nudge", "8 seconds after you open Google Pay, PhonePe or Slice, a notification asks if you made a payment. Tap it to enter the payment.")
         when {
             !nudge.wanted -> Body("Off")
             !nudge.canNotify -> Body("It needs to be allowed to show notifications.")
-            !nudge.canSee -> Group {
+            !nudge.canSee -> Column {
                 Body("It needs usage access, to see when a payment app opens.")
                 Label("Choose Money V1 in the list and switch it on. It shows which app is open, never what you do in it.")
             }

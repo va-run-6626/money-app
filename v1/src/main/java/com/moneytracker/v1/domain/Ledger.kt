@@ -5,9 +5,11 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.util.Locale
 
 enum class AccountKind { BANK, INVESTMENT, CARD }
@@ -70,10 +72,12 @@ data class Entry(
     val addedAt: Long = 0,
     /** Only means something for [EntryType.OUT]. */
     @ColumnInfo(name = "grp", defaultValue = "DAILY") val group: SpendGroup = SpendGroup.DAILY,
-)
+) {
+    val isDaily: Boolean get() = type == EntryType.OUT && group == SpendGroup.DAILY
+}
 
 /** One line in a list of entries. Exactly one of [entry] and [borrowed] is set. */
-data class Row(val title: String, val sub: String, val amount: String, val entry: Entry?, val borrowed: Loan?)
+data class Row(val title: String, val date: LocalDate, val amount: String, val entry: Entry?, val borrowed: Loan?)
 
 /**
  * Everything the app knows, and everything it works out from that. Only what was typed is stored;
@@ -85,7 +89,14 @@ data class Ledger(
     val accounts: List<Account> = emptyList(),
     val loans: List<Loan> = emptyList(),
     val entries: List<Entry> = emptyList(),
+    val budgets: List<Budget> = emptyList(),
+    val quiet: Set<LocalDate> = emptySet(),
 ) {
+    /** What was spent on each day out of the daily budget. A day with no such entry is not in it. */
+    val daily: Map<LocalDate, Long> by lazy {
+        entries.filter { it.isDaily }.groupBy { it.date }.mapValues { (_, es) -> es.sumOf { it.amount } }
+    }
+
     fun account(id: Long?): Account? = accounts.find { it.id == id }
     fun loan(id: Long?): Loan? = loans.find { it.id == id }
 
@@ -137,48 +148,52 @@ data class Ledger(
     fun preview(e: Entry, today: LocalDate): String? {
         if (problem(e, today) != null) return null
         val after = without(e.id).let { it.copy(entries = it.entries + e) }
-        val lines = listOfNotNull(account(e.from), account(e.to))
-            .map { "${it.name} will be ${balanceText(it, after.balance(it.id))}." }.toMutableList()
-        loan(e.loan)?.let { lines += "You will still owe ${it.name} ${Rupees.show(after.left(it))}." }
-        lines += when (e.type) {
-            EntryType.IN -> "Net worth goes up by ${Rupees.show(e.amount)}."
-            EntryType.OUT -> "Net worth goes down by ${Rupees.show(e.amount)}."
-            else -> "Net worth stays the same."
+        val lines = mutableListOf(
+            listOfNotNull(account(e.from), account(e.to)).joinToString { "${it.name} ${balanceText(it, after.balance(it.id))}" } + " after this.",
+        )
+        if (e.type == EntryType.MOVE) lines += "Net worth stays the same."
+        loan(e.loan)?.let { lines += "${Rupees.show(after.left(it))} left to ${it.name}." }
+        val budget = budgetOn(e.date)
+        if (e.isDaily && budget != null) {
+            val day = if (e.date == today) "Today" else Days.show(e.date, today)
+            lines += "$day ${Rupees.show(after.daily.getValue(e.date))} of ${Rupees.show(budget.on(e.date))}."
+        }
+        if (e.type == EntryType.OUT && e.group == SpendGroup.FUN) {
+            val month = after.funIn(YearMonth.from(e.date))
+            lines += "Fun ${Rupees.show(month.used)}${if (month.free > 0) " of ${Rupees.show(month.free)}" else ""} this month."
         }
         return lines.joinToString(" ")
     }
 
+    /** The colour [e]'s day will have once it is saved, when it is one that colours the day. */
+    fun heatAfter(e: Entry, today: LocalDate): Heat? =
+        if (!e.isDaily || problem(e, today) != null) null
+        else without(e.id).let { it.copy(entries = it.entries + e) }.heat(e.date, today).takeIf { it.counts }
+
     /** Every entry and every loan taken while using the app, newest first. */
-    fun rows(today: LocalDate): List<Row> {
-        val items = entries.map { Triple(it.date, it.addedAt, row(it, today)) } +
-            loans.filter { it.into != null }.map { Triple(it.date, it.addedAt, row(it, today)) }
-        return items.sortedWith(compareByDescending<Triple<LocalDate, Long, Row>> { it.first }.thenByDescending { it.second })
-            .map { it.third }
+    val rows: List<Row> by lazy {
+        val items = entries.map { it.addedAt to row(it) } +
+            loans.filter { it.into != null }.map { it.addedAt to Row("Borrowed from ${it.name}", it.date, Rupees.show(it.total), null, it) }
+        items.sortedWith(compareByDescending<Pair<Long, Row>> { it.second.date }.thenByDescending { it.first }).map { it.second }
     }
 
-    private fun row(e: Entry, today: LocalDate): Row {
+    private fun row(e: Entry): Row {
         val from = account(e.from)?.name.orEmpty()
         val to = account(e.to)?.name.orEmpty()
-        val (title, sub) = when (e.type) {
-            EntryType.IN -> e.note.ifEmpty { "Came in" } to "into $to"
-            EntryType.OUT -> e.note.ifEmpty { "Went out" } to "from $from"
-            EntryType.LOAN -> "Repaid ${loan(e.loan)?.name.orEmpty()}" to "from $from"
-            EntryType.MOVE -> "$from to $to" to e.note.ifEmpty { "moved" }
-            EntryType.VALUE -> "$to value changed" to "not income or spending"
+        val title = when (e.type) {
+            EntryType.IN -> e.note.ifEmpty { "Came in" }
+            EntryType.OUT -> e.note.ifEmpty { "Went out" }
+            EntryType.LOAN -> "Repaid ${loan(e.loan)?.name.orEmpty()}"
+            EntryType.MOVE -> e.note.ifEmpty { "$from to $to" }
+            EntryType.VALUE -> "$to value changed"
         }
         val amount = when (e.type) {
             EntryType.IN, EntryType.VALUE -> Rupees.signed(e.amount)
             EntryType.OUT -> Rupees.show(-e.amount)
             else -> Rupees.show(e.amount)
         }
-        return Row(title, "${Days.show(e.date, today)}, $sub", amount, e, null)
+        return Row(title, e.date, amount, e, null)
     }
-
-    private fun row(l: Loan, today: LocalDate) = Row(
-        "Borrowed from ${l.name}",
-        "${Days.show(l.date, today)}, into ${account(l.into)?.name.orEmpty()}",
-        Rupees.show(l.total), null, l,
-    )
 
     companion object {
         fun balanceText(a: Account, balance: Long): String = when {
@@ -195,4 +210,9 @@ object Days {
 
     /** `20 January`, with the year only when it isn't this one. */
     fun show(day: LocalDate, today: LocalDate): String = day.format(if (day.year == today.year) short else long)
+
+    private val brief = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
+    fun name(day: DayOfWeek): String = day.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
+    fun name(month: YearMonth): String = month.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
+    fun brief(day: LocalDate): String = day.format(brief)
 }

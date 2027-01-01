@@ -8,6 +8,7 @@ import androidx.room.Delete
 import androidx.room.Entity
 import androidx.room.Insert
 import androidx.room.PrimaryKey
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -16,9 +17,12 @@ import androidx.room.TypeConverters
 import androidx.room.Update
 import androidx.room.withTransaction
 import com.moneytracker.v1.domain.Account
+import com.moneytracker.v1.domain.Budget
 import com.moneytracker.v1.domain.Entry
 import com.moneytracker.v1.domain.Ledger
 import com.moneytracker.v1.domain.Loan
+import com.moneytracker.v1.domain.QuietDay
+import java.time.DayOfWeek
 import java.time.LocalDate
 
 /** A single row, written when setup is finished. Until it exists the app shows setup. */
@@ -27,6 +31,9 @@ data class Start(@PrimaryKey val id: Int = 1, val date: LocalDate)
 
 class Converters {
     @TypeConverter fun toText(day: LocalDate?): String? = day?.toString()
+    @TypeConverter fun toText(days: Map<DayOfWeek, Long>): String = days.toSortedMap().entries.joinToString(",") { "${it.key.value}=${it.value}" }
+    @TypeConverter fun toDays(text: String): Map<DayOfWeek, Long> = text.split(",").filter { it.isNotEmpty() }
+        .associate { DayOfWeek.of(it.substringBefore("=").toInt()) to it.substringAfter("=").toLong() }
     @TypeConverter fun toDay(text: String?): LocalDate? = text?.let(LocalDate::parse)
 }
 
@@ -36,6 +43,8 @@ interface LedgerDao {
     @Query("SELECT * FROM accounts ORDER BY id") suspend fun accounts(): List<Account>
     @Query("SELECT * FROM loans ORDER BY id") suspend fun loans(): List<Loan>
     @Query("SELECT * FROM entries ORDER BY id") suspend fun entries(): List<Entry>
+    @Query("SELECT * FROM budgets") suspend fun budgets(): List<Budget>
+    @Query("SELECT date FROM quiet_days") suspend fun quietDays(): List<LocalDate>
 
     @Insert suspend fun add(start: Start)
     @Insert suspend fun add(account: Account): Long
@@ -47,9 +56,16 @@ interface LedgerDao {
     @Delete suspend fun remove(account: Account)
     @Delete suspend fun remove(loan: Loan)
     @Query("DELETE FROM entries WHERE id = :id") suspend fun removeEntry(id: Long)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun put(budget: Budget)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun put(day: QuietDay)
+    @Delete suspend fun remove(day: QuietDay)
 }
 
-@Database(entities = [Start::class, Account::class, Loan::class, Entry::class], version = 2, autoMigrations = [AutoMigration(1, 2)])
+@Database(
+    entities = [Start::class, Account::class, Loan::class, Entry::class, Budget::class, QuietDay::class],
+    version = 3,
+    autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3)],
+)
 @TypeConverters(Converters::class)
 abstract class MoneyDb : RoomDatabase() {
     abstract fun ledger(): LedgerDao
@@ -71,6 +87,6 @@ class Store(private val db: MoneyDb) {
     }
 
     private suspend fun load(): Ledger? = with(db.ledger()) {
-        start()?.let { Ledger(it.date, accounts(), loans(), entries()) }
+        start()?.let { Ledger(it.date, accounts(), loans(), entries(), budgets(), quietDays().toSet()) }
     }
 }

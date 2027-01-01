@@ -12,13 +12,20 @@ import com.moneytracker.v1.data.Start
 import com.moneytracker.v1.data.Store
 import com.moneytracker.v1.domain.Account
 import com.moneytracker.v1.domain.AccountKind
+import com.moneytracker.v1.domain.Budget
+import com.moneytracker.v1.domain.Days
 import com.moneytracker.v1.domain.Entry
 import com.moneytracker.v1.domain.EntryType
 import com.moneytracker.v1.domain.Ledger
 import com.moneytracker.v1.domain.Loan
+import com.moneytracker.v1.domain.QuietDay
 import com.moneytracker.v1.domain.Row
 import com.moneytracker.v1.domain.Rupees
+import com.moneytracker.v1.domain.SpendGroup
+import com.moneytracker.v1.domain.budgetOn
+import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.YearMonth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -102,7 +109,7 @@ class MoneyViewModel(
 
     fun back() = when (ui.screen) {
         Screen.SETUP_OWE -> go(Screen.SETUP_HAVE)
-        Screen.ENTRY, Screen.LOAN, Screen.FIX, Screen.VALUE, Screen.SHEET, Screen.NUDGE -> go(ui.from)
+        Screen.ENTRY, Screen.LOAN, Screen.FIX, Screen.VALUE, Screen.SHEET, Screen.NUDGE, Screen.BUDGET -> go(ui.from)
         else -> go(Screen.HOME)
     }
 
@@ -153,10 +160,10 @@ class MoneyViewModel(
         ledger.entries.lastOrNull { it.type == EntryType.OUT }?.from.takeIf { type == EntryType.OUT } ?: firstBank
     private val openLoan: Long? get() = ledger.loans.firstOrNull { ledger.left(it) > 0 }?.id
 
-    fun newEntry(type: EntryType = EntryType.OUT, loan: Long? = openLoan) {
+    fun newEntry(type: EntryType = EntryType.OUT, loan: Long? = openLoan, day: LocalDate? = null) {
         refreshDay()
         step {
-            copy(screen = Screen.ENTRY, from = screen, entry = EntryForm(type = type, from = usualFrom(type), loan = loan, day = today.toEpochDay()))
+            copy(screen = Screen.ENTRY, from = screen, entry = EntryForm(type = type, from = usualFrom(type), loan = loan, day = (day ?: today).toEpochDay()))
         }
     }
 
@@ -214,7 +221,7 @@ class MoneyViewModel(
     fun saveEntry() {
         val e = draft
         ledger.problem(e, today)?.let { return fail(it) }
-        save({ copy(screen = if (e.id == 0L) Screen.HOME else from, toast = "Saved.") }) {
+        save({ copy(screen = if (e.id == 0L && from != Screen.DAYS) Screen.HOME else from, toast = "Saved.") }) {
             if (e.id == 0L) add(e) else change(e)
         }
     }
@@ -308,7 +315,8 @@ class MoneyViewModel(
                     form.kind == AccountKind.INVESTMENT ->
                         add(Entry(type = EntryType.VALUE, amount = gap, to = old.id, date = day, addedAt = now))
                     gap > 0 -> add(Entry(type = EntryType.IN, amount = gap, to = old.id, note = "Correction", date = day, addedAt = now))
-                    else -> add(Entry(type = EntryType.OUT, amount = -gap, from = old.id, note = "Correction", date = day, addedAt = now))
+                    // As a bill, because it isn't known to be one day's spending.
+                    else -> add(Entry(type = EntryType.OUT, amount = -gap, from = old.id, note = "Correction", date = day, addedAt = now, group = SpendGroup.BILLS))
                 }
             }
         }
@@ -324,6 +332,48 @@ class MoneyViewModel(
     fun deleteAccount() = twice {
         val account = ledger.account(ui.fix.id) ?: return@twice
         save({ copy(screen = Screen.BALANCES, toast = "Deleted.") }) { remove(account) }
+    }
+
+    // The daily budget and the days it colours
+
+    fun openDays() {
+        refreshDay()
+        show(YearMonth.from(today))
+    }
+
+    /** Shows [month], with its latest day picked. */
+    fun show(month: YearMonth) = step {
+        val day = if (month == YearMonth.from(today)) today else month.atEndOfMonth()
+        copy(screen = Screen.DAYS, days = DaysView(month.atDay(1).toEpochDay(), day.toEpochDay()))
+    }
+
+    fun setDays(view: DaysView) = step { copy(days = view) }
+
+    fun setQuiet(day: LocalDate, quiet: Boolean) = save({ this }) { if (quiet) put(QuietDay(day)) else remove(QuietDay(day)) }
+
+    fun openBudget() = step {
+        val now = ledger.budgetOn(today)
+        copy(
+            screen = Screen.BUDGET, from = screen,
+            budget = if (now == null) BudgetForm() else BudgetForm(
+                Rupees.forField(now.base), now.days.entries.associate { it.key.value to Rupees.forField(it.value) },
+                if (now.forFun == 0L) "" else Rupees.forField(now.forFun),
+            ),
+        )
+    }
+
+    fun setBudget(form: BudgetForm) = step { copy(budget = form) }
+
+    fun saveBudget() {
+        val form = ui.budget
+        if (Rupees.read(form.base) == 0L) return fail("Type how much on most days.")
+        form.days.entries.find { it.value.isBlank() }?.let {
+            return fail("Type an amount for ${Days.name(DayOfWeek.of(it.key))}, or tap it again to remove it.")
+        }
+        // The first budget colours every day since the start. A later one leaves the past alone.
+        val from = if (ledger.budgets.isEmpty()) ledger.since else clock()
+        val budget = Budget(from, Rupees.read(form.base), form.days.entries.associate { DayOfWeek.of(it.key) to Rupees.read(it.value) }, Rupees.read(form.forFun))
+        save({ copy(screen = this.from, toast = "Saved.") }) { put(budget) }
     }
 
     // The Google Sheet

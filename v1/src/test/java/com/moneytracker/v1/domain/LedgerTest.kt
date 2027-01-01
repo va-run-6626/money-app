@@ -68,7 +68,7 @@ class LedgerTest {
         assertEquals(rs(11950), after.balance(2))
         assertEquals(sample.netWorth, after.netWorth)
         assertEquals(sample.gain, after.gain)
-        assertEquals("Borrowed from Lender C", after.rows(today).first().title)
+        assertEquals("Borrowed from Lender C", after.rows.first().title)
         assertTrue(after.isUsed(2))
     }
 
@@ -94,23 +94,23 @@ class LedgerTest {
 
     @Test fun `previews what will change`() {
         assertEquals(
-            "Card will be \u20B9290 owed. Net worth goes down by \u20B9170.",
+            "Card \u20B9290 owed after this.",
             sample.preview(Entry(type = EntryType.OUT, amount = rs(170), from = 5, date = today), today),
         )
         assertEquals(
-            "Bank will be \u20B912,000. You will still owe Lender A \u20B986,000. Net worth stays the same.",
+            "Bank \u20B912,000 after this. \u20B986,000 left to Lender A.",
             sample.preview(Entry(type = EntryType.LOAN, amount = rs(7000), from = 1, loan = 6, date = today), today),
         )
         // Changing an entry replaces it; it is not added a second time.
         assertEquals(
-            "Wallet will be \u20B99,000. Net worth goes down by \u20B950.",
+            "Wallet \u20B99,000 after this.",
             sample.preview(sample.entries.last().copy(amount = rs(50)), today),
         )
     }
 
     @Test fun `lists newest first, and shows the year only for another year`() {
-        assertEquals(listOf("Lunch", "Metro", "Groceries"), sample.rows(today).take(3).map { it.title })
-        assertEquals("20 January, from Wallet", sample.rows(today).first().sub)
-        assertEquals("20 January 2027, from Wallet", sample.rows(today.plusYears(1)).first().sub)
+        assertEquals(listOf("Lunch", "Metro", "Groceries"), sample.rows.take(3).map { it.title })
+        assertEquals("20 January", Days.show(today, today))
+        assertEquals("20 January 2027", Days.show(today, today.plusYears(1)))
     }
 }

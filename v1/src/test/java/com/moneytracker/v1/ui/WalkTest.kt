@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
@@ -71,7 +72,7 @@ class WalkTest {
             .allowMainThreadQueries().build()
         model = MoneyViewModel(Store(db), kept, sheet(), { day })
         compose.setContent { MoneyApp(model, nudge) }
-        see("What do you have right now?")
+        see("What you have")
     }
 
     private val posted = mutableListOf<String>()
@@ -93,6 +94,15 @@ class WalkTest {
         node.performClick()
         compose.waitForIdle()
     }
+    private fun gone(text: String) =
+        compose.waitUntil(5_000) { ShadowLooper.idleMainLooper(); compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isEmpty() }
+    private fun add() {
+        compose.onNodeWithContentDescription("Add").performClick()
+        compose.waitForIdle()
+    }
+    /** Opens one of the form's choices and picks from it. */
+    private fun pick(what: String, name: String) { tap(what); tap(name) }
+    private fun day(of: String) = compose.onNodeWithContentDescription(of, substring = true).also { runCatching { it.performScrollTo() } }
     private fun type(field: String, text: String, nth: Int = 0) {
         compose.onAllNodes(hasContentDescription(field) and hasSetTextAction())[nth].performScrollTo().performTextReplacement(text)
         compose.waitForIdle()
@@ -117,15 +127,15 @@ class WalkTest {
         type("Amount for EPF", "30000")
         picture("01-setup-have")
         see("\u20B979,500")
-        tap("Next: what you owe")
+        tap("Next")
         type("Amount for Slice card", "5000")
-        type("Who do you owe?", "Lender A")
-        type("How much in total?", "120000")
-        type("Already paid back?", "20000")
+        type("Who", "Lender A")
+        type("Total", "120000")
+        type("Already paid", "20000")
         picture("02-setup-owe")
         see("\u2212\u20B925,500")
         tap("Finish")
-        see("This is your starting point.")
+        see("Your starting point")
         picture("03-first-day")
     }
 
@@ -133,32 +143,32 @@ class WalkTest {
         setUp()
         day = LocalDate.of(2027, 1, 17)
 
-        tap("+ Add"); tap("Came in"); type("How much?", "40000"); type("Note, if you want", "Salary")
-        see("SBI will be \u20B948,000. Net worth goes up by \u20B940,000.")
+        add(); tap("Came in"); type("Amount", "40000"); type("Note", "Salary")
+        see("SBI \u20B948,000 after this.")
         tap("Save"); see("Saved.")
 
-        tap("+ Add"); type("How much?", "170"); type("Note, if you want", "Dinner"); tap("Slice card")
-        see("Slice card will be \u20B95,170 owed.")
+        add(); type("Amount", "170"); type("Note", "Dinner"); pick("From", "Slice card")
+        see("Slice card \u20B95,170 owed after this.")
         picture("04-add")
-        tap("Save"); see("Up \u20B939,830 since 2 January")
+        tap("Save"); see("+\u20B939,830 since 2 Jan")
 
-        tap("+ Add"); tap("Moved"); type("How much?", "5170")
-        tap("Slice card"); picture("05-moved")
-        see("Slice card will be \u20B90 owed. Net worth stays the same.")
+        add(); tap("Moved"); type("Amount", "5170")
+        pick("To", "Slice card"); picture("05-moved")
+        see("SBI \u20B942,830, Slice card \u20B90 owed after this. Net worth stays the same.")
         tap("Save"); see("Saved.")
 
-        tap("Loans"); tap("I repaid some"); type("How much?", "7000")
-        see("You will still owe Lender A \u20B993,000.")
-        picture("06-repay"); tap("Save"); see("\u20B927,000 of \u20B91,20,000 cleared")
+        tap("Loans"); tap("Repay"); type("Amount", "7000")
+        see("\u20B993,000 left to Lender A.")
+        picture("06-repay"); tap("Save"); see("\u20B927,000 of \u20B91,20,000")
 
         tap("Balances"); picture("07-balances"); tap("Groww")
-        type("What is it worth now?", "39750"); see("Value changed by \u2212\u20B9250"); picture("08-fix"); tap("Save")
-        tap("Home"); see("Investments moved \u2212\u20B9250"); picture("09-home")
+        type("Worth now", "39750"); see("Changed by \u2212\u20B9250"); picture("08-fix"); tap("Save")
+        tap("Home"); see("Market \u2212\u20B9250"); picture("09-home")
 
-        tap("See all"); picture("10-entries"); tap("Dinner"); type("How much?", "200"); picture("11-change"); tap("Save")
-        tap("Back to Home"); see("Up \u20B939,800 since 2 January")
+        tap("All entries"); picture("10-entries"); tap("Dinner"); type("Amount", "200"); picture("11-change"); tap("Save")
+        tap("\u2039 Home"); see("+\u20B939,800 since 2 Jan")
 
-        tap("Loans"); picture("12-loans"); tap("Edit"); see("To delete this loan, first delete its repayments"); picture("13-loan")
+        tap("Loans"); picture("12-loans"); tap("Edit"); see("To delete it, delete its repayments first."); picture("13-loan")
         tap("Cancel")
 
         val ledger = stored()!!
@@ -169,7 +179,7 @@ class WalkTest {
 
     @Test fun `deleting takes two taps and puts the balance back`() {
         setUp()
-        tap("+ Add"); type("How much?", "100"); tap("Save"); see("Saved.")
+        add(); type("Amount", "100"); tap("Save"); see("Saved.")
         tap("Went out"); tap("Delete"); see("Tap again to delete")
         assertEquals(1, stored()!!.entries.size)
         tap("Tap again to delete"); see("Deleted.")
@@ -178,7 +188,7 @@ class WalkTest {
 
     @Test fun `tapping save twice stores one entry`() {
         setUp()
-        tap("+ Add"); type("How much?", "100")
+        add(); type("Amount", "100")
         compose.runOnUiThread { model.saveEntry(); model.saveEntry() }
         see("Saved.")
         assertEquals(1, stored()!!.entries.size)
@@ -186,7 +196,7 @@ class WalkTest {
 
     @Test fun `renaming an account changes no money, even below zero`() {
         setUp()
-        tap("+ Add"); type("How much?", "9000"); tap("SBI"); tap("Save"); see("Saved.")
+        add(); type("Amount", "9000"); pick("From", "SBI"); tap("Save"); see("Saved.")
         tap("Balances"); see("\u2212\u20B91,000"); tap("SBI"); type("Name", "Main bank"); tap("Save"); see("Main bank")
         assertEquals(1, stored()!!.entries.size)
         assertEquals("Main bank", stored()!!.accounts.first().name)
@@ -194,16 +204,16 @@ class WalkTest {
 
     @Test fun `a balance that is off becomes a correction`() {
         setUp()
-        tap("Balances"); tap("Slice card"); type("How much do you owe on it now?", "5200")
-        see("The \u20B9200 difference will be added as money that went out."); tap("Save"); see("\u20B95,200 owed")
+        tap("Balances"); tap("Slice card"); type("Owed on it now", "5200")
+        see("\u20B9200 will be added as money out."); tap("Save"); see("\u20B95,200 owed")
         assertEquals("Correction", stored()!!.entries.single().note)
         assertEquals(-200_00, stored()!!.gain)
     }
 
     @Test fun `borrowing into a bank shows in the list and can be undone`() {
         setUp()
-        tap("Loans"); tap("+ Add a loan"); type("Who do you owe?", "Lender B"); type("How much in total?", "3000")
-        tap("Yes, into Slice"); see("Slice goes up by \u20B93,000. It is not counted as money you earned."); tap("Save loan"); see("Loan saved.")
+        tap("Loans"); tap("+ Loan"); type("Who", "Lender B"); type("Total", "3000")
+        tap("Into Slice"); see("Slice goes up by \u20B93,000. Not counted as income."); tap("Save"); see("Loan saved.")
         assertEquals(-25_500_00, stored()!!.netWorth)
         tap("Home"); tap("Borrowed from Lender B"); tap("Delete"); tap("Tap again to delete"); see("Loan deleted.")
         assertEquals(1, stored()!!.loans.size)
@@ -216,16 +226,16 @@ class WalkTest {
         compose.waitUntil(5_000) { ShadowLooper.idleMainLooper(); again.ready }
         assertEquals("10", again.ui.setup.accounts.first().amount)
 
-        tap("Next: what you owe"); type("Who do you owe?", "Lender A"); tap("Finish")
+        tap("Next"); type("Who", "Lender A"); tap("Finish")
         see("Each loan needs a name and a total.")
-        type("How much in total?", "100"); type("Already paid back?", "200"); tap("Finish")
+        type("Total", "100"); type("Already paid", "200"); tap("Finish")
         see("Already paid is more than the total.")
         assertNull(stored())
     }
 
     @Test fun `a day before the start can not be saved`() {
         setUp()
-        tap("+ Add"); type("How much?", "5")
+        add(); type("Amount", "5")
         compose.runOnUiThread { model.setEntry(model.ui.entry.copy(day = LocalDate.of(2026, 12, 31).toEpochDay())) }
         tap("Save"); see("Pick 2 January or later.")
         assertEquals(0, stored()!!.entries.size)
@@ -233,8 +243,8 @@ class WalkTest {
 
     @Test fun `each field is named once, so a tap or a screen reader finds the box`() {
         setUp()
-        tap("+ Add")
-        for (name in listOf("How much?", "Note, if you want")) {
+        add()
+        for (name in listOf("Amount", "Note")) {
             compose.onAllNodes(hasText(name)).assertCountEquals(0)
             compose.onAllNodes(hasContentDescription(name)).assertCountEquals(1)
         }
@@ -243,7 +253,7 @@ class WalkTest {
     private val link = "https://script.google.com/macros/s/" + "a".repeat(40) + "/exec"
     private fun connect() {
         tap("Balances"); tap("Google Sheet")
-        type("Paste the link from the sheet\u2019s script", link); picture("14-sheet-connect"); tap("Connect")
+        type("Link from the sheet\u2019s script", link); picture("14-sheet-connect"); tap("Connect")
     }
 
     /** The app comes to the front, and whatever that sends has been sent. */
@@ -256,11 +266,11 @@ class WalkTest {
     @Test fun `once connected, each save reaches the sheet, and nothing is sent twice`() {
         setUp()
         assertEquals(0, posted.size)
-        connect(); see("Last updated"); see("Match"); picture("15-sheet")
+        connect(); see("Last updated"); see(", match"); picture("15-sheet")
         assertEquals(1, posted.size)
-        tap("Back"); tap("Home"); see("all match")
+        tap("Back"); see("All match"); tap("Home")
 
-        tap("+ Add"); type("How much?", "250"); tap("Fun"); picture("16-add-kind"); tap("Save"); see("Saved.")
+        add(); type("Amount", "250"); tap("Fun"); picture("16-add-kind"); tap("Save"); see("Saved.")
         compose.waitUntil(5_000) { ShadowLooper.idleMainLooper(); posted.size == 2 }
         assertEquals(SpendGroup.FUN, stored()!!.entries.single().group)
         assertTrue(posted.last(), posted.last().contains("\"group\":\"FUN\",\"amount\":25000"))
@@ -276,19 +286,19 @@ class WalkTest {
         setUp(); connect(); see("Last updated"); tap("Back"); tap("Home")
         val good = answer
         answer = { throw IOException() }
-        tap("+ Add"); type("How much?", "250"); tap("Save"); see("Sheet: not up to date")
+        add(); type("Amount", "250"); tap("Save"); see("Sheet: not up to date")
         assertEquals(1, stored()!!.entries.size)
         answer = good
-        open(); see("all match")
+        open(); gone("Sheet: not up to date")
         assertTrue(posted.last().contains("25000"))
     }
 
     @Test fun `a difference, a refusal and a wrong link are all said plainly`() {
         setUp()
-        tap("Balances"); tap("Google Sheet"); type("Paste the link from the sheet\u2019s script", "https://docs.google.com/x"); tap("Connect")
+        tap("Balances"); tap("Google Sheet"); type("Link from the sheet\u2019s script", "https://docs.google.com/x"); tap("Connect")
         see("That isn\u2019t the link."); assertEquals(0, posted.size)
         answer = { """{"ok":true,"checks":[{"name":"Slice","app":150000,"sheet":140000}],"skipped":["2027-01-02: Tea - 10, Cash"]}""" }
-        type("Paste the link from the sheet\u2019s script", link); tap("Connect"); see("Off by \u20B9100"); see("Tea - 10"); picture("18-sheet-off")
+        type("Link from the sheet\u2019s script", link); tap("Connect"); see("App \u20B91,500, sheet \u20B91,400"); see("Tea - 10"); picture("18-sheet-off")
         answer = { """{"ok":false,"error":"Nothing was changed."}""" }
         tap("Send now"); see("Nothing was changed.")
         answer = { "<html>Sign in</html>" }
@@ -309,7 +319,7 @@ class WalkTest {
         assertNull(shadowOf(app).nextStartedService)
         shadowOf(notes).setNotificationsEnabled(true)
         compose.runOnUiThread { nudge.refresh() }; see("Allow usage access")
-        tap("Back"); tap("Home"); see("Payment nudge: needs a permission")
+        tap("Back"); see("Needs a permission"); tap("Home"); see("Payment nudge needs a permission")
         usage(AppOpsManager.MODE_ALLOWED)
         compose.runOnUiThread { nudge.refresh() }
         assertEquals(WatchService::class.java.name, shadowOf(app).nextStartedService.component!!.className)
@@ -321,9 +331,41 @@ class WalkTest {
         assertEquals(MainActivity.ADD, shadowOf(note.contentIntent).savedIntent.action)
 
         compose.runOnUiThread { model.addFromNudge() }
-        type("How much?", "42")
+        type("Amount", "42")
         // A second nudge tapped half way through an entry doesn't wipe it.
         compose.runOnUiThread { model.addFromNudge() }
         assertEquals("42", model.ui.entry.amount)
+    }
+
+    private fun spend(amount: String, kind: String = "Daily") { add(); type("Amount", amount); tap(kind); tap("Save"); see("Saved.") }
+
+    @Test fun `the daily budget colours the days`() {
+        setUp()
+        spend("230")
+        tap("Set a daily budget"); tap("Save"); see("Type how much on most days.")
+        type("Budget on most days", "160")
+        compose.onNodeWithContentDescription("Sunday").performClick(); tap("Save"); see("Type an amount for Sunday")
+        type("Sunday", "200"); type("Fun, per month", "2000"); picture("20-budget"); tap("Save")
+        // 2 January is a Saturday: 230 of 160 is 44% over.
+        see("0 of 1"); tap("Days within budget"); see("Sat 2"); see("\u20B9230 of \u20B9160")
+        day("2 January, \u20B9230, over").assertExists()
+        tap("\u2039 Home")
+
+        day = LocalDate.of(2027, 1, 5)
+        compose.runOnUiThread { model.opened() }
+        add(); type("Amount", "190"); see("Today \u20B9190 of \u20B9160."); picture("21-add-heat")
+        tap("Fun"); see("Fun \u20B9190 of \u20B92,000 this month."); tap("Save"); see("Saved.")
+        tap("Days within budget"); see("0 of 1 within budget, 2 empty"); see("plus \u20B9190 Fun"); see("\u20B9190 of \u20B92,000")
+        day("3 January, \u20B90, nothing entered").performClick(); see("Nothing entered"); tap("I spent nothing"); see("1 of 2 within budget, 1 empty")
+        picture("22-days")
+
+        // Spending added from a day lands on that day and comes back to it.
+        day("4 January, \u20B90, nothing").performClick(); tap("+ Spending"); type("Amount", "300"); tap("Save"); see("Saved."); see("\u20B9300 of \u20B9160")
+        day("4 January, \u20B9300, far over").assertExists()
+        tap("Year"); see("1 of 3 days within budget"); picture("23-year")
+
+        // A new budget leaves the days before it as they were.
+        tap("Budget"); type("Budget on most days", "1000"); tap("Save"); tap("Month"); see("1 of 3 within budget")
+        assertEquals(2, stored()!!.budgets.size)
     }
 }

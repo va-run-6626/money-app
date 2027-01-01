@@ -18,6 +18,17 @@ older one in `app/` and never touches that app's entries.
 - Nothing can be dated before the day setup was finished, because the starting balances already
   include it.
 
+## The days in colour
+
+Under **Set a daily budget** goes one amount for most days, any weekdays that differ, and an optional
+monthly amount for Fun. Each day is then one shade of coral, brighter the further over budget it went:
+within, up to 25% over, up to 50% over, and beyond. A day with nothing entered is only an outline, and
+can be marked as one where nothing was spent.
+
+Only money that went out as **Daily** counts. Fun fills its own bar, and what is left of it, or
+overspent, carries into the next month. A changed budget applies from that day on. The rules are in
+`domain/Heat.kt`.
+
 ## The payment nudge
 
 Off until it is turned on under **Balances > Payment nudge**. Then, 8 seconds after Google Pay, PhonePe

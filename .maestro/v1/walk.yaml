@@ -5,46 +5,47 @@ name: Version 1
 - launchApp:
     clearState: true
 - extendedWaitUntil:
-    visible: "What do you have right now.*"
+    visible: "What you have"
     timeout: 60000
 - tapOn: "Amount for SBI"
 - inputText: "8000"
 - hideKeyboard
 - takeScreenshot: v1-01-setup
-- tapOn: "Next: what you owe"
-- tapOn: "Who do you owe\\?"
+- tapOn: "Next"
+- tapOn: "Who"
 - inputText: "Lender A"
-- tapOn: "How much in total\\?"
+- tapOn: "Total"
 - inputText: "5000"
 - takeScreenshot: v1-02-keyboard
 - hideKeyboard
 - tapOn: "Finish"
-- assertVisible: "This is your starting point."
+- assertVisible: "Your starting point"
 - assertVisible: "₹3,000"
 
-- tapOn: "\\+ Add"
-- tapOn: "How much\\?"
+- tapOn: "Add"
+- tapOn: "Amount"
 - inputText: "450.50"
 - takeScreenshot: v1-03-add-keyboard
 - hideKeyboard
-- assertVisible: "SBI will be ₹7,549.50.*"
+- assertVisible: "SBI ₹7,549.50 after this.*"
 - tapOn: "Day"
+- tapOn: "Another day"
 - assertVisible: "OK"
 - takeScreenshot: v1-04-calendar
 - tapOn: "OK"
 - tapOn: "Save"
-- assertVisible: "Down ₹450.50 since .*"
+- assertVisible: "−₹450.50 since .*"
 
 - tapOn: "Loans"
-- tapOn: "I repaid some"
-- tapOn: "How much\\?"
+- tapOn: "Repay"
+- tapOn: "Amount"
 - inputText: "1000"
 - hideKeyboard
 - tapOn: "Save"
-- assertVisible: "₹1,000 of ₹5,000 cleared"
+- assertVisible: "₹1,000 of ₹5,000.*"
 
 - stopApp
 - launchApp
 - assertVisible: "₹2,549.50"
-- assertVisible: "₹1,000 of ₹5,000 cleared"
+- assertVisible: "₹1,000 of ₹5,000.*"
 - takeScreenshot: v1-05-after-restart
