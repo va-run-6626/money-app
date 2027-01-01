@@ -71,6 +71,7 @@ import com.moneytracker.v1.domain.Heat
 import com.moneytracker.v1.domain.Ledger
 import com.moneytracker.v1.domain.Rupees
 import com.moneytracker.v1.domain.SpendGroup
+import com.moneytracker.v1.domain.Tally
 import com.moneytracker.v1.domain.budgetOn
 import com.moneytracker.v1.domain.dates
 import com.moneytracker.v1.domain.funIn
@@ -220,7 +221,7 @@ private fun Home(model: MoneyViewModel, nudge: Nudge) = TabPage(model, 32.dp) {
     if (ledger.budgets.isEmpty()) Link("Set a daily budget") { model.openBudget() }
     else Column(Modifier.clickable(role = Role.Button) { model.openDays() }.padding(vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
         val tally = ledger.tally(month, today)
-        Figure("Days within budget", if (tally.all == 0) "None yet" else "${tally.good} of ${tally.all}")
+        Figure("Days within budget", if (tally.all == 0) "None yet" else tally.count)
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             for (i in 1..31) if (i <= month.lengthOfMonth()) DaySquare(ledger.heat(month.atDay(i), today), Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
         }
@@ -349,7 +350,7 @@ private fun MonthOfDays(model: MoneyViewModel) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Body("${Days.name(month)} ${month.year}")
-                Label("${tally.good} of ${tally.all} within budget${if (tally.empty > 0) ", ${tally.empty} empty" else ""}")
+                Label((if (tally.all == 0) "No days yet" else "${tally.count} within budget") + if (tally.empty > 0) ", ${tally.empty} empty" else "")
             }
             Arrow("\u2039", "Month before", month > YearMonth.from(ledger.since)) { model.show(month.minusMonths(1)) }
             Arrow("\u203A", "Month after", month < YearMonth.from(today)) { model.show(month.plusMonths(1)) }
@@ -418,7 +419,8 @@ private fun YearOfDays(model: MoneyViewModel) {
     val tallies = months.map { ledger.tally(it, today) }
     Column {
         Body("${today.year}")
-        Label("${tallies.sumOf { it.good }} of ${tallies.sumOf { it.all }} days within budget. Tap a month.")
+        val all = Tally(tallies.sumOf { it.good }, tallies.sumOf { it.all }, 0)
+        Label("${if (all.all == 0) "No days yet" else "${all.count} days within budget"}. Tap a month.")
     }
     months.zip(tallies).chunked(3).forEach { three ->
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -427,7 +429,7 @@ private fun YearOfDays(model: MoneyViewModel) {
                 val count = if (tally.all > 0) " ${tally.good}/${tally.all}" else ""
                 Column(
                     Modifier.weight(1f).clickable(open, role = Role.Button) { model.show(month) }
-                        .clearAndSetSemantics { contentDescription = "${Days.name(month)}, ${tally.good} of ${tally.all} days within budget" },
+                        .clearAndSetSemantics { contentDescription = "${Days.name(month)}, ${if (tally.all == 0) "no days yet" else "${tally.count} days within budget"}" },
                     Arrangement.spacedBy(6.dp),
                 ) {
                     Label(Days.name(month).take(3) + count)

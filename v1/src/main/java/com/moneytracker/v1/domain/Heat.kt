@@ -37,7 +37,9 @@ enum class Heat(val words: String) {
     val counts: Boolean get() = this < EMPTY
 }
 
-data class Tally(val good: Int, val all: Int, val empty: Int)
+data class Tally(val good: Int, val all: Int, val empty: Int) {
+    val count: String get() = "$good of $all"
+}
 
 /** What was free for Fun in a month, what was left ([carried] above zero) or overspent before it, and what was used. */
 data class FunMonth(val carried: Long, val free: Long, val used: Long)

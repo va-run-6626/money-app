@@ -10,7 +10,7 @@ plugins {
 }
 
 /** MAJOR.MINOR.PATCH, written only here. versionCode is worked out from it: 1.2.3 is 10203. */
-val appVersion = "1.2.0"
+val appVersion = "1.2.1"
 
 /**
  * The signing key is never in this repository. All four properties come from outside it

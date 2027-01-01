@@ -339,6 +339,12 @@ class WalkTest {
 
     private fun spend(amount: String, kind: String = "Daily") { add(); type("Amount", amount); tap(kind); tap("Save"); see("Saved.") }
 
+    @Test fun `before the first entry the days say so`() {
+        setUp()
+        tap("Set a daily budget"); type("Budget on most days", "160"); tap("Save"); see("None yet")
+        tap("Days within budget"); see("No days yet"); tap("Year"); see("No days yet. Tap a month.")
+    }
+
     @Test fun `the daily budget colours the days`() {
         setUp()
         spend("230")
