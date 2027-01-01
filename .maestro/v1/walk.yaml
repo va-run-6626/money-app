@@ -46,7 +46,7 @@ name: Version 1
 - assertVisible: "Loan from Lender A"
 - takeScreenshot: v1-05-loan-hit
 - tapOn: "Done"
-- assertVisible: "₹1,000 of ₹5,000.*"
+- assertVisible: "(?s).*₹1,000 of ₹5,000 cleared"
 
 - tapOn: "Home"
 - tapOn: "Close today"
