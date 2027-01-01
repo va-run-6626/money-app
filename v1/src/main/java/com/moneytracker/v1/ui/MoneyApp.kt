@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -353,7 +354,7 @@ private fun DayField(day: Long, since: LocalDate, today: LocalDate, modifier: Mo
     val shown = LocalDate.ofEpochDay(day)
     val text = if (shown == today) "Today" else Days.show(shown, today)
     Column(modifier, Arrangement.spacedBy(6.dp)) {
-        Label("Day")
+        Label("Day", Modifier.clearAndSetSemantics {})
         FieldBox(48.dp, Modifier.clickable(role = Role.Button) { open = true }.semantics(mergeDescendants = true) { contentDescription = "Day" }) { Body(text) }
     }
     if (!open) return

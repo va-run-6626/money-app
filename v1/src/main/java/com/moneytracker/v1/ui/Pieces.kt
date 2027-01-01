@@ -3,6 +3,7 @@ package com.moneytracker.v1.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,13 +28,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -216,11 +222,15 @@ fun Field(
     value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier,
     label: String? = null, name: String = label.orEmpty(), hint: String = "", money: Boolean = false, big: Boolean = false,
 ) = Column(modifier, Arrangement.spacedBy(6.dp)) {
-    if (label != null) Label(label)
+    val focus = remember { FocusRequester() }
+    // Tapping the label starts typing, as tapping the box does. The field itself carries the name.
+    if (label != null) {
+        Label(label, Modifier.fillMaxWidth().pointerInput(Unit) { detectTapGestures { focus.requestFocus() } }.clearAndSetSemantics {})
+    }
     BasicTextField(
         value = value,
         onValueChange = { onChange(if (money) Rupees.clean(it) else it.take(60)) },
-        modifier = Modifier.fillMaxWidth().semantics { contentDescription = name },
+        modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = name },
         singleLine = true,
         textStyle = words(if (big) 32.sp else 16.sp),
         cursorBrush = SolidColor(Ink.gold),

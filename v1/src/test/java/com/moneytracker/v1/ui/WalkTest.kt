@@ -3,6 +3,7 @@ package com.moneytracker.v1.ui
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -201,5 +202,14 @@ class WalkTest {
         compose.runOnUiThread { model.setEntry(model.ui.entry.copy(day = LocalDate.of(2026, 12, 31).toEpochDay())) }
         tap("Save"); see("Pick 2 January or later.")
         assertEquals(0, stored()!!.entries.size)
+    }
+
+    @Test fun `each field is named once, so a tap or a screen reader finds the box`() {
+        setUp()
+        tap("+ Add")
+        for (name in listOf("How much?", "Note, if you want")) {
+            compose.onAllNodes(hasText(name)).assertCountEquals(0)
+            compose.onAllNodes(hasContentDescription(name)).assertCountEquals(1)
+        }
     }
 }
