@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Not just "Money": the old app has that name and may sit beside this one on the phone. -->
+    <string name="app_name">Money V1</string>
+    <color name="ic_launcher_background">#D9A94C</color>
+    <!-- Must match Ink.page in ui/Pieces.kt, so there is no flash before the first screen. -->
+    <color name="page">#0A0A0B</color>
+    <style name="Theme.MoneyV1" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:navigationBarColor">@color/page</item>
+        <item name="android:statusBarColor">@color/page</item>
+    </style>
+</resources>

@@ -7,6 +7,8 @@ name: Screens on emulator
 
 on:
   push:
+    # Version 1 is a separate app with its own workflow, v1.yml.
+    paths-ignore: ["v1/**", ".maestro/v1/**", ".github/workflows/v1.yml", ".github/emulator/run-v1.sh"]
   workflow_dispatch:
 
 concurrency:
