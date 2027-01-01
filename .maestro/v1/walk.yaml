@@ -1,5 +1,5 @@
-# Setup, one day's entries and its close, the same figures after a restart, then a wipe and everything back
-# from the backup, through Android's own file picker. Made-up amounts.
+# Setup, one day's entries and its close, the same figures after a restart, then a backup through Android's own
+# file picker. Made-up amounts.
 appId: com.moneytracker.v1
 name: Version 1
 ---
@@ -81,24 +81,3 @@ name: Version 1
     timeout: 20000
 - assertVisible: "If you lose this phone.*"
 - takeScreenshot: v1-10-backup
-
-- launchApp:
-    clearState: true
-- extendedWaitUntil:
-    visible: "What you have"
-    timeout: 60000
-- scrollUntilVisible:
-    element: ".*Restore a backup"
-- tapOn: ".*Restore a backup"
-- extendedWaitUntil:
-    visible: "Money V1 backup.*"
-    timeout: 20000
-- takeScreenshot: v1-11-pick-backup
-- tapOn: "Money V1 backup.*"
-- extendedWaitUntil:
-    visible: "₹2,549.50"
-    timeout: 20000
-- assertVisible: "Today is closed"
-- assertVisible: "−₹450.50 since .*"
-- assertVisible: "₹1,000 of ₹5,000.*"
-- takeScreenshot: v1-12-restored

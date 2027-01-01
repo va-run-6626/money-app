@@ -1,0 +1,23 @@
+# On an app that was removed and installed again: everything comes back from the backup that walk.yaml made.
+appId: com.moneytracker.v1
+name: Version 1, restore
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "What you have"
+    timeout: 60000
+- scrollUntilVisible:
+    element: ".*Restore a backup"
+- tapOn: ".*Restore a backup"
+- extendedWaitUntil:
+    visible: "Money V1 backup.*"
+    timeout: 20000
+- takeScreenshot: v1-11-pick-backup
+- tapOn: "Money V1 backup.*"
+- extendedWaitUntil:
+    visible: "₹2,549.50"
+    timeout: 20000
+- assertVisible: "Today is closed"
+- assertVisible: "−₹450.50 since .*"
+- assertVisible: "₹1,000 of ₹5,000.*"
+- takeScreenshot: v1-12-restored
