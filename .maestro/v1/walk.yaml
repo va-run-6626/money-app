@@ -1,0 +1,83 @@
+# Setup, one day's entries and its close, the same figures after a restart, then a backup through Android's own
+# file picker. Made-up amounts.
+appId: com.moneytracker.v1
+name: Version 1
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "What you have"
+    timeout: 60000
+- tapOn: "Amount for SBI"
+- inputText: "8000"
+- hideKeyboard
+- takeScreenshot: v1-01-setup
+- tapOn: "Next"
+- tapOn: "Who"
+- inputText: "Lender A"
+- tapOn: "Total"
+- inputText: "5000"
+- takeScreenshot: v1-02-keyboard
+- hideKeyboard
+- tapOn: "Finish"
+- assertVisible: "Your starting point"
+- assertVisible: "₹3,000"
+
+- tapOn: "Add"
+- tapOn: "Amount"
+- inputText: "450.50"
+- takeScreenshot: v1-03-add-keyboard
+- hideKeyboard
+- assertVisible: "SBI ₹7,549.50 after this.*"
+- tapOn: "Day"
+- tapOn: "Another day"
+- assertVisible: "OK"
+- takeScreenshot: v1-04-calendar
+- tapOn: "OK"
+- tapOn: "Save"
+- assertVisible: "−₹450.50 since .*"
+
+- tapOn: "Loans"
+- tapOn: "Repay"
+- tapOn: "Amount"
+- inputText: "1000"
+- hideKeyboard
+- tapOn: "Save"
+- assertVisible: "Loan from Lender A"
+- takeScreenshot: v1-05-loan-hit
+- tapOn: "Done"
+- assertVisible: "(?s).*₹1,000 of ₹5,000 cleared"
+
+- tapOn: "Home"
+- tapOn: "Close today"
+- takeScreenshot: v1-06-close
+- tapOn: "All match|It matches"
+- assertVisible: "day closed"
+- takeScreenshot: v1-07-closed
+- tapOn: "Done|See .*"
+# Only on a month's last day.
+- tapOn:
+    text: "Done|Next boss"
+    optional: true
+- assertVisible: "Today is closed"
+
+- stopApp
+- launchApp
+- assertVisible: "₹2,549.50"
+- assertVisible: "₹1,000 of ₹5,000.*"
+- takeScreenshot: v1-08-after-restart
+
+- scrollUntilVisible:
+    element: "No backup yet"
+- tapOn: "No backup yet"
+- tapOn: "Choose a place"
+- extendedWaitUntil:
+    visible: "(?i)save"
+    timeout: 20000
+- takeScreenshot: v1-09-picker
+- tapOn: "(?i)save"
+- extendedWaitUntil:
+    visible: "This phone"
+    timeout: 20000
+- assertVisible: "If you lose this phone.*"
+- takeScreenshot: v1-10-backup
