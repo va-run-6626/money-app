@@ -253,7 +253,7 @@ class WalkTest {
         setUp()
         see("No backup yet"); tap("No backup yet"); picture("26-backup")
         val drive = "content://com.google.android.apps.docs.storage/document/1"
-        compose.runOnUiThread { model.backup.use(drive) }; see("Google Drive"); picture("27-backup-on")
+        compose.runOnUiThread { model.backup.use(drive) }; see("Google Drive"); see("Given to Drive"); picture("27-backup-on")
         tap("Back"); gone("No backup yet")
         tap("Set a daily budget"); type("Budget on most days", "160")
         compose.onNodeWithContentDescription("Sunday").performClick(); type("Sunday", "200"); tap("Save"); see("Days within budget")

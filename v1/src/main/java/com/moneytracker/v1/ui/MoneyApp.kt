@@ -873,11 +873,13 @@ private fun BackupScreen(model: MoneyViewModel) {
         backup.error?.let { Problem(it) }
         if (!on) Body("Choose Google Drive, so that it isn\u2019t lost with the phone.")
         else Column {
-            ListRow("Last saved", backup.savedAt ?: if (backup.error == null) "Saving\u2026" else "Never")
+            // All the app can know: the Drive app took the file. It uploads on its own time and doesn't say when.
+            ListRow(if (backup.inDrive) "Given to Drive" else "Last saved", backup.savedAt ?: if (backup.error == null) "Saving\u2026" else "Never")
             ListRow("Kept in", if (backup.inDrive) "Google Drive" else if (backup.onPhone) "This phone" else "The place you chose")
             if (backup.onPhone) Problem("If you lose this phone, this file goes with it. Choose Google Drive instead.")
             else SideLink("Choose another place") { pick.launch(Backup.NAME) }
         }
+        if (backup.inDrive) Quiet("Drive uploads it from here. If its settings say Wi\u2011Fi only, the upload waits for Wi\u2011Fi.")
     }
 }
 
